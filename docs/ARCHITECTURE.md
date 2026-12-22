@@ -1,0 +1,202 @@
+# ARCHITECTURE — Dashboard Mukesra BRIN
+
+| Informasi Dokumen | Keterangan |
+| --- | --- |
+| **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui & Disetujui sebagai Fondasi) |
+| **Tanggal Pembaruan** | 22 Desember 2026 |
+| **Status** | `ACCEPTED` (`ADR-001` s.d. `ADR-010` disetujui; `ADR-011` Provisional Dev) |
+| **Pemilik Dokumen** | Agent 00 — Project Orchestrator & System Architect |
+
+---
+
+## 1. Gambaran Arsitektur Sistem (4 Lapisan)
+
+Sistem Dashboard Mukesra BRIN menggunakan arsitektur berlapis (*layered architecture*) dengan pemisahan tanggung jawab (*separation of concerns*) yang tegas:
+
+```mermaid
+flowchart TD
+    subgraph USER["1. USER LAYER"]
+        U1["Super Admin / Admin"]
+        U2["Tim Mukesra"]
+        U3["6 Tim Verifikator\n(BMNP, Inspektorat, BPK,\nPusdatin, BKPUK, Bagian Gaji)"]
+    end
+
+    subgraph PRES["2. PRESENTATION LAYER (Web App Frontend)"]
+        UI["HTML5 + CSS3 (Styles_Theme.html) + Vanilla JS"]
+        API_CLIENT["Script_API.html\n(Wrapper google.script.run + sessionToken)"]
+    end
+
+    subgraph APP["3. APPLICATION LAYER (Google Apps Script)"]
+        GW["Code.gs & App_Router.gs\n(API Gateway & Request Envelope)"]
+        AUTH["Auth_Service.gs / Auth_Identity.gs / Auth_Session.gs\n(Provisional Sheet Auth + Salted SHA-256 + Token Cache)"]
+        RBAC["RBAC_Guard.gs\n(Role, Action & Column-Level Guard)"]
+        SVC["Business Services\n(Master, Import, Verification, Document,\nPeriod, Dashboard, Report, Notification)"]
+        AUDIT["Audit_Logger.gs\n(Append-Only Activity Log)"]
+        LOCK["DB_Lock.gs\n(LockService + Version Checking)"]
+    end
+
+    subgraph DATA["4. DATA LAYER"]
+        GS[("Google Sheets: DB_MUKESRA\n(17 Sheet Ternormalisasi)")]
+        GD[("Google Drive: MUKESRA_DOCUMENTS\n(Restricted · PDF/JPG/JPEG/PNG · Maks 10 MB · Soft Archive)")]
+        CACHE[("CacheService\n(Referensi & Session Tokens)")]
+    end
+
+    USER --> UI
+    UI --> API_CLIENT
+    API_CLIENT -->|"Async RPC"| GW
+    GW --> AUTH
+    AUTH --> RBAC
+    RBAC --> SVC
+    SVC --> LOCK
+    LOCK --> GS
+    SVC --> GD
+    SVC --> CACHE
+    AUTH --> CACHE
+    SVC --> AUDIT
+    AUDIT --> GS
+```
+
+### Alur Komunikasi Modul Wajib
+
+Setiap permintaan mutasi maupun pembacaan dari frontend wajib melewati jalur standar tanpa pintasan:
+
+`Frontend (Script_API.html)` → `API Gateway (App_Router.gs)` → `Authentication (Auth_Service.gs)` → `Authorization (RBAC_Guard.gs)` → `Business Service` → `Database Repository (DB_Repository.gs)` → `Audit Log (Audit_Logger.gs)`
+
+Tidak ada komponen frontend yang diizinkan mengakses atau memodifikasi Google Sheets maupun Google Drive secara langsung.
+
+---
+
+## 2. Struktur Folder Repository & Pemetaan Google Apps Script
+
+### 2.1 Struktur Repository Lokal / GitHub (Standar `Panduan-02.pdf`)
+
+Struktur berikut akan dibuat pada **Fase 1 Modul 1.1** (belum dibuat pada Fase 0):
+
+```text
+DASHBOARD-MUKESRA/
+├── docs/                           # 13 file dokumentasi proyek (aktif sejak Fase 0)
+│   ├── PROJECT_BRIEF.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   ├── UI_GUIDELINES.md
+│   ├── ROADMAP.md
+│   ├── PROGRESS.md
+│   ├── HANDOFF.md
+│   ├── BUSINESS_PROCESS.md
+│   ├── PERMISSIONS.md
+│   ├── API_CONTRACT.md
+│   ├── DECISIONS.md
+│   ├── TESTING.md
+│   └── CHANGELOG.md
+├── src/                            # Kode sumber aplikasi (mulai Fase 1)
+│   ├── backend/
+│   │   ├── core/                   # Code.gs, App_Config.gs, App_Router.gs, App_Response.gs, App_Validator.gs, App_Constants.gs
+│   │   ├── database/               # DB_Config.gs, DB_Schema.gs, DB_Repository.gs, DB_Initializer.gs, DB_Lock.gs, DB_Migration.gs
+│   │   ├── auth/                   # Auth_Service.gs, Auth_Identity.gs, Auth_Session.gs
+│   │   ├── authorization/          # RBAC_Service.gs, RBAC_Permissions.gs, RBAC_Guard.gs
+│   │   ├── master-data/            # Master_Pegawai.gs, Master_Pensiun.gs, Master_Mutasi.gs, Master_KP.gs
+│   │   ├── import/                 # Import_Service.gs, Import_Parser.gs, Import_Mapping.gs, Import_Validator.gs, Import_Reconciliation.gs
+│   │   ├── verification/           # Verification_Service.gs, Verification_Workflow.gs, Verification_Validator.gs, Verification_Finalization.gs
+│   │   ├── documents/              # Document_Service.gs, Document_Upload.gs, Document_Permission.gs, Document_Repository.gs
+│   │   ├── periods/                # Period_Service.gs, Period_Snapshot.gs, Period_CarryForward.gs, Period_Analytics.gs
+│   │   ├── dashboard/              # Dashboard_Service.gs, Dashboard_Aggregation.gs, Dashboard_Metrics.gs
+│   │   ├── reports/                # Report_Service.gs, Report_Generator.gs, Export_Service.gs
+│   │   ├── notifications/          # Notification_Service.gs, Notification_Trigger.gs
+│   │   └── audit/                  # Audit_Service.gs, Audit_Logger.gs
+│   ├── frontend/
+│   │   ├── Index.html              # Shell SPA utama
+│   │   ├── pages/                  # Page_*.html
+│   │   ├── components/             # Component_*.html
+│   │   ├── styles/                 # Styles_Theme.html, Styles_*.html
+│   │   └── scripts/                # Script_App.html, Script_API.html, Script_*.html
+│   └── config/                     # Env_Development.gs, Env_Production.gs (tanpa rahasia di repo publik)
+├── tests/                          # Unit, integration, dan acceptance tests (data dummy)
+│   ├── unit/
+│   ├── integration/
+│   └── acceptance/
+├── templates/                      # Template Excel kosong (tanpa data asli pegawai)
+│   ├── pensiun/
+│   ├── mutasi/
+│   └── kp/
+├── sample-data/                    # Data dummy sintetis untuk pengujian (+ seed 20 user dummy)
+├── deployment/                     # Deploy_*.gs, Backup_Service.gs, Release_Manager.gs, skrip clasp
+├── appsscript.json                 # Manifest Google Apps Script (mulai Fase 1)
+├── .gitignore                      # Wajib mengabaikan *.xlsx asli, PDF internal, kredensial, .clasp.json lokal
+└── README.md                       # Panduan umum repository (aktif sejak Fase 0)
+```
+
+### 2.2 Abstraksi Autentikasi & Penyimpanan Dokumen
+
+- **Autentikasi (`Auth_Identity.gs`)**: Menggunakan provider *Sheet-Based Auth* (`USERS` dengan *salted SHA-256 hash* & token sesi di `CacheService`) selama pengembangan & pengujian (`ADR-011`). Didesain di balik antarmuka abstrak agar dapat beralih ke Google Workspace SSO (`Session.getActiveUser().getEmail()`) pada produksi apabila diputuskan (`OPEN-03-PROD`).
+- **Dokumen (`Document_Upload.gs`)**: Memvalidasi ekstensi/MIME (`PDF`, `JPG`, `JPEG`, `PNG`) dan ukuran file (maksimal `10 MB`), menyimpan ke akun Google Drive dalam struktur `MUKESRA_DOCUMENTS/{YYYY}/{MM_BULAN}/{PENSIUN|MUTASI|KP}/` dengan izin **`Restricted`**, serta menerapkan **`Soft archive`** untuk dokumen lama (`OPEN-07`).
+
+### 2.3 Strategi Deployment ke Google Apps Script (`clasp`)
+
+Google Apps Script editor tidak mendukung sub-folder bertingkat. Oleh karena itu:
+1. Repository GitHub menyimpan file dalam struktur folder rapi di `src/`.
+2. Penamaan file wajib **unik secara global** dengan prefix modul (`DB_`, `Auth_`, `RBAC_`, `Master_`, `Import_`, `Verification_`, `Document_`, `Period_`, `Dashboard_`, `Report_`, `Notification_`, `Audit_`, `Page_`, `Component_`, `Styles_`, `Script_`, `Test_`, `Deploy_`).
+3. Saat sinkronisasi melalui `clasp` (atau skrip build/copy pada folder `deployment/`), seluruh file `.gs` dan `.html` diratakan (*flattened*) ke satu direktori staging deployment bersama `appsscript.json`.
+4. `Code.gs` hanya berfungsi sebagai *entry point* (`doGet()`, `include()`, dan penghubung ke `App_Router.gs`), bukan tempat menumpuk logika bisnis.
+
+---
+
+## 3. Pembagian 18 Peran Agent & Matriks Kepemilikan File
+
+| ID | Nama Agent | Tim | Kepemilikan File Utama | Tanggung Jawab Inti | Ref. `Rencana-01.pdf` |
+| --- | --- | --- | --- | --- | --- |
+| **00** | Project Orchestrator | Koordinator | `docs/*`, `App_*.gs`, `Code.gs`, integrasi lintas modul | Arsitektur, kontrak API, standar penamaan, review & integrasi antar-agent | Agent 00 |
+| **01** | Database Engineer | Foundation | `DB_*.gs` | Skema 17 sheet, initializer, repository batch CRUD, ID unik, lock, version, migrasi | Agent 01 |
+| **02** | Authentication Engineer | Foundation | `Auth_*.gs`, `Page_Login.html`, `Script_Auth.html`, `Styles_Login.html` | Login `username/password` (salted SHA-256), validasi status aktif, token sesi `CacheService`, abstraksi SSO | Agent 02 |
+| **03** | Authorization Engineer | Foundation | `RBAC_*.gs`, `Page_Users.html`, `Script_RBAC.html` | 9 role, izin menu/halaman/aksi/kolom di backend, manajemen user (`SUPER_ADMIN`/`ADMIN`) | Agent 03 |
+| **04** | UI Design System | Frontend | `Styles_*.html` (pusat: `Styles_Theme.html`) | Palet warna CSS variables, tipografi, layout, responsivitas, aksesibilitas | Agent 04 (bagian style) |
+| **05** | UI Components | Frontend | `Component_*.html`, `Index.html`, `Script_App.html`, `Script_Router.html`, `Script_API.html` | Sidebar, navbar, modal, tabel spreadsheet, form, loading, toast | Agent 04 (bagian komponen) |
+| **06** | Master Data | Business | `Master_*.gs`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_Master*.html` | CRUD Pegawai/Pensiun/Mutasi/KP, auto-fill NIP, tabel master & detail pegawai | Agent 05 |
+| **07** | Import & Reconciliation | Business | `Import_*.gs`, `Page_Import.html`, `Script_Import.html` | Upload/parse Excel, mapping kolom (`OPEN-04`), matching NIP, konflik, preview, commit, log | Agent 06 |
+| **08** | Verification Workflow | Business | `Verification_*.gs`, `Page_Verification.html`, `Script_Verification.html` | Mesin verifikasi Checkbox + `LINK/UNGGAH/SIMPEG`, validasi, perbaikan, finalisasi, reopen | Agent 07 |
+| **09** | Document Management | Business | `Document_*.gs`, `Script_Document.html` | Upload Drive (PDF/JPG/JPEG/PNG, maks 10 MB), folder terstruktur, izin Restricted, soft archive | Agent 08 |
+| **10** | Period & History | Analytics | `Period_*.gs`, `Page_Period.html`, `Script_Period.html` | Periode bulanan berbasis Bulan TMT, carry forward, snapshot, kunci/reopen periode | Agent 09 |
+| **11** | Dashboard Analytics | Analytics | `Dashboard_*.gs`, `Page_Dashboard.html`, `Script_Dashboard.html`, `Styles_Dashboard.html` | KPI, statistik, grafik tren, progres tim/unit kerja, filter & drill-down | Agent 10 |
+| **12** | Reporting | Analytics | `Report_*.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | Generator laporan bulanan/triwulan/semester/tahunan, ringkasan eksekutif, export Excel/CSV | Agent 11 |
+| **13** | Notification | System Support | `Notification_*.gs`, `Page_Notifications.html`, `Script_Notifications.html` | Notifikasi internal in-app, penanda dibaca, trigger pengingat (email opsional nonaktif) | Agent 12 |
+| **14** | Audit Log | System Support | `Audit_*.gs`, `Page_Audit.html`, `Script_Audit.html` | Logger append-only semua aktivitas kritis, tampilan & filter audit log | Agent 13 |
+| **15** | Quality Assurance | Quality & Release | `Test_*.gs`, `tests/**/*` | Unit/integration/RBAC/concurrency/performance test, UAT, penolakan modul gagal DoD | Agent 14 |
+| **16** | Deployment | Quality & Release | `deployment/*`, `Deploy_*.gs`, `Backup_Service.gs`, `Release_Manager.gs` | Config dev/staging/prod, deployment GAS, backup, rollback, monitoring kuota | Agent 15 |
+| **17** | Documentation | Quality & Release | `docs/*.md`, `README.md`, panduan pengguna/admin | Dokumentasi teknis, panduan operasional, changelog, pemeliharaan dokumen | Agent 16 |
+
+### Aturan Koordinasi Antar-Agent
+
+1. Tidak ada agent yang boleh mengubah file milik agent lain tanpa koordinasi melalui Agent 00.
+2. Agent 01 (Database) tidak mengatur desain UI; Agent 04/05 (UI) tidak mengubah skema database.
+3. Agent 02 (Auth) hanya menentukan *siapa pengguna*; Agent 03 (RBAC) menentukan *apa yang boleh dilakukan pengguna*.
+4. Agent 07 (Import) dilarang keras menulis atau menghapus data pada sheet `VERIFICATION_RECORDS` dan `DOCUMENT_RECORDS`.
+5. Agent 11 (Dashboard) dan Agent 12 (Reporting) bersifat *read-only* terhadap data master dan verifikasi.
+6. Agent 15 (QA) dilarang mengubah spesifikasi agar pengujian terlihat lulus.
+
+---
+
+## 4. Strategi Konkurensi, Performa, dan Kuota Google Apps Script
+
+1. **Perlindungan Akses Bersamaan (*Concurrency*)**:
+   - Setiap operasi tulis ke Google Sheets wajib menggunakan `LockService.getScriptLock()` (`waitLock(15000)`) di dalam blok `try { ... } finally { lock.releaseLock(); }`.
+   - Menerapkan *Optimistic Concurrency Control* melalui kolom `version`. Konflik versi ditolak dengan kode `VERSION_CONFLICT`.
+2. **Optimasi Batch Google Sheets**:
+   - Dilarang melakukan `getValue()`/`setValue()` di dalam loop baris; wajib menggunakan `getValues()`/`setValues()`.
+3. **Strategi Caching (`CacheService`)**:
+   - Menyimpan tabel referensi statis (`CONFIG`, `ROLES`, `ROLE_PERMISSIONS`, `DOCUMENT_TYPES`, `STATUS_REFERENCE`) dan *session tokens* pada `CacheService.getScriptCache()` dengan invalidasi otomatis saat konfigurasi berubah.
+4. **Penanganan Data Besar & Batas Eksekusi 6 Menit**:
+   - Pagination, search, dan filter di backend; `nip`, `no_hp`, dan `lksdm` wajib diformat sebagai Plain Text (`@`).
+
+---
+
+## 5. Manajemen Environment, Backup, dan Git Strategy
+
+| Environment | Spreadsheet DB | Folder Drive | Tujuan |
+| --- | --- | --- | --- |
+| **Development** | `DB_MUKESRA_DEV` (data dummy + 20 user dummy) | `MUKESRA_DOCS_DEV` | Pengembangan & unit testing per modul |
+| **Testing / Staging** | `DB_MUKESRA_STG` (data dummy + 20 user dummy) | `MUKESRA_DOCS_STG` | Integration test, RBAC test, & UAT |
+| **Production** | `DB_MUKESRA_PROD` (data resmi BRIN) | `MUKESRA_DOCS_PROD` | Operasional resmi setelah persetujuan instansi & `OPEN-03-PROD` |
+
+ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getScriptProperties()` — **tidak di-hardcode di frontend maupun di-commit ke repository publik**.
+
+- **Backup**: Salinan terjadwal `DB_MUKESRA` bertanggal melalui `Backup_Service.gs` + `PERIOD_SNAPSHOTS`.
+- **Git Branching**: `main` (produksi), `develop` (integrasi), `feature/phase-XX-<modul>`, `fix/*`, `hotfix/*` dengan *Conventional Commits*.

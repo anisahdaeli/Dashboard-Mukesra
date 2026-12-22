@@ -1,0 +1,41 @@
+# ==============================================================================
+# Dashboard Mukesra BRIN — Git Ignore Rules (Anti-PII & Security)
+# ==============================================================================
+
+# Data asli pegawai & spreadsheet lokal (DILARANG masuk repository)
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+~$*
+
+# Pengecualian eksplisit hanya untuk template Excel kosong resmi (tanpa data pegawai)
+!templates/**/*.template.xlsx
+
+# Dokumen perencanaan / referensi PDF internal di root repository
+/*.pdf
+
+# Kredensial, rahasia, & konfigurasi lokal Google Apps Script / clasp
+.clasp.json
+.clasprc.json
+.env
+.env.*
+*secret*
+*credential*
+*.pem
+*.key
+src/config/*.local.gs
+
+# Folder hasil build / staging deployment
+dist/
+build/
+.clasp-staging/
+
+# Dependensi, editor, log, dan file sistem operasi
+node_modules/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

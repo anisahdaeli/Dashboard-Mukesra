@@ -1,0 +1,55 @@
+# CHANGELOG — Dashboard Mukesra BRIN
+
+Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen ini mengikuti format [Keep a Changelog](https://keepachangelog.com/) dan penomoran versi semantik (*Semantic Versioning*).
+
+---
+
+## [Unreleased]
+
+### Added — Fase 1 Modul 1.2: Entry Point Google Apps Script
+- Menambahkan `src/backend/core/Code.gs` (`doGet`, `include`, `includeOptional`, `apiRequest`, `healthCheck`, dan helper privat `generateEntryRequestId_`, `formatWibTimestamp_`, `escapeHtml_`) dengan `XFrameOptionsMode.DEFAULT` dan tanpa logika bisnis/akses data langsung.
+- Menambahkan `src/frontend/Index.html` (shell HTML5 SPA bebas kode warna hex, slot `includeOptional` untuk CSS & Script, mount point modal/toast/loading, `MUKESRA_BOOTSTRAP`, dan tombol diagnostik **Cek Koneksi Backend**).
+- Memverifikasi 3/3 pemeriksaan statis & flatten build lokal (`PASS`); mencatat pengujian runtime mock JS & live GAS Web App sebagai `NOT_TESTED`.
+
+### Added — Fase 1 Modul 1.1: Struktur Folder & File Proyek
+- Membuat struktur folder standar `src/backend/*` (13 modul), `src/frontend/*` (4 subfolder), `src/config/`, `tests/{unit,integration,acceptance}/`, `templates/{pensiun,mutasi,kp}/`, `sample-data/`, dan `deployment/` beserta 25 file `.gitkeep`.
+- Menambahkan `.gitignore` (perlindungan anti-PII untuk `*.xlsx`, `/*.pdf`, `.clasp.json`, kredensial, dan `dist/`), `appsscript.json` (runtime V8, `Asia/Jakarta`, `access: MYSELF`), `.clasp.json.example`, dan skrip `deployment/flatten-for-clasp.ps1` dengan validasi keunikan nama file global.
+- Menginisialisasi repository Git lokal (`git init`) dan memverifikasi 4/4 pengujian aktual Modul 1.1 (`PASS`).
+
+---
+
+## [0.2.0-docs] - 2026-12-22
+
+### Changed — Hasil Konfirmasi Fase 0
+- Menetapkan **`ADR-001` s.d. `ADR-010`** menjadi **`ACCEPTED`** dan menambahkan **`ADR-011` (`ACCEPTED Provisional Dev`)** untuk autentikasi berbasis Google Sheets (`USERS` dengan *salted SHA-256 hash* & token sesi `CacheService`) + spesifikasi **20 akun pengguna dummy** lintas 9 role.
+- **`OPEN-01` (`ACCEPTED`)**: Menetapkan model verifikasi Excel — **Checkbox (`TRUE`/`FALSE`) + dropdown metode pemenuhan (`LINK | UNGGAH | SIMPEG`)** + `needs_revision` & `verification_notes` beserta aturan transisi status & validasi backend di `DATABASE.md`, `BUSINESS_PROCESS.md`, `API_CONTRACT.md`, dan `UI_GUIDELINES.md`.
+- **`OPEN-04` (`ACCEPTED`)**: Memperbarui prioritas sumber data import Pensiun (**Nominatif Data Pensiun** sebagai sumber utama `NIP`, `Nama`, `Jenis Pemberhentian`, dan **`TMT Pensiun`**; `SIMPEG` untuk `No. HP`, `Unit Kerja`, `LKSDM`; `Eks-Instansi` untuk `Instansi Asal`; `Inbox SIASN – SIASN Pemberhentian` untuk `No. SK Pensiun`).
+- **`OPEN-05` (`ACCEPTED` inti)**: Menetapkan `period_id` berbasis **Bulan TMT**, *Carry Forward* untuk proses belum selesai, otoritas **Reopen** pada **`ADMIN` / `SUPER_ADMIN`**, serta pencatatan wajib di `AUDIT_LOG`. Memisahkan **`OPEN-05-SLA`** sebagai masih terbuka (menunggu mentor).
+- **`OPEN-06` (`ACCEPTED` inti)**: Menetapkan **Import Excel Mutasi** resmi bagi `ADMIN` & `TIM_MUKESRA`; akses **Verifikator** boleh melihat semua kolom & export laporan (*read-only*) tetapi hanya mengedit sel timnya; **Kelola Pengguna** bagi `SUPER_ADMIN` & `ADMIN` (`ADMIN` tidak boleh mengubah `SUPER_ADMIN`). Memisahkan **`OPEN-06-IMPORT`** (izin Import Pensiun bagi `TIM_MUKESRA`).
+- **`OPEN-07` (`ACCEPTED`)**: Menetapkan penyimpanan Google Drive `Restricted`, format **`PDF, JPG, JPEG, PNG`**, maksimal **`10 MB`**, dan **`Soft archive`** untuk dokumen lama.
+- **`OPEN-08` (`ACCEPTED`)**: Memprioritaskan notifikasi internal in-app; email opsional lanjutan.
+- Mempertahankan status **`OPEN / NEEDS CONFIRMATION`** untuk: `OPEN-02` (Master KP), `OPEN-05-SLA`, `OPEN-06-IMPORT`, dan `OPEN-03-PROD` (SSO produksi & retensi Drive).
+- Menandai **Fase 0 — Project Initialization** (`0.1`–`0.4`) sebagai **`COMPLETED`** di `PROGRESS.md` & `HANDOFF.md`.
+
+---
+
+## [0.1.0-docs] - 2026-12-22
+
+### Added — Fase 0: Project Initialization (Dokumentasi)
+- Menganalisis 3 dokumen sumber: `DATA NOMINATIF TAHUN 2027.xlsx` (6 sheet), `Rencana Pengembangan Dashboard Mukesra-01.pdf`, dan `Panduan Eksekusi Pengembangan Dashboard-02.pdf`.
+- Menyusun 14 dokumen fondasi proyek (13 file di `docs/` + `README.md` di root):
+  - `README.md` — Panduan utama repository & peta dokumentasi.
+  - `docs/PROJECT_BRIEF.md` — Tujuan, ruang lingkup, prinsip, dan aturan pengembangan.
+  - `docs/ARCHITECTURE.md` — Arsitektur 4-lapis, struktur `src/`, pembagian 18 peran agent, locking, caching, & Git strategy.
+  - `docs/DATABASE.md` — Skema `DB_MUKESRA` 17 sheet ternormalisasi, ER diagram, data dictionary, dan mapping Excel sumber.
+  - `docs/UI_GUIDELINES.md` — Standar tema terpusat `Styles_Theme.html`, navigasi, dashboard, dan 16 fitur tabel spreadsheet.
+  - `docs/ROADMAP.md` — Rencana 12 fase (`Fase 0`–`Fase 11`) dan 60 modul kecil beserta kriteria penerimaan & DoD.
+  - `docs/PROGRESS.md` — Pelacakan status aktual proyek (Fase 0 `IMPLEMENTED`, Fase 1–11 `NOT_STARTED`).
+  - `docs/HANDOFF.md` — Dokumen *checkpoint & handoff* lengkap untuk melanjutkan sesi baru.
+  - `docs/BUSINESS_PROCESS.md` — Alur Pensiun, Mutasi, KP, verifikasi 6 tim, re-import protection, dan periode historis.
+  - `docs/PERMISSIONS.md` — Autentikasi & matriks RBAC 9 role beserta pembatasan akses kolom di backend.
+  - `docs/API_CONTRACT.md` — Amplop request/response baku, katalog kode error, dan kontrak endpoint per domain.
+  - `docs/DECISIONS.md` — 10 Architecture Decision Records (`ADR-001` s.d. `ADR-010`, status `PROPOSED`) dan 8 keputusan terbuka (`OPEN-01` s.d. `OPEN-08`, status `NEEDS CONFIRMATION`).
+  - `docs/TESTING.md` — Strategi QA berlapis dan 19 skenario uji kritis (seluruhnya `NOT_TESTED`).
+  - `docs/CHANGELOG.md` — Riwayat perubahan versi proyek.
+- Mencatat temuan teknis pada template `Mutasi 2027` di Excel eksisting (kolom `DOKUMEN SK MUTASI` masih memuat rumus sisa salinan `VLOOKUP` ke `SIASN_PEMBERHENTIAN`).

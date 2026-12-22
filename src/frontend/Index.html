@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title><?= appTitle ?></title>
+
+  <?!= includeOptional('Styles_Theme') ?>
+  <?!= includeOptional('Styles_Base') ?>
+  <?!= includeOptional('Styles_Layout') ?>
+  <?!= includeOptional('Styles_Components') ?>
+  <?!= includeOptional('Styles_Table') ?>
+  <?!= includeOptional('Styles_Responsive') ?>
+
+  <style id="entry-shell-fallback">
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-family, Arial, sans-serif);
+      background: var(--color-background, Canvas);
+      color: var(--color-text, CanvasText);
+    }
+
+    #app-shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    #app-sidebar:empty {
+      display: none;
+    }
+
+    #app-workspace {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    #app-header:empty {
+      display: none;
+    }
+
+    #app-main {
+      flex: 1;
+      padding: 1.5rem;
+    }
+
+    .entry-panel {
+      max-width: 44rem;
+      margin: 2rem auto;
+      padding: 1.5rem;
+      background: var(--color-surface, Canvas);
+      border: 1px solid currentColor;
+      border-radius: var(--border-radius, 10px);
+    }
+
+    .entry-panel h1 {
+      margin: 0 0 0.5rem 0;
+      font-size: 1.5rem;
+      line-height: 1.3;
+    }
+
+    .entry-panel p {
+      margin: 0.5rem 0;
+      line-height: 1.5;
+    }
+
+    .entry-meta {
+      margin: 1rem 0;
+      padding: 0.75rem 1rem;
+      border: 1px dashed currentColor;
+      border-radius: var(--border-radius, 10px);
+      font-size: 0.875rem;
+    }
+
+    .entry-meta div {
+      margin: 0.25rem 0;
+    }
+
+    .entry-actions {
+      margin-top: 1rem;
+    }
+
+    .entry-button {
+      padding: 0.5rem 1rem;
+      font: inherit;
+      cursor: pointer;
+      color: inherit;
+      background: transparent;
+      border: 1px solid currentColor;
+      border-radius: var(--border-radius, 10px);
+    }
+
+    .entry-button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    .entry-status {
+      margin-top: 0.75rem;
+      font-size: 0.875rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <p>JavaScript wajib diaktifkan di browser untuk menjalankan Dashboard Mukesra BRIN.</p>
+  </noscript>
+
+  <div id="app-root"
+       data-app-title="<?= appTitle ?>"
+       data-app-version="<?= appVersion ?>"
+       data-initial-page="<?= initialPage ?>"
+       data-server-timestamp="<?= serverTimestamp ?>">
+
+    <div id="app-shell">
+      <aside id="app-sidebar" aria-label="Navigasi Utama"></aside>
+
+      <div id="app-workspace">
+        <header id="app-header"></header>
+
+        <main id="app-main" tabindex="-1">
+          <section class="entry-panel" aria-labelledby="entry-heading">
+            <h1 id="entry-heading"><?= appTitle ?></h1>
+            <p>Kerangka utama (entry point) aplikasi web telah dimuat.</p>
+
+            <div class="entry-meta">
+              <div><strong>Versi:</strong> <?= appVersion ?></div>
+              <div><strong>Halaman Awal:</strong> <?= initialPage ?></div>
+              <div><strong>Waktu Server (WIB):</strong> <?= serverTimestamp ?></div>
+            </div>
+
+            <div class="entry-actions">
+              <button type="button" id="btn-health-check" class="entry-button">
+                Cek Koneksi Backend
+              </button>
+            </div>
+
+            <div id="health-check-result" class="entry-status" role="status" aria-live="polite"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div id="app-modal-container" aria-live="polite"></div>
+    <div id="app-toast-container" aria-live="polite" aria-atomic="true"></div>
+    <div id="app-loading-overlay" hidden aria-hidden="true"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var root = document.getElementById('app-root');
+      if (!root) {
+        return;
+      }
+
+      window.MUKESRA_BOOTSTRAP = {
+        appTitle: root.getAttribute('data-app-title') || '',
+        appVersion: root.getAttribute('data-app-version') || '',
+        initialPage: root.getAttribute('data-initial-page') || 'dashboard',
+        serverTimestamp: root.getAttribute('data-server-timestamp') || ''
+      };
+
+      var checkBtn = document.getElementById('btn-health-check');
+      var statusEl = document.getElementById('health-check-result');
+
+      function setStatus(text) {
+        if (statusEl) {
+          statusEl.textContent = text;
+        }
+      }
+
+      if (checkBtn) {
+        checkBtn.addEventListener('click', function () {
+          var hasGas = typeof window.google !== 'undefined'
+            && window.google.script
+            && window.google.script.run;
+
+          if (!hasGas) {
+            setStatus('Lingkungan Google Apps Script tidak terdeteksi (halaman dibuka di luar Web App GAS).');
+            return;
+          }
+
+          checkBtn.disabled = true;
+          setStatus('Memeriksa koneksi backend...');
+
+          window.google.script.run
+            .withSuccessHandler(function (res) {
+              checkBtn.disabled = false;
+              if (res && res.success) {
+                var routerInfo = (res.data && res.data.routerReady) ? 'Router siap' : 'Router belum terpasang (Modul 1.3)';
+                setStatus('OK: ' + (res.message || 'Backend aktif') + ' | ' + routerInfo + ' | ' + (res.requestId || ''));
+              } else {
+                setStatus('Gagal: ' + ((res && res.message) || 'Respons tidak valid'));
+              }
+            })
+            .withFailureHandler(function (err) {
+              checkBtn.disabled = false;
+              var msg = (err && err.message) ? err.message : String(err || 'Kesalahan tidak diketahui');
+              setStatus('Gagal menghubungi backend: ' + msg);
+            })
+            .healthCheck();
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        if (window.MukesraApp && typeof window.MukesraApp.init === 'function') {
+          window.MukesraApp.init(window.MUKESRA_BOOTSTRAP);
+        }
+      });
+    })();
+  </script>
+
+  <?!= includeOptional('Script_API') ?>
+  <?!= includeOptional('Script_Auth') ?>
+  <?!= includeOptional('Script_Router') ?>
+  <?!= includeOptional('Script_App') ?>
+</body>
+</html>

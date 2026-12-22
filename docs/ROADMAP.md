@@ -1,0 +1,165 @@
+# ROADMAP — Tahapan Pembangunan (12 Fase & 60 Modul)
+
+| Informasi Dokumen | Keterangan |
+| --- | --- |
+| **Versi Dokumen** | `0.2.0-docs` (Fase 0 — `COMPLETED`, siap masuk Fase 1 setelah persetujuan rencana) |
+| **Tanggal Penyusunan** | 22 Desember 2026 |
+| **Pemilik Dokumen** | Agent 00 — Project Orchestrator & System Architect |
+| **Total Skala Proyek** | **12 Fase (`Fase 0` s.d. `Fase 11`) · 60 Modul Kecil** |
+
+Pengembangan dilakukan **secara berurutan berdasarkan dependensi**. Satu sesi kerja fokus pada satu modul kecil dan wajib memenuhi *Definition of Done* sebelum melangkah ke modul berikutnya.
+
+---
+
+## Global Definition of Done (DoD — 12 Kriteria)
+
+Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut terpenuhi (atau ditandai `N/A` beserta alasannya):
+
+1. Kode/dokumen diimplementasikan secara lengkap (bukan placeholder).
+2. Sesuai spesifikasi bisnis pada `BUSINESS_PROCESS.md` & `PROJECT_BRIEF.md`.
+3. Sesuai arsitektur proyek pada `ARCHITECTURE.md` & `DECISIONS.md`.
+4. Tidak terdapat duplikasi fungsi atau pelanggaran kepemilikan file agent.
+5. Validasi input berjalan di backend dan frontend.
+6. Hak akses (RBAC & kolom) sesuai kewenangan di backend.
+7. Penanganan error menggunakan amplop respons & kode standar `API_CONTRACT.md`.
+8. Pengujian fungsi berhasil dijalankan dan dicatat di `TESTING.md`.
+9. Pengujian integrasi dengan modul sebelumnya berhasil.
+10. Tidak merusak fitur yang sudah berjalan (*regression safety*).
+11. Dokumentasi teknis terkait diperbarui.
+12. `PROGRESS.md` dan `HANDOFF.md` diperbarui.
+
+---
+
+## Rincian 12 Fase & 60 Modul
+
+### Fase 0 — Project Initialization (4 Modul)
+**Tujuan**: Menyiapkan seluruh fondasi perencanaan dan 14 dokumen spesifikasi sebelum coding. **Agent Utama**: `00`, `17`.
+
+| Modul | Pekerjaan | Dependensi | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **0.1** | Analisis kebutuhan & Project Brief | 3 file sumber | `PROJECT_BRIEF.md` & `README.md` lengkap, bebas PII asli |
+| **0.2** | Arsitektur & desain database | 0.1 | `ARCHITECTURE.md`, `DATABASE.md` (17 sheet), `DECISIONS.md` lengkap |
+| **0.3** | Business process & hak akses | 0.2 | `BUSINESS_PROCESS.md`, `PERMISSIONS.md` (9 role) lengkap & item `OPEN` ditandai |
+| **0.4** | Roadmap, standar UI, kontrak API, QA, tracking | 0.3 | `UI_GUIDELINES.md`, `API_CONTRACT.md`, `ROADMAP.md`, `TESTING.md`, `PROGRESS.md`, `HANDOFF.md`, `CHANGELOG.md` konsisten |
+
+### Fase 1 — Core Application (4 Modul)
+**Tujuan**: Membangun kerangka dasar proyek & API Gateway. **Agent Utama**: `00`, `01`, `17`.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **1.1** | Struktur folder & file proyek (+ `.gitignore`, `appsscript.json`, init Git) | Struktur `src/`, `tests/`, `templates/`, `deployment/` | Struktur sesuai `ARCHITECTURE.md`; `.xlsx` & PDF internal diabaikan Git |
+| **1.2** | Entry point Google Apps Script | `Code.gs`, `Index.html` | `doGet()` & `include()` berjalan tanpa error di Apps Script |
+| **1.3** | Router & API Gateway | `App_Router.gs`, `App_Response.gs`, `Script_API.html` | Request/response envelope & `requestId` sesuai `API_CONTRACT.md` |
+| **1.4** | Konfigurasi, validasi, & error handler | `App_Config.gs`, `App_Constants.gs`, `App_Validator.gs` | Pemisahan dev/prod via `PropertiesService`; format error baku |
+
+### Fase 2 — Database Foundation (5 Modul)
+**Tujuan**: Menyiapkan database Google Sheets `DB_MUKESRA` (17 sheet). **Agent Utama**: `01`. **Status Blocker**: Bebas blocker (dapat dikerjakan langsung).
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **2.1** | Database schema & data dictionary | `DB_Config.gs`, `DB_Schema.gs` | Definisi 17 sheet + format teks `@` untuk `nip`, `no_hp`, `lksdm` + `USERS` hash/salt |
+| **2.2** | Database initializer (+ seed 20 akun dummy) | `DB_Initializer.gs` | Membuat 17 sheet + header + seed `ROLES`, `DOCUMENT_TYPES`, `STATUS_REFERENCE`, `CONFIG`, & 20 akun dummy dev (`OPEN-03`) |
+| **2.3** | Repository & operasi batch CRUD | `DB_Repository.gs` | Read/write batch (`getValues`/`setValues`), filter, pagination, cache referensi |
+| **2.4** | ID unik, locking, & version checking | `DB_Lock.gs` (dan helper di `DB_Repository.gs`) | `LockService` + increment `version` + deteksi `VERSION_CONFLICT` |
+| **2.5** | Database migration & validasi skema | `DB_Migration.gs` | Verifikasi kelengkapan kolom & skrip migrasi aman |
+
+### Fase 3 — Authentication & Authorization (5 Modul)
+**Tujuan**: Mengatur identitas dan kewenangan 9 role menggunakan Provisional Sheet Auth + 20 akun dummy (`ADR-011`). **Agent Utama**: `02`, `03`. **Status Blocker**: Bebas blocker untuk dev/testing (`OPEN-03-PROD` hanya sebelum rilis produksi).
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **3.1** | Identifikasi akun pengguna (Sheet Auth) | `Auth_Identity.gs` | Verifikasi `username` + SHA-256 salted hash; abstraksi provider untuk SSO masa depan |
+| **3.2** | Login & validasi akses | `Auth_Service.gs`, `Auth_Session.gs`, `Page_Login.html`, `Script_Auth.html`, `Styles_Login.html` | Token sesi `CacheService`, tolak user salah/`NONAKTIF`, catat event login |
+| **3.3** | Role-Based Access Control (RBAC) | `RBAC_Permissions.gs`, `RBAC_Service.gs` | 9 role + izin menu/aksi termuat dari `ROLE_PERMISSIONS` + cache |
+| **3.4** | Manajemen pengguna | `Page_Users.html`, `Script_RBAC.html` | CRUD & aktif/nonaktif user oleh `SUPER_ADMIN` & `ADMIN` (`ADMIN` tak boleh ubah `SUPER_ADMIN`) |
+| **3.5** | Pembatasan akses menu, data, & kolom | `RBAC_Guard.gs` | Verifikator boleh baca semua & export, edit hanya sel tim sendiri (`RBAC_COLUMN_FORBIDDEN`) |
+
+### Fase 4 — UI/UX Design System (5 Modul)
+**Tujuan**: Membangun antarmuka terpusat dan komponen reusable. **Agent Utama**: `04`, `05`.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **4.1** | Theme & color palette terpusat | `Styles_Theme.html`, `Styles_Base.html` | Seluruh token di `UI_GUIDELINES.md`; tidak ada hex hardcode di file lain |
+| **4.2** | Sidebar & navbar dinamis | `Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html` | Menu tampil sesuai role; indikator periode aktif di header |
+| **4.3** | Button, card, modal, & form | `Component_Modal.html`, `Component_Form.html`, `Styles_Components.html` | Komponen reusable teruji di semua halaman uji |
+| **4.4** | Spreadsheet table component | `Component_Table.html`, `Styles_Table.html` | 16 fitur wajib tabel (freeze header/NIP/Nama, search, filter, sort, pagination, unsaved indicator) |
+| **4.5** | Responsive layout, loading, & toast | `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html` | Loading/empty/error state & toast notifikasi konsisten |
+
+### Fase 5 — Master Data Management (6 Modul)
+**Tujuan**: Membangun pengelolaan data Pegawai, Pensiun, Mutasi, dan KP. **Agent Utama**: `06`. **Status Blocker**: Modul `5.1`–`5.4` & `5.6` bebas blocker; hanya **Modul `5.5` (KP)** menunggu konfirmasi mentor `OPEN-02`.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **5.1** | Master pegawai & pencarian NIP | `Master_Pegawai.gs` | Pencarian NIP 18 digit teks akurat & cepat untuk auto-fill |
+| **5.2** | Master Pensiun | `Master_Pensiun.gs`, `Page_Pensiun.html`, `Script_MasterData.html` | CRUD Pensiun + tampilan 29 kolom (joined) + cegah duplikasi |
+| **5.3** | Master Mutasi | `Master_Mutasi.gs`, `Page_Mutasi.html` | Tabel 31 kolom (joined) + filter/search/sort/pagination |
+| **5.4** | Form input Mutasi | `Script_MasterForms.html` | Auto-fill identitas dari NIP + validasi kolom wajib + link SK Mutasi |
+| **5.5** | Master KP & form input `[OPEN-02]` | `Master_KP.gs`, `Page_KP.html` | Sesuai kolom KP yang telah dikonfirmasi + auto-fill NIP |
+| **5.6** | Detail pegawai & pengelolaan data | Integrasi pada `Page_*.html` & `Script_MasterData.html` | *Mode Detail Pegawai* menampilkan identitas + 6 kartu tim tanpa scroll horizontal |
+
+### Fase 6 — Import & Reconciliation (5 Modul)
+**Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status Blocker**: Bebas blocker untuk core engine & Import Mutasi (`ADMIN`/`TIM_MUKESRA`); izin Import Pensiun bagi `TIM_MUKESRA` menunggu `OPEN-06-IMPORT` (default aman: `ADMIN`/`SUPER_ADMIN`).
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **6.1** | Upload & parsing Excel | `Import_Parser.gs`, `Page_Import.html`, `Script_Import.html` | Mendukung multi-file Excel & paksa NIP sebagai teks |
+| **6.2** | Mapping kolom sumber data | `Import_Mapping.gs` | Mapping untuk 4 sumber Pensiun + template Mutasi & KP |
+| **6.3** | Matching & merging berbasis NIP | `Import_Reconciliation.gs` | Pencocokan NIP + deteksi duplikat & konflik antar-sumber |
+| **6.4** | Preview, validasi, & konflik data | `Import_Validator.gs`, UI Preview di `Page_Import.html` | Tampilkan valid/review/duplikat/error + data lama vs baru sebelum simpan |
+| **6.5** | Commit import & import log | `Import_Service.gs` | Commit batch aman; **0% data verifikasi/dokumen terhapus**; tercatat di `IMPORT_LOG` |
+
+### Fase 7 — Verification & Document Management (6 Modul)
+**Tujuan**: Mesin verifikasi model Checkbox + `LINK/UNGGAH/SIMPEG` (`OPEN-01`) dan pengelolaan dokumen Drive `Restricted`, `PDF/JPG/JPEG/PNG`, maks `10 MB`, `Soft archive` (`OPEN-07`). **Agent Utama**: `08`, `09`. **Status Blocker**: Bebas blocker (`OPEN-01` & `OPEN-07` sudah `ACCEPTED`).
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **7.1** | Verification engine terpadu | `Verification_Service.gs`, `Verification_Workflow.gs` | Satu engine untuk Pensiun, Mutasi, dan KP |
+| **7.2** | Form verifikasi masing-masing tim | `Page_Verification.html`, `Script_Verification.html` | Verifikator hanya dapat mengedit 3 kolom timnya sendiri |
+| **7.3** | Upload & penyimpanan dokumen Drive | `Document_Service.gs`, `Document_Upload.gs`, `Document_Permission.gs`, `Document_Repository.gs`, `Script_Document.html` | Folder terstruktur, validasi tipe/ukuran, non-publik, histori versi |
+| **7.4** | Validasi status & kelengkapan | `Verification_Validator.gs` | Tolak kombinasi status ilegal (`INVALID_STATUS_COMBINATION`) |
+| **7.5** | Perbaikan & pengajuan ulang | Alur di `Verification_Workflow.gs` | `PERLU_PERBAIKAN` wajib catatan + notifikasi perbaikan |
+| **7.6** | Finalisasi & penguncian data | `Verification_Finalization.gs` | Kunci `FINAL` saat syarat lengkap; `reopenRecord` wajib alasan & audit |
+
+### Fase 8 — Period & History (4 Modul)
+**Tujuan**: Isolasi data historis bulanan berbasis Bulan TMT, *carry forward* proses belum selesai, reopen oleh `ADMIN`/`SUPER_ADMIN` (`OPEN-05`). **Agent Utama**: `10`. **Status Blocker**: Bebas blocker (`OPEN-05` inti sudah `ACCEPTED`; hanya `OPEN-05-SLA` untuk Fase 9).
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **8.1** | Manajemen periode bulanan | `Period_Service.gs`, `Page_Period.html`, `Script_Period.html` | Buat, aktifkan, tutup, arsipkan, & reopen periode |
+| **8.2** | Carry forward data | `Period_CarryForward.gs` | Salin selektif record belum `FINAL` tanpa mengubah periode asal |
+| **8.3** | Snapshot & penguncian periode | `Period_Snapshot.gs` | Generate `PERIOD_SNAPSHOTS` saat penutupan; tolak mutasi periode tertutup |
+| **8.4** | Analisis lintas periode | `Period_Analytics.gs` | Bedakan *Posisi Akhir*, *Pegawai Unik*, dan *Aktivitas Verifikasi* |
+
+### Fase 9 — Dashboard & Reporting (5 Modul)
+**Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* menunggu `OPEN-05-SLA`.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **9.1** | KPI & perhitungan statistik | `Dashboard_Metrics.gs`, `Dashboard_Aggregation.gs` | Seluruh angka dihitung dari DB (tanpa data dummy di produksi) |
+| **9.2** | Dashboard utama | `Dashboard_Service.gs`, `Page_Dashboard.html`, `Styles_Dashboard.html` | Kartu KPI, progres total, & progres 6 tim akurat |
+| **9.3** | Grafik progres & analisis tim | `Script_Dashboard.html` | Tren bulanan/triwulanan/semesteran/tahunan interaktif |
+| **9.4** | Filter periode & drill-down | `Script_Dashboard.html`, integrasi ke `Page_*.html` | Filter multi-dimensi + klik KPI/tim membuka data terfilter |
+| **9.5** | Export & laporan | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | Laporan per proses/tim/periode + export Excel/CSV sesuai filter & RBAC |
+
+### Fase 10 — Notification & Audit (3 Modul)
+**Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status Blocker**: Bebas blocker.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **10.1** | Notifikasi internal | `Notification_Service.gs`, `Page_Notifications.html`, `Script_Notifications.html` | Event data baru, permintaan verifikasi, perbaikan, finalisasi, tutup periode + mark read |
+| **10.2** | Audit log & riwayat perubahan | `Audit_Service.gs`, `Audit_Logger.gs`, `Page_Audit.html`, `Script_Audit.html` | Log append-only tampil, terfilter, tidak dapat diubah pengguna |
+| **10.3** | Pengingat & monitoring aktivitas | `Notification_Trigger.gs` | Trigger berkala dokumen belum lengkap (email opsional `[OPEN-08]`) |
+
+### Fase 11 — Testing & Deployment (8 Modul)
+**Tujuan**: Memvalidasi kualitas menyeluruh dan merilis ke produksi. **Agent Utama**: `15`, `16`, `17`.
+
+| Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
+| --- | --- | --- | --- |
+| **11.1** | Integration testing | `Test_Integration.gs`, `tests/integration/` | Seluruh alur end-to-end lulus dengan data dummy |
+| **11.2** | Authentication & permission testing | `Test_Auth.gs`, `Test_RBAC.gs` | Uji bypass API/kolom oleh 9 role seluruhnya tertolak benar |
+| **11.3** | Import & database testing | `Test_MasterData.gs`, `Test_Import.gs` | NIP teks, duplikat, konflik, re-import aman terhadap verifikasi |
+| **11.4** | Verification & period testing | `Test_Verification.gs`, `Test_Period.gs` | Validasi status, finalisasi, reopen, isolasi histori & pegawai unik |
+| **11.5** | Performance & concurrency testing | Skenario load & `LockService` | Uji 1.000+ baris transaksi & lookup 12.000+ pegawai dalam batas waktu GAS |
+| **11.6** | User Acceptance Testing (UAT) | Checklist UAT di `TESTING.md` | Diuji & disetujui perwakilan Admin, Mukesra, & 6 Tim Verifikator |
+| **11.7** | Deployment production & backup | `Deploy_*.gs`, `Backup_Service.gs`, `Release_Manager.gs` | Deploy prod disetujui; backup & prosedur rollback teruji |
+| **11.8** | Dokumentasi final & serah terima | `USER_MANUAL.md`, `ADMIN_GUIDE.md`, `DEPLOYMENT_GUIDE.md`, `CHANGELOG.md` | Dokumentasi operasional lengkap & serah terima selesai |

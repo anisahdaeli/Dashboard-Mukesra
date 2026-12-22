@@ -1,0 +1,122 @@
+# UI GUIDELINES — Standar Desain & Komponen Frontend
+
+| Informasi Dokumen | Keterangan |
+| --- | --- |
+| **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-06`, `OPEN-07`) |
+| **Tanggal Pembaruan** | 22 Desember 2026 |
+| **Status** | `ACCEPTED` (KPI SLA kondisional menunggu `OPEN-05-SLA`) |
+| **Pemilik Dokumen** | Agent 04 (UI Design System) & Agent 05 (UI Components) |
+
+---
+
+## 1. Aturan Emas Design System
+
+1. **Satu Sumber Tema Terpusat**: Seluruh warna, tipografi, radius, bayangan, dan ukuran tata letak **wajib** didefinisikan hanya di **`src/frontend/styles/Styles_Theme.html`**.
+2. **Dilarang Hardcode Warna**: Tidak diperbolehkan menulis kode warna hex (`#...`) di file CSS/HTML komponen atau halaman lain.
+3. **Reusable Components**: Gunakan kembali `Component_Sidebar`, `Component_Navbar`, `Component_Modal`, `Component_Table`, `Component_Form`, `Component_Loading`, dan `Component_Toast`.
+
+---
+
+## 2. Token Desain Wajib (`Styles_Theme.html`)
+
+```css
+:root {
+  --color-primary: #17365D;
+  --color-secondary: #2563EB;
+  --color-accent: #0891B2;
+  --color-success: #16A34A;
+  --color-warning: #D97706;
+  --color-danger: #DC2626;
+  --color-background: #F1F5F9;
+  --color-surface: #FFFFFF;
+  --color-text: #1E293B;
+  --border-radius: 10px;
+  --sidebar-width: 260px;
+  --font-family: "Inter", Arial, sans-serif;
+}
+```
+
+---
+
+## 3. Halaman Login (`Page_Login.html` — `OPEN-03` / `ADR-011`)
+
+- Form login bersih dan responsif menggunakan token `Styles_Theme.html`: input **`Username`**, input **`Password`** (type `password` dengan toggle lihat/sembunyikan), tombol **Masuk**, indikator loading, dan area pesan error yang jelas (`AUTH_INVALID_CREDENTIALS` / `AUTH_USER_INACTIVE`).
+- Dilarang menampilkan password asli/hash pada DOM maupun log konsol browser.
+
+---
+
+## 4. Tata Letak Aplikasi & Navigasi
+
+### 4.1 Sidebar Dinamis (Menyesuaikan Role)
+- **Dashboard Utama** (semua role)
+- **Pemberhentian** → *Master Pensiun* (semua role; Verifikator *read-only* kecuali sel timnya)
+- **Mutasi** → *Master Mutasi*, *Input Mutasi* (*Input* hanya `SUPER_ADMIN`/`ADMIN`/`TIM_MUKESRA`)
+- **KP** → *Master KP*, *Input KP* *(implementasi menunggu `OPEN-02`)*
+- **Verifikasi Dokumen**
+- **Import Data** (`SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` untuk Mutasi; Pensiun: `OPEN-06-IMPORT`)
+- **Laporan & Analisis** (semua role, *read-only export* untuk Verifikator)
+- **Riwayat Periode**
+- **Notifikasi** (internal in-app dengan unread badge)
+- **Pengaturan** → *Manajemen Pengguna* (`SUPER_ADMIN`/`ADMIN`), *Hak Akses* (`SUPER_ADMIN`), *Periode*, *Referensi Status*, *Audit Log*
+
+### 4.2 Navbar / Header Atas
+- Judul halaman & breadcrumb singkat.
+- **Indikator & Pemilih Periode Bulan TMT** (contoh: `Januari 2027 · Periode Aktif` atau banner `ARSIP · Read-only`).
+- Ikon lonceng Notifikasi (unread badge).
+- Info pengguna aktif (Nama, Username, Role/Tim) + tombol **Logout**.
+
+---
+
+## 5. Desain Dashboard Utama
+
+1. **Baris KPI Utama**: Kartu jumlah **Pensiun**, **Mutasi**, **KP**, **Total Proses**, **Sudah Selesai**, **Dalam Proses**, **Belum Diverifikasi**, **Perlu Perbaikan**, dan **Dokumen Belum Lengkap**. *(Kartu **"Melewati Target (SLA)"** disembunyikan/ditandai opsional hingga ketentuan mentor `OPEN-05-SLA` dikonfirmasi.)*
+2. **Progres Penyelesaian Keseluruhan**: Progress bar dengan persentase (`X dari Y proses selesai`).
+3. **Progres Verifikasi 6 Tim**: Daftar progress bar horizontal (`BMNP`, `Inspektorat`, `BPK`, `Pusdatin`, `BKPUK`, `Bagian Gaji`).
+4. **Grafik Tren Penyelesaian Periode**: Grafik garis multi-seri (Pensiun, Mutasi, KP) — *100% dari database pada produksi*.
+5. **Filter Analisis**: Bulan, Triwulan, Semester, Tahun, Jenis Proses, Unit Kerja, LKSDM, Tim Verifikator, dan Status Turunan.
+
+---
+
+## 6. Komponen Kontrol Verifikasi Ala Excel (`OPEN-01` — `ACCEPTED`)
+
+Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Pegawai*) terdiri dari:
+1. **Checkbox Status (`TRUE` / `FALSE`)** — *disabled* jika pengguna bukan tim terkait, record `FINAL`, atau periode tertutup.
+2. **Dropdown Metode Pemenuhan** — opsi: `-` (Kosong), `LINK`, `UNGGAH`, `SIMPEG`.
+3. **Aksi Bukti (Link / Upload)** — jika `UNGGAH`: tombol upload (`PDF/JPG/JPEG/PNG`, maks `10 MB`) + link lihat file + riwayat arsip versi lama; jika `LINK`/`SIMPEG`: input/tautan URL valid.
+4. **Ikon Catatan / Tandai Kendala** — membuka modal kecil untuk mengisi `needs_revision` dan `verification_notes` (wajib saat menandai kendala atau membatalkan centang `TRUE → FALSE`).
+
+*(Validasi visual langsung: jika pengguna mencoba mencentang `TRUE` sebelum memilih metode pemenuhan dan melampirkan bukti, tampilkan peringatan toast agar memenuhi syarat backend `INVALID_STATUS_COMBINATION`.)*
+
+---
+
+## 7. Komponen Tabel Master Bergaya Spreadsheet (`Component_Table.html`)
+
+### 7.1 16 Fitur Wajib Tabel Master
+1. Freeze header.
+2. Freeze kolom identitas (`No`, `NIP`, `Nama`).
+3. Horizontal & vertical scrolling halus.
+4. Search global (`NIP` / `Nama`).
+5. Filter per kolom.
+6. Sorting naik/turun.
+7. Pagination & pilihan jumlah baris (`10 / 25 / 50 / 100`).
+8. Edit sesuai hak akses kolom (Verifikator **dapat melihat seluruh kolom**, tetapi hanya sel timnya yang dapat diedit; kolom lain berstatus *read-only* dengan penanda gembok/muted).
+9. Tombol **Detail Pegawai**.
+10. **Export data hasil filter** (tersedia untuk semua role secara *read-only*).
+11. Indikator perubahan belum disimpan (*unsaved changes*).
+12. Konfirmasi sebelum menyimpan.
+13. Notifikasi berhasil / gagal (`Component_Toast.html`).
+14. Badge warna status turunan (`TERVERIFIKASI`, `DALAM_PROSES`, `PERLU_PERBAIKAN`, `BELUM_DIVERIFIKASI`) dari token `Styles_Theme.html`.
+15. Penyimpanan preferensi tampilan (`localStorage`).
+16. Banner proteksi periode (`DITUTUP` / `ARSIP` / `FINAL`).
+
+### 7.2 Dua Mode Tampilan Wajib
+1. **Mode Master Data**: Tabel lebar 29–33 kolom bergaya spreadsheet.
+2. **Mode Detail Pegawai**: Kartu identitas pegawai + 6 kartu tim verifikator dalam satu halaman vertikal tanpa scroll horizontal.
+
+---
+
+## 8. Responsivitas, State UI, & Aksesibilitas
+
+- Desktop lebar (≥1280px prioritas tabel master), tablet (sidebar collapsible), mobile (kartu ringkas & *Mode Detail Pegawai*).
+- State wajib: *Loading*, *Empty*, dan *Error* dengan aksi coba lagi.
+- Aksesibilitas: Kontras warna WCAG AA, ukuran font ≥14px, `aria-label` pada tombol ikon, dan navigasi keyboard (`Tab`, `Enter`, `Escape`).
