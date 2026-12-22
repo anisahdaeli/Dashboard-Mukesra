@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | Modul `1.1` (`4/4 PASS`); Modul `1.2` (`3/3 PASS` statis/build, `2 NOT_TESTED` runtime/live GAS); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | Modul `1.1` (`4/4 PASS`); Modul `1.2` (`5/5` kategori uji `PASS`: `3/3` statis/build, `20/20` sub-uji runtime JS mock `TC-CORE-1.2-04`, `4/4` smoke test Live GAS DEV `TC-CORE-1.2-05A`–`05D`); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -96,5 +96,24 @@ Dijalankan pada **23 Desember 2026** menggunakan Python 3.14, PowerShell 5.1, da
 | `TC-CORE-1.2-01` | Validasi statis & kontrak `src/backend/core/Code.gs` | 8/8 fungsi tersedia (`doGet`, `include`, `includeOptional`, `apiRequest`, `healthCheck`, `generateEntryRequestId_`, `formatWibTimestamp_`, `escapeHtml_`), keseimbangan kurung `OK`, `XFrameOptionsMode.DEFAULT=True`, `ALLOWALL=False`, tanpa akses `SpreadsheetApp`/`DriveApp`, 7/7 field amplop `API_CONTRACT.md` lengkap | `PASS` |
 | `TC-CORE-1.2-02` | Validasi struktur & kepatuhan anti-hex `src/frontend/Index.html` | 22/22 elemen/token wajib ada, **0** kode warna hex, keseimbangan kurung inline JS `OK` | `PASS` |
 | `TC-CORE-1.2-03` | Build flatten `deployment/flatten-for-clasp.ps1`, batas modul, & anti-PII | `ExitCode=0`, `dist/appsscript.json`, `dist/Code.gs`, `dist/Index.html` terbentuk (`1 manifest, 1 file .gs, 1 file .html`), `dist/` dibersihkan pasca-uji, hanya 2 file `.gs`/`.html` di `src/`, `0` kebocoran PII/secret di `git status` | `PASS` |
-| `TC-CORE-1.2-04` | Unit test runtime JS mock untuk `Code.gs` | Belum dijalankan karena `node` / `deno` / `bun` tidak tersedia pada lingkungan lokal | `NOT_TESTED` |
-| `TC-CORE-1.2-05` | Smoke test live Web App Google Apps Script (`doGet()` / `include()` / `healthCheck()`) | Belum dijalankan karena proyek lokal belum dihubungkan ke `scriptId` GAS nyata melalui `.clasp.json` | `NOT_TESTED` |
+| `TC-CORE-1.2-04` | Unit test runtime JS mock untuk `Code.gs` | `20/20` sub-uji (Grup A–G: `doGet`, `include`, `includeOptional`, `apiRequest` pre/post-1.3, `healthCheck` pre/post-1.3, helper privat, & isolasi arsitektur tanpa akses Sheets/Drive) lulus melalui `node --test tests/unit/Test_Code.mock.test.js` pada Node.js `v26.8.1` (`0 fail, 0 skipped, 187 ms`, zero-dependency). Regresi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 1 file .gs, 1 file .html` (`.test.js` tidak ikut tersalin ke `dist/`). | `PASS` |
+| `TC-CORE-1.2-05` | Smoke test live Web App Google Apps Script (`doGet()` / `include()` / `includeOptional()` / `healthCheck()` / `apiRequest()` / `MYSELF`) | `4/4` sub-skenario Live GAS DEV lulus melalui `clasp`, Node.js `v26.8.1`, akses `MYSELF`, tanpa data pegawai asli, dan tanpa perubahan kode utama (lihat rincian `TC-CORE-1.2-05A` s.d. `TC-CORE-1.2-05D` di bawah). | `PASS` |
+| `TC-CORE-1.2-05A` | Smoke test `doGet(e)` di Web App DEV (tanpa parameter, `?page=pensiun`, `?page=../hack!`, `?page=<script>alert(1)</script>`) | Seluruh skenario tampil sesuai ekspektasi; sanitasi path traversal & anti-XSS fallback aman ke `dashboard` tanpa eksekusi skrip | `PASS` |
+| `TC-CORE-1.2-05B` | Smoke test `healthCheck()` di Web App & Apps Script Editor | Web App menampilkan respons `OK` sesuai format. Di Editor, `healthCheck()` tidak otomatis mencetak nilai `return` ke Execution log (`Execution started`/`Execution completed`); diverifikasi via pembungkus sementara `testHealthCheck()` (`console.log(JSON.stringify(result, null, 2))`), seluruh properti JSON sesuai `API_CONTRACT.md` tanpa mengubah `healthCheck()` | `PASS` |
+| `TC-CORE-1.2-05C` | Smoke test `include()`, `includeOptional()`, dan `apiRequest()` (pre-1.3) di Apps Script Editor | Seluruh pengecekan lulus `PASS` melalui skrip sementara di Editor setelah nama fungsi `runTempSmokeTest_()` diubah menjadi `runTempSmokeTest()` (karena akhiran `_` membuat fungsi dianggap privat dan tidak dikenali dropdown Editor). File sementara `Temp_SmokeTest.gs` sudah dihapus pasca-uji | `PASS` |
+| `TC-CORE-1.2-05D` | Uji pembatasan akses deployment `MYSELF` di Incognito | Akses ditolak / dibatasi hanya untuk akun pemilik (non-publik); halaman dashboard tidak terbuka untuk publik | `PASS` |
+
+### Catatan Lingkungan & Klarifikasi Teknis Smoke Test Live GAS DEV (23 Desember 2026)
+
+1. **Lingkungan Pengujian**: Metode koneksi menggunakan **`clasp`** dengan **Node.js `v26.8.1`** pada lingkungan **DEV** (`access: MYSELF`, non-publik, tanpa data pegawai asli).
+2. **Klarifikasi `healthCheck()` di Apps Script Editor**: Saat `healthCheck()` dijalankan langsung dari Apps Script Editor, Execution log hanya menampilkan `Execution started` dan `Execution completed` karena Apps Script tidak otomatis mencetak nilai `return` ke Execution log. Verifikasi isi objek `return` dilakukan menggunakan fungsi pembungkus sementara:
+   ```javascript
+   function testHealthCheck() {
+     var result = healthCheck();
+     console.log(JSON.stringify(result, null, 2));
+   }
+   ```
+   Seluruh properti JSON hasil `healthCheck()` tampil sesuai kontrak `API_CONTRACT.md` tanpa mengubah fungsi utama `healthCheck()`.
+3. **Klarifikasi Akhiran Underscore (`_`)**: Fungsi berakhiran `_` (seperti `runTempSmokeTest_()`) diperlakukan sebagai fungsi privat oleh Apps Script Editor sehingga tidak dikenali pada dropdown pemilihan fungsi **Run**. Nama fungsi sementara diubah menjadi `runTempSmokeTest()` dan seluruh hasil pengujian `PASS`.
+4. **Pembersihan Artefak**: `Temp_SmokeTest.gs` (beserta fungsi pembungkus sementara) telah dihapus dari Apps Script Editor. Tidak ada perubahan pada kode utama (`Code.gs`, `Index.html`) maupun konfigurasi deployment yang sudah aman.
+5. **Catatan Operasional Windows `clasp`**: Terminal harus menggunakan casing folder asli NTFS (`D:\MUKESRA`, bukan `D:\Mukesra`) agar `clasp push` tidak memicu *false-positive* `Security Error: Content directory is a symlink`.

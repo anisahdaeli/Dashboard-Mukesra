@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`, `1/4 COMPLETED`, `1/4 IMPLEMENTED`)
-- **Current Module**: **Modul 1.2 — Entry point Google Apps Script (`IMPLEMENTED`)**
-- **Project Status**: `IN_DEVELOPMENT` (Menunggu instruksi untuk **Modul 1.3** atau uji live GAS Modul 1.2)
+- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`, `2/4 COMPLETED`)
+- **Current Module**: **Modul 1.2 — Entry point Google Apps Script (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (Modul 1.1 & 1.2 `COMPLETED`; siap lanjut ke **Modul 1.3 — Router dan API Gateway**)
 - **Last Update**: 23 Desember 2026
 
 ---
@@ -23,12 +23,12 @@
 
 ---
 
-## Phase Progress (5/60 Modul `COMPLETED` · 1/56 Modul Implementasi)
+## Phase Progress (6/60 Modul `COMPLETED` · 2/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
-| **1** | Core Application | **1/4 `COMPLETED`, 1/4 `IMPLEMENTED`** | **`IN_PROGRESS`** | `1.1 COMPLETED`; `1.2 IMPLEMENTED` (menunggu uji live GAS); lanjut ke **`1.3`** |
+| **1** | Core Application | **2/4 `COMPLETED`** | **`IN_PROGRESS`** | `1.1 & 1.2 COMPLETED` (`1.2`: `5/5` kategori uji `PASS`); siap lanjut ke **`1.3`** |
 | **2** | Database Foundation | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **3** | Authentication & Authorization | 0/5 | `NOT_STARTED` | **Siap (Provisional Sheet Auth + 20 dummy)** |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
@@ -52,7 +52,7 @@
 
 ### Fase 1 — Core Application (`IN_PROGRESS`)
 - `1.1` — Struktur folder dan file proyek (`COMPLETED` — 27 direktori, `.gitkeep`, `.gitignore`, `appsscript.json`, `.clasp.json.example`, `deployment/flatten-for-clasp.ps1`, `git init`)
-- `1.2` — Entry point Google Apps Script (`IMPLEMENTED` — `src/backend/core/Code.gs` & `src/frontend/Index.html`; lulus validasi statis & flatten build lokal; uji runtime JS mock & live Web App GAS masih `NOT_TESTED`)
+- `1.2` — Entry point Google Apps Script (`COMPLETED` — `src/backend/core/Code.gs`, `src/frontend/Index.html`, & `tests/unit/Test_Code.mock.test.js`; `5/5` kategori uji `PASS`: validasi statis & flatten build `3/3 PASS`, unit test runtime JS mock lokal `20/20 PASS` pada Node.js `v26.8.1`, Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.2-05A`–`05D` `4/4 PASS`, dan 12 kriteria DoD terpenuhi)
 
 ---
 
@@ -65,7 +65,7 @@
 ## Testing Status
 
 - **Modul 1.1**: **`PASS` (`4/4` skenario aktual)** — `TC-CORE-1.1-01` s.d. `TC-CORE-1.1-04`.
-- **Modul 1.2**: **`3/3 PASS` statis/build** (`TC-CORE-1.2-01`–`03`), **`2 NOT_TESTED`** (`TC-CORE-1.2-04` runtime mock JS karena `node` tidak tersedia; `TC-CORE-1.2-05` live GAS Web App belum terhubung `scriptId`). Lihat [TESTING.md](TESTING.md).
+- **Modul 1.2**: **`5/5` kategori uji `PASS`** — `3/3 PASS` statis/build (`TC-CORE-1.2-01`–`03`), **`20/20 PASS` unit test runtime JS mock lokal** (`TC-CORE-1.2-04` di `tests/unit/Test_Code.mock.test.js` via Node.js `v26.8.1` + regresi `flatten-for-clasp.ps1` default/`-IncludeTests`), dan **`4/4 PASS` Smoke Test Live GAS DEV** (`TC-CORE-1.2-05A`–`05D` via `clasp`, akses `MYSELF`, `Temp_SmokeTest.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -92,4 +92,4 @@
 
 ## Next Action
 
-Menunggu instruksi pengguna untuk melanjutkan ke **Fase 1 — Core Application, Modul 1.3 (Router dan API Gateway: `App_Router.gs`, `App_Response.gs`, `Script_API.html`)** (opsional: jalankan smoke test live GAS untuk `1.2` setelah `.clasp.json` disiapkan).
+Siap melanjutkan ke **Fase 1 — Core Application, Modul 1.3 (Router dan API Gateway: `App_Router.gs`, `App_Response.gs`, `Script_API.html`)**.

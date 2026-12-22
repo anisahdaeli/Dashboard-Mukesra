@@ -6,6 +6,17 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 1 Modul 1.2: Unit Test Runtime JS Mock (`TC-CORE-1.2-04`) (2026-12-23)
+- Menambahkan `tests/unit/Test_Code.mock.test.js` (zero-dependency `node:test`, `node:assert/strict`, `node:vm`, `node:fs`, `node:path`) yang memuat `src/backend/core/Code.gs` ke sandbox VM terisolasi tanpa mengubah kode utama.
+- Mencatat hasil **`20/20 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`) untuk seluruh Grup A–G (`doGet`, `include`, `includeOptional`, `apiRequest` pre/post-1.3, `healthCheck` pre/post-1.3, helper privat, dan isolasi arsitektur tanpa akses `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService`/`PropertiesService`).
+- Memverifikasi regresi `deployment/flatten-for-clasp.ps1` (default dan `-IncludeTests`): `ExitCode=0`, tetap menghasilkan tepat `1 manifest (appsscript.json), 1 file .gs, 1 file .html` (`.test.js` tidak ikut tersalin ke `dist/`).
+- Menaikkan status Modul 1.2 dari `TESTED` menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total `6/60` modul `COMPLETED`).
+
+### Tested — Fase 1 Modul 1.2: Smoke Test Live GAS DEV (2026-12-23)
+- Mencatat hasil **`4/4 PASS`** untuk `TC-CORE-1.2-05A` (`doGet`, sanitasi path traversal & anti-XSS), `TC-CORE-1.2-05B` (`healthCheck` Web App & Editor via pembungkus sementara `testHealthCheck()`), `TC-CORE-1.2-05C` (`include`, `includeOptional`, `apiRequest` pre-1.3 via `runTempSmokeTest()`), dan `TC-CORE-1.2-05D` (pembatasan akses `MYSELF` di Incognito) menggunakan `clasp` dan Node.js `v26.8.1`.
+- Mencatat penghapusan `Temp_SmokeTest.gs` pasca-uji dan konfirmasi tidak ada perubahan pada kode utama (`Code.gs`, `Index.html`) maupun konfigurasi deployment.
+- Menaikkan status Modul 1.2 dari `IMPLEMENTED` menjadi `TESTED` di `docs/PROGRESS.md` dan `docs/HANDOFF.md` (`TC-CORE-1.2-04` unit test runtime JS mock lokal masih `NOT_TESTED`, sehingga belum `COMPLETED`).
+
 ### Added — Fase 1 Modul 1.2: Entry Point Google Apps Script
 - Menambahkan `src/backend/core/Code.gs` (`doGet`, `include`, `includeOptional`, `apiRequest`, `healthCheck`, dan helper privat `generateEntryRequestId_`, `formatWibTimestamp_`, `escapeHtml_`) dengan `XFrameOptionsMode.DEFAULT` dan tanpa logika bisnis/akses data langsung.
 - Menambahkan `src/frontend/Index.html` (shell HTML5 SPA bebas kode warna hex, slot `includeOptional` untuk CSS & Script, mount point modal/toast/loading, `MUKESRA_BOOTSTRAP`, dan tombol diagnostik **Cek Koneksi Backend**).
