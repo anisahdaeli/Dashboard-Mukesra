@@ -82,6 +82,39 @@ function dbFindAll(sheetName, options) {
 }
 
 /**
+ * Membaca seluruh nilai pada satu kolom tertentu dalam 1 kali operasi batch (getValues).
+ * Berguna untuk alokasi sequence ID unik tanpa membaca seluruh lebar tabel.
+ *
+ * @param {string} sheetName Nama sheet resmi.
+ * @param {string} fieldName Nama kolom terdaftar pada skema.
+ * @return {Array<*>} Array 1D berisi nilai mentah baris data (mulai baris 2).
+ */
+function dbReadColumnValues(sheetName, fieldName) {
+  var indexMap = getDbColumnIndexMap(sheetName);
+  if (typeof fieldName !== 'string' || !Object.prototype.hasOwnProperty.call(indexMap, fieldName)) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Kolom tidak terdaftar pada skema ' + sheetName + ': ' + String(fieldName),
+      'fieldName'
+    );
+  }
+
+  var sheet = getDbSheet(sheetName);
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return [];
+  }
+
+  var colIndex = indexMap[fieldName] + 1;
+  var rawCol = sheet.getRange(2, colIndex, lastRow - 1, 1).getValues();
+  var values = [];
+  for (var i = 0; i < rawCol.length; i++) {
+    values.push(rawCol[i][0]);
+  }
+  return values;
+}
+
+/**
  * Membaca tabel referensi statis dengan dukungan CacheService dan forceRefresh.
  *
  * @param {string} sheetName Salah satu dari 5 tabel referensi resmi.
@@ -364,7 +397,7 @@ function dbInsertRow(sheetName, record, options) {
  * @param {string} sheetName Nama sheet resmi.
  * @param {*} idValue Nilai PK tunggal atau objek composite PK.
  * @param {Object} patchObj Field yang diperbarui (dilarang mengubah PK / kolom tak dikenal).
- * @param {Object=} options { throwIfNotFound?: boolean, stripSensitive?: boolean }.
+ * @param {Object=} options { throwIfNotFound?: boolean, stripSensitive?: boolean, expectedVersion?: number, incrementVersion?: boolean }.
  * @return {?{sheetName: string, rowNumber: number, record: Object}}
  */
 function dbUpdateRow(sheetName, idValue, patchObj, options) {
@@ -373,6 +406,19 @@ function dbUpdateRow(sheetName, idValue, patchObj, options) {
   validatePatchObject_(schema, patchObj);
 
   var opts = (options && typeof options === 'object') ? options : {};
+  var hasExpectedVersion = opts.expectedVersion !== undefined && opts.expectedVersion !== null;
+  var useVersionControl = hasExpectedVersion || opts.incrementVersion === true;
+  var validatedExpectedVersion = null;
+
+  if (useVersionControl) {
+    assertSheetSupportsVersion_(sheetName, patchObj);
+    if (hasExpectedVersion) {
+      validatedExpectedVersion = (typeof validateExpectedVersion === 'function')
+        ? validateExpectedVersion(opts.expectedVersion)
+        : validateRepoExpectedVersion_(opts.expectedVersion);
+    }
+  }
+
   var targetKey = buildPrimaryKeyValue_(schema.primaryKey, idValue, false);
   if (targetKey === null) {
     throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Primary key target wajib diisi.', 'id');
@@ -401,7 +447,21 @@ function dbUpdateRow(sheetName, idValue, patchObj, options) {
   var rowNumber = matched._rowNumber;
   delete matched._rowNumber;
 
+  if (hasExpectedVersion) {
+    if (typeof assertExpectedVersion === 'function') {
+      assertExpectedVersion(matched, validatedExpectedVersion);
+    } else {
+      assertRepoExpectedVersion_(matched, validatedExpectedVersion);
+    }
+  }
+
   var merged = applyPatch_(matched, patchObj);
+  if (useVersionControl && opts.incrementVersion !== false) {
+    merged.version = (typeof computeNextVersion === 'function')
+      ? computeNextVersion(matched)
+      : computeRepoNextVersion_(matched);
+  }
+
   var headers = getDbSheetHeaders(sheetName);
   var serialized = serializeRecordToRow(sheetName, merged);
 
@@ -427,8 +487,8 @@ function dbUpdateRow(sheetName, idValue, patchObj, options) {
  * pada rentang baris terpengaruh. Ditolak tegas pada sheet appendOnly (AUDIT_LOG).
  *
  * @param {string} sheetName Nama sheet resmi.
- * @param {Array<{id: *, patch: Object}>} updates Daftar perubahan.
- * @param {Object=} options { stripSensitive?: boolean }.
+ * @param {Array<{id: *, patch: Object, expectedVersion?: number}>} updates Daftar perubahan.
+ * @param {Object=} options { stripSensitive?: boolean, incrementVersion?: boolean }.
  * @return {{sheetName: string, updatedCount: number, records: Array<Object>}}
  */
 function dbBatchUpdateRows(sheetName, updates, options) {
@@ -444,8 +504,23 @@ function dbBatchUpdateRows(sheetName, updates, options) {
   }
 
   var opts = (options && typeof options === 'object') ? options : {};
+  var anyExpectedVersion = false;
+  for (var v = 0; v < updates.length; v++) {
+    var candidate = updates[v];
+    if (candidate && typeof candidate === 'object'
+      && candidate.expectedVersion !== undefined && candidate.expectedVersion !== null) {
+      anyExpectedVersion = true;
+      break;
+    }
+  }
+  var useVersionControl = anyExpectedVersion || opts.incrementVersion === true;
+  if (useVersionControl) {
+    assertSheetSupportsVersion_(sheetName, null);
+  }
+
   var headers = getDbSheetHeaders(sheetName);
   var patchByKey = {};
+  var expectedVersionByKey = {};
   var requestedKeys = [];
 
   for (var i = 0; i < updates.length; i++) {
@@ -454,10 +529,34 @@ function dbBatchUpdateRows(sheetName, updates, options) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Item updates tidak valid pada index ' + i + '.', 'updates');
     }
     validatePatchObject_(schema, item.patch);
+    if (useVersionControl && Object.prototype.hasOwnProperty.call(item.patch, 'version')) {
+      throw createApiException(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Kolom version dikelola otomatis oleh optimistic locking dan tidak boleh diisi manual.',
+        'version'
+      );
+    }
+
     var key = buildPrimaryKeyValue_(schema.primaryKey, item.id, false);
     if (key === null) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Primary key target wajib diisi pada index ' + i + '.', 'id');
     }
+
+    if (item.expectedVersion !== undefined && item.expectedVersion !== null) {
+      var parsedVer = (typeof validateExpectedVersion === 'function')
+        ? validateExpectedVersion(item.expectedVersion)
+        : validateRepoExpectedVersion_(item.expectedVersion);
+      if (Object.prototype.hasOwnProperty.call(expectedVersionByKey, key)
+        && expectedVersionByKey[key] !== parsedVer) {
+        throw createApiException(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Nilai expectedVersion tidak konsisten untuk primary key: ' + key,
+          'expectedVersion'
+        );
+      }
+      expectedVersionByKey[key] = parsedVer;
+    }
+
     if (!Object.prototype.hasOwnProperty.call(patchByKey, key)) {
       requestedKeys.push(key);
       patchByKey[key] = item.patch;
@@ -478,6 +577,7 @@ function dbBatchUpdateRows(sheetName, updates, options) {
 
   var rawRows = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
   var matchedKeys = {};
+  var pendingWrites = [];
   var minIdx = rawRows.length;
   var maxIdx = -1;
   var updatedRecords = [];
@@ -489,10 +589,22 @@ function dbBatchUpdateRows(sheetName, updates, options) {
     var rec = deserializeRowToRecord(sheetName, rawRows[r]);
     var rowKey = buildPrimaryKeyValue_(schema.primaryKey, rec, true);
     if (rowKey !== null && Object.prototype.hasOwnProperty.call(patchByKey, rowKey)) {
+      if (Object.prototype.hasOwnProperty.call(expectedVersionByKey, rowKey)) {
+        if (typeof assertExpectedVersion === 'function') {
+          assertExpectedVersion(rec, expectedVersionByKey[rowKey]);
+        } else {
+          assertRepoExpectedVersion_(rec, expectedVersionByKey[rowKey]);
+        }
+      }
       matchedKeys[rowKey] = true;
       var merged = applyPatch_(rec, patchByKey[rowKey]);
+      if (useVersionControl && opts.incrementVersion !== false) {
+        merged.version = (typeof computeNextVersion === 'function')
+          ? computeNextVersion(rec)
+          : computeRepoNextVersion_(rec);
+      }
       var serialized = serializeRecordToRow(sheetName, merged);
-      rawRows[r] = serialized;
+      pendingWrites.push({ rowIndex: r, serialized: serialized });
       if (r < minIdx) minIdx = r;
       if (r > maxIdx) maxIdx = r;
       var saved = deserializeRowToRecord(sheetName, serialized);
@@ -512,6 +624,10 @@ function dbBatchUpdateRows(sheetName, updates, options) {
       'Beberapa record tidak ditemukan pada ' + sheetName + ': ' + missingKeys.join(', '),
       'id'
     );
+  }
+
+  for (var w = 0; w < pendingWrites.length; w++) {
+    rawRows[pendingWrites[w].rowIndex] = pendingWrites[w].serialized;
   }
 
   var startRow = minIdx + 2;
@@ -538,7 +654,7 @@ function dbBatchUpdateRows(sheetName, updates, options) {
  *
  * @param {string} sheetName Nama sheet resmi.
  * @param {*} idValue Nilai PK target.
- * @param {Object=} options { actorUsername?: string, reason?: string, throwIfNotFound?: boolean, stripSensitive?: boolean }.
+ * @param {Object=} options { actorUsername?: string, reason?: string, throwIfNotFound?: boolean, stripSensitive?: boolean, expectedVersion?: number, incrementVersion?: boolean }.
  * @return {?{sheetName: string, rowNumber: number, record: Object}}
  */
 function dbSoftDeleteRow(sheetName, idValue, options) {
@@ -581,7 +697,9 @@ function dbSoftDeleteRow(sheetName, idValue, options) {
 
   return dbUpdateRow(sheetName, idValue, patch, {
     throwIfNotFound: opts.throwIfNotFound === true,
-    stripSensitive: opts.stripSensitive === true
+    stripSensitive: opts.stripSensitive === true,
+    expectedVersion: opts.expectedVersion,
+    incrementVersion: opts.incrementVersion
   });
 }
 
@@ -913,5 +1031,94 @@ function writeReferenceCache_(sheetName, records) {
     }
   } catch (err) {
     // Kegagalan simpan cache tidak memengaruhi hasil baca.
+  }
+}
+
+/**
+ * Memastikan sheet memiliki kolom version dan patch tidak menimpa version secara manual.
+ *
+ * @param {string} sheetName Nama sheet resmi.
+ * @param {?Object} patchObj Objek patch opsional.
+ */
+function assertSheetSupportsVersion_(sheetName, patchObj) {
+  var indexMap = getDbColumnIndexMap(sheetName);
+  if (!Object.prototype.hasOwnProperty.call(indexMap, 'version')) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Sheet ' + sheetName + ' tidak memiliki kolom version untuk optimistic locking.',
+      'sheetName'
+    );
+  }
+  if (patchObj && Object.prototype.hasOwnProperty.call(patchObj, 'version')) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Kolom version dikelola otomatis oleh optimistic locking dan tidak boleh diisi manual.',
+      'version'
+    );
+  }
+}
+
+/**
+ * Fallback validasi expectedVersion bila DB_Lock.gs tidak dimuat.
+ *
+ * @param {*} expectedVersion Versi kandidat.
+ * @return {number} Bilangan bulat positif >= 1.
+ */
+function validateRepoExpectedVersion_(expectedVersion) {
+  if (typeof expectedVersion === 'boolean' || expectedVersion === null || expectedVersion === undefined || expectedVersion === '') {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'expectedVersion wajib berupa bilangan bulat positif (>= 1).',
+      'expectedVersion'
+    );
+  }
+  var rawStr = String(expectedVersion).trim();
+  if (!/^\d+$/.test(rawStr)) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'expectedVersion wajib berupa bilangan bulat positif (>= 1).',
+      'expectedVersion'
+    );
+  }
+  var parsed = Number(rawStr);
+  if (!isFinite(parsed) || parsed < 1) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'expectedVersion wajib berupa bilangan bulat positif (>= 1).',
+      'expectedVersion'
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Fallback perhitungan versi berikutnya bila DB_Lock.gs tidak dimuat.
+ *
+ * @param {?Object} currentRecord Record saat ini.
+ * @return {number} Versi berikutnya (>= 1).
+ */
+function computeRepoNextVersion_(currentRecord) {
+  var cur = Number(currentRecord && currentRecord.version);
+  if (isFinite(cur) && Math.floor(cur) === cur && cur >= 1) {
+    return cur + 1;
+  }
+  return 1;
+}
+
+/**
+ * Fallback pemeriksaan optimistic locking bila DB_Lock.gs tidak dimuat.
+ *
+ * @param {?Object} currentRecord Record saat ini.
+ * @param {number} expectedVersion Versi yang diharapkan.
+ */
+function assertRepoExpectedVersion_(currentRecord, expectedVersion) {
+  var cur = Number(currentRecord && currentRecord.version);
+  var current = (isFinite(cur) && Math.floor(cur) === cur && cur >= 1) ? cur : 0;
+  if (current !== expectedVersion) {
+    throw createApiException(
+      API_ERROR_CODES.VERSION_CONFLICT,
+      'Konflik versi data: data telah diperbarui proses lain (versi terbaru: ' + current + ', versi dikirim: ' + expectedVersion + '). Muat ulang data sebelum menyimpan.',
+      'expectedVersion'
+    );
   }
 }

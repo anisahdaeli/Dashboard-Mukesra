@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1`–`2.2` (`4/4 PASS`), **`2.3`** (`4/4` kategori uji `PASS`: statis/batch-only, `6/6` JS mock, regresi `80/80` & flatten `10 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.3-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1`–`2.3` (`4/4 PASS`), **`2.4`** (`4/4` kategori uji `PASS`: statis/batch-only, `15/15` JS mock, regresi `95/95` & flatten `11 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.4-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -195,3 +195,20 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-DB-2.3-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 13 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 13 file berhasil, baris dummy `PGW-SMK23` & `Temp_SmokeTest_23.gs` telah dibersihkan, dan Spreadsheet `DB_MUKESRA_DEV` serta Web App tetap Restricted/`MYSELF` (non-publik) (lihat rincian `TC-DB-2.3-04A` s.d. `TC-DB-2.3-04B` di bawah) | `PASS` |
 | `TC-DB-2.3-04A` | `runSmokeTestModul23()` di Apps Script Editor (`6/6`: `dbGetReferenceTable` + `CacheService` & composite PK, `dbQuery` `USERS` filter/pagination/`stripSensitive`/anti-hash search, `dbInsertRow` + Plain Text `'@'` digit nol NIP/HP/LKSDM, `dbUpdateRow` + `dbSoftDeleteRow`, proteksi `AUDIT_LOG` `appendOnly` `RBAC_FORBIDDEN`, regresi 10 file backend) | **`6/6 PASS`** pada `DB_MUKESRA_DEV` nyata; baris dummy `PGW-SMK23` & `Temp_SmokeTest_23.gs` telah dibersihkan | `PASS` |
 | `TC-DB-2.3-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
+
+---
+
+## 12. Log Pengujian Aktual — Fase 2 Modul 2.4 (`ID Unik, Locking, & Version Checking`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-DB-2.4-01` | Validasi statis & kepatuhan batch (`DB_Lock.gs` & helper `DB_Repository.gs`) | `DB_LOCK_EXISTS: True`, `FORBIDDEN_SINGLE_OPS: 0` (tanpa `.setValue(`, `.getValue(`, `.appendRow(`, `.deleteRow(`), `0` hardcode ID/PII/rahasia, `0` perubahan pada file Fase 1 & Modul 2.1–2.2 | `PASS` |
+| `TC-DB-2.4-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_DB_Lock.mock.test.js`, Grup A–E) | **`15/15 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): `withDbScriptLock` (`waitLock(15000)`, release on error, re-entrancy guard, timeout/`LockService` hilang → `INTERNAL_ERROR`), seluruh 12 format ID unik `docs/DATABASE.md` + sequence lanjut abaikan non-numerik + `generateDbBatchIds` (`1` kali `getValues`), optimistic locking (`v1→v2`, stale `v1` ditolak `VERSION_CONFLICT` mencakup simulasi unit `TC-DB-02`, atomic batch update `0` tulis saat konflik), `dbInsertRowsLocked` & `dbSoftDeleteRowWithVersion`, proteksi `AUDIT_LOG` `appendOnly` (`RBAC_FORBIDDEN`), & integrasi `11` file `.gs` | `PASS` |
+| `TC-DB-2.4-03` | Uji regresi 6 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 7 suite: **`95/95 PASS`** (`20/20` + `21/21` + `15/15` + `11/11` + `7/7` + `6/6` + `15/15`, `0 fail, 0 skipped, 370 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 11 file .gs, 2 file .html` (`.test.js` tidak ikut tersalin ke `dist/`) | `PASS` |
+| `TC-DB-2.4-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 14 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 14 file berhasil, baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` telah dibersihkan, dan Spreadsheet `DB_MUKESRA_DEV` serta Web App tetap Restricted/`MYSELF` (non-publik) (lihat rincian `TC-DB-2.4-04A` s.d. `TC-DB-2.4-04B` di bawah) | `PASS` |
+| `TC-DB-2.4-04A` | `runSmokeTestModul24()` di Apps Script Editor (`6/6`: `withDbScriptLock` + re-entrancy guard, 12 format ID unik & batch allocation, `dbInsertRowLocked` + `dbUpdateRowWithVersion` + `VERSION_CONFLICT`, `dbSoftDeleteRowWithVersion` v2→v3 + tolak stale v1, proteksi `AUDIT_LOG` `appendOnly` `RBAC_FORBIDDEN`, regresi 11 file backend) | **`6/6 PASS`** pada `DB_MUKESRA_DEV` nyata; baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` telah dibersihkan | `PASS` |
+| `TC-DB-2.4-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
+
+> **Catatan cakupan `TC-DB-02`**: Skenario konflik versi (`VERSION_CONFLICT`) telah terverifikasi baik pada **unit test runtime JS mock lokal** (`TC-DB-2.4-02`, Grup C1–C2) maupun **smoke test Live GAS DEV** (`TC-DB-2.4-04A`, skenario 3–4).

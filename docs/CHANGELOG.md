@@ -6,6 +6,18 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 2 Modul 2.4: Smoke Test Live GAS DEV (`TC-DB-2.4-04`) (2026-12-23)
+- Memverifikasi `clasp push` 14 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-DB-2.4-04A` (`runSmokeTestModul24()` `6/6 PASS`: `withDbScriptLock` + re-entrancy guard, 12 format ID unik & batch allocation, `dbInsertRowLocked` + `dbUpdateRowWithVersion` + `VERSION_CONFLICT`, `dbSoftDeleteRowWithVersion` v2→v3 + tolak stale v1, proteksi `AUDIT_LOG` `appendOnly` `RBAC_FORBIDDEN`, regresi 11 file backend; cleanup baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs`) dan `TC-DB-2.4-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan status Modul 2.4 dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`12/60`** modul `COMPLETED`).
+
+### Added — Fase 2 Modul 2.4: ID Unik, Locking, & Version Checking (2026-12-23)
+- Menambahkan `src/backend/database/DB_Lock.gs` (`DB_ENTITY_TYPES`, `withDbScriptLock` dengan re-entrancy guard & pemetaan lock timeout ke `INTERNAL_ERROR`, generator 12 format ID unik sesuai `docs/DATABASE.md`, `generateDbBatchIds` 1 kali baca kolom batch, `validateExpectedVersion`, `computeNextVersion`, `assertExpectedVersion`, serta wrapper tulis terkunci/berversi `dbInsertRowLocked`, `dbInsertRowsLocked`, `dbUpdateRowWithVersion`, `dbBatchUpdateRowsWithVersion`, `dbSoftDeleteRowWithVersion`).
+- Memperluas `src/backend/database/DB_Repository.gs` secara aditif dan *backwards-compatible* dengan `dbReadColumnValues(sheetName, fieldName)` serta dukungan `expectedVersion` / `incrementVersion` pada `dbUpdateRow`, `dbBatchUpdateRows` (atomic pre-check sebelum `setValues`), dan `dbSoftDeleteRow`.
+- Menambahkan `tests/unit/Test_DB_Lock.mock.test.js` (`15/15 PASS`, zero-dependency); regresi gabungan 7 suite menghasilkan **`95/95 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 11 file .gs, 2 file .html`.
+- Menetapkan status Modul 2.4 menjadi **`IMPLEMENTED`** (`TC-DB-2.4-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 2 Modul 2.3: Smoke Test Live GAS DEV (`TC-DB-2.3-04`) (2026-12-23)
 - Memverifikasi `clasp push` 13 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-DB-2.3-04A` (`runSmokeTestModul23()` `6/6 PASS`: `dbGetReferenceTable` + `CacheService`, composite PK, `dbQuery` `USERS` anti-hash search, Plain Text `'@'` digit nol NIP/HP/LKSDM, `dbUpdateRow`/`dbSoftDeleteRow`, proteksi `AUDIT_LOG` `appendOnly`, regresi 10 file backend; cleanup `PGW-SMK23` & `Temp_SmokeTest_23.gs`) dan `TC-DB-2.3-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
