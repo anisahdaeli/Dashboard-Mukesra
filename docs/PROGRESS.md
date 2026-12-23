@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 2 — Database Foundation (`IN_PROGRESS`, `4/5 COMPLETED`)
-- **Current Module**: **Modul 2.4 — ID unik, locking, dan version checking (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (**Fase 0 & Fase 1 `COMPLETED`; Modul 2.1–2.4 `COMPLETED` (`12/60`)**; siap lanjut ke **Modul 2.5 — `DB_Migration.gs`**)
+- **Current Phase**: Fase 2 — Database Foundation (`COMPLETED`, `5/5`) — Siap masuk **Fase 3 — Authentication & Authorization**
+- **Current Module**: **Modul 2.5 — Database migration dan validasi skema (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (**Fase 0, Fase 1, & Fase 2 `COMPLETED` (`13/60`)**; siap lanjut ke **Fase 3 — Modul 3.1 (`Auth_Identity.gs`)**)
 - **Last Update**: 23 Desember 2026
 
 ---
@@ -23,13 +23,13 @@
 
 ---
 
-## Phase Progress (12/60 Modul `COMPLETED` · 8/56 Modul Implementasi)
+## Phase Progress (13/60 Modul `COMPLETED` · 9/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
 | **1** | Core Application | **4/4** | **`COMPLETED`** | Selesai (`1.1–1.4 COMPLETED`; `56/56` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 2 |
-| **2** | Database Foundation | **4/5 `COMPLETED`** | **`IN_PROGRESS`** | `2.1–2.4 COMPLETED` (locking, 12 ID unik, & `VERSION_CONFLICT` terverifikasi live); siap lanjut ke **`2.5`** (`DB_Migration.gs`) |
+| **2** | Database Foundation | **5/5 `COMPLETED`** | **`COMPLETED`** | Selesai (`2.1–2.5 COMPLETED`; `104/104` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 3 |
 | **3** | Authentication & Authorization | 0/5 | `NOT_STARTED` | **Siap (Provisional Sheet Auth + 20 dummy)** |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **5** | Master Data Management | 0/6 | `NOT_STARTED` | `5.1`–`5.4` & `5.6` siap; **`5.5` KP menunggu `OPEN-02`** |
@@ -56,17 +56,18 @@
 - `1.3` — Router dan API Gateway (`COMPLETED` — `src/backend/core/App_Response.gs`, `src/backend/core/App_Router.gs`, `src/frontend/scripts/Script_API.html`, & `tests/unit/Test_Router_API.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi, `21/21 PASS` unit+integrasi JS mock, regresi `41/41 PASS` + flatten `3 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.3-04A`–`04C` `PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus, 12 kriteria DoD terpenuhi)
 - `1.4` — Konfigurasi, validasi, dan error handler (`COMPLETED` — `src/backend/core/App_Constants.gs`, `src/backend/core/App_Config.gs`, `src/backend/core/App_Validator.gs`, & `tests/unit/Test_Core_Config_Validator.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi, `15/15 PASS` unit+integrasi JS mock, regresi `56/56 PASS` + flatten `6 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.4-04A`–`04B` `7/7 PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_14.gs` dihapus, 12 kriteria DoD terpenuhi)
 
-### Fase 2 — Database Foundation (`IN_PROGRESS`)
+### Fase 2 — Database Foundation (`COMPLETED`)
 - `2.1` — Database schema dan data dictionary (`COMPLETED` — `src/backend/database/DB_Config.gs`, `src/backend/database/DB_Schema.gs`, & `tests/unit/Test_DB_Schema_Config.mock.test.js`; `4/4` kategori uji `PASS`: statis/skema, `11/11 PASS` mock JS, regresi `67/67 PASS` & flatten `8 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-DB-2.1-04A`–`04B` `6/6 PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_21.gs` dihapus, 12 kriteria DoD terpenuhi)
 - `2.2` — Database initializer (`COMPLETED` — `src/backend/database/DB_Initializer.gs` & `tests/unit/Test_DB_Initializer.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `7/7 PASS` mock JS, regresi `74/74 PASS` & flatten `9 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.2-04A`–`04B` `5/5 PASS` pada `DB_MUKESRA_DEV` nyata, `Temp_SmokeTest_22.gs` dihapus, akses Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 - `2.3` — Repository dan operasi CRUD (`COMPLETED` — `src/backend/database/DB_Repository.gs` & `tests/unit/Test_DB_Repository.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `6/6 PASS` mock JS, regresi `80/80 PASS` & flatten `10 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.3-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, baris dummy `PGW-SMK23` & `Temp_SmokeTest_23.gs` dibersihkan, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 - `2.4` — ID unik, locking, dan version checking (`COMPLETED` — `src/backend/database/DB_Lock.gs`, helper optimistic version & `dbReadColumnValues` di `src/backend/database/DB_Repository.gs`, & `tests/unit/Test_DB_Lock.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `15/15 PASS` mock JS, regresi `95/95 PASS` & flatten `11 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.4-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` dibersihkan, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
+- `2.5` — Database migration dan validasi skema (`COMPLETED` — `src/backend/database/DB_Migration.gs` & `tests/unit/Test_DB_Migration.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `9/9 PASS` mock JS, regresi `104/104 PASS` & flatten `12 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.5-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, `Temp_SmokeTest_25.gs` dihapus, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 
 ---
 
 ## Pending Modules
 
-- **48 modul belum dimulai**: Fase 2 (`2.5`) s.d. Fase 11 (`11.1`–`11.8`).
+- **47 modul belum dimulai**: Fase 3 (`3.1`) s.d. Fase 11 (`11.8`).
 
 ---
 
@@ -80,6 +81,7 @@
 - **Modul 2.2**: **`4/4` kategori uji `PASS`** — `TC-DB-2.2-01` statis/batch-only, `TC-DB-2.2-02` **`7/7 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Initializer.mock.test.js`, `TC-DB-2.2-03` regresi **`74/74 PASS`** + flatten `9 .gs, 2 .html`, dan **`TC-DB-2.2-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul22()` `5/5 PASS`, idempotency, Plain Text `'@'`, 20 SHA-256 salted hash tanpa plaintext, Restricted/`MYSELF`, `Temp_SmokeTest_22.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Modul 2.3**: **`4/4` kategori uji `PASS`** — `TC-DB-2.3-01` statis/batch-only, `TC-DB-2.3-02` **`6/6 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Repository.mock.test.js`, `TC-DB-2.3-03` regresi **`80/80 PASS`** + flatten `10 .gs, 2 .html`, dan **`TC-DB-2.3-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul23()` `6/6 PASS`, cleanup `PGW-SMK23` & `Temp_SmokeTest_23.gs`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul 2.4**: **`4/4` kategori uji `PASS`** — `TC-DB-2.4-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.4-02` **`15/15 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Lock.mock.test.js` (termasuk `LockService`, 12 format ID unik, batch ID allocation, `VERSION_CONFLICT`, atomic batch update, & `AUDIT_LOG`), `TC-DB-2.4-03` regresi **`95/95 PASS`** + flatten `11 .gs, 2 .html`, dan **`TC-DB-2.4-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul24()` `6/6 PASS`, cleanup baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
+- **Modul 2.5**: **`4/4` kategori uji `PASS`** — `TC-DB-2.5-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.5-02` **`9/9 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Migration.mock.test.js`, `TC-DB-2.5-03` regresi **`104/104 PASS`** + flatten `12 .gs, 2 .html`, dan **`TC-DB-2.5-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul25()` `6/6 PASS`, `Temp_SmokeTest_25.gs` dihapus, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -106,4 +108,4 @@
 
 ## Next Action
 
-Siap melanjutkan ke **Fase 2 — Database Foundation, Modul 2.5 (`DB_Migration.gs` — migrasi & utilitas backup)**.
+Seluruh **Fase 2 — Database Foundation (`5/5`)** telah **`COMPLETED`**. Siap melanjutkan ke **Fase 3 — Authentication & Authorization, Modul 3.1 (`Auth_Identity.gs` — identifikasi akun pengguna Sheet Auth `ADR-011`)**.

@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1`–`2.3` (`4/4 PASS`), **`2.4`** (`4/4` kategori uji `PASS`: statis/batch-only, `15/15` JS mock, regresi `95/95` & flatten `11 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.4-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5` (`4/4` kategori uji `PASS`, termasuk Smoke Test Live GAS DEV `TC-DB-2.5-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul Fase 3–11 `NOT_TESTED` |
 
 ---
 
@@ -212,3 +212,18 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-DB-2.4-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
 
 > **Catatan cakupan `TC-DB-02`**: Skenario konflik versi (`VERSION_CONFLICT`) telah terverifikasi baik pada **unit test runtime JS mock lokal** (`TC-DB-2.4-02`, Grup C1–C2) maupun **smoke test Live GAS DEV** (`TC-DB-2.4-04A`, skenario 3–4).
+
+---
+
+## 13. Log Pengujian Aktual — Fase 2 Modul 2.5 (`Database Migration & Validasi Skema`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-DB-2.5-01` | Validasi statis & kepatuhan batch (`DB_Migration.gs`) | `DB_MIG_EXISTS: True`, `FORBIDDEN_SINGLE_OPS: 0` (tanpa `.setValue(`, `.getValue(`, `.appendRow(`, `.deleteRow(`), `0` hardcode ID/PII/rahasia, `0` perubahan pada file Fase 1 & Modul 2.1–2.4 | `PASS` |
+| `TC-DB-2.5-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_DB_Migration.mock.test.js`, Grup A–D) | **`9/9 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): validasi read-only 17 sheet (`valid: true` & deteksi sheet hilang, kolom hilang/ekstra/urutan, unfrozen header, format `@`, `USERS` plaintext `password`), `alignMissingSchemaColumns` (`dryRun` & non-destruktif append kanan + preservasi baris 2+/kolom ekstra), `runPendingMigrations` (`dryRun`, apply baseline v1.0.0 di bawah `ScriptLock`, idempotent run #2, tolak duplikat ID, kegagalan tidak tercatat `APPLIED`), `getDatabaseHealthReport` tanpa bocor raw ID, & integrasi `12` file `.gs` | `PASS` |
+| `TC-DB-2.5-03` | Uji regresi 7 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 8 suite: **`104/104 PASS`** (`20/20` + `21/21` + `15/15` + `11/11` + `7/7` + `6/6` + `15/15` + `9/9`, `0 fail, 0 skipped, 332 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 12 file .gs, 2 file .html` (`.test.js` tidak ikut tersalin ke `dist/`) | `PASS` |
+| `TC-DB-2.5-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 15 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 15 file berhasil, `Temp_SmokeTest_25.gs` telah dihapus, dan Spreadsheet `DB_MUKESRA_DEV` serta Web App tetap Restricted/`MYSELF` (non-publik) (lihat rincian `TC-DB-2.5-04A` s.d. `TC-DB-2.5-04B` di bawah) | `PASS` |
+| `TC-DB-2.5-04A` | `runSmokeTestModul25()` di Apps Script Editor (`6/6`: validasi 17 sheet + `@` Plain Text + 0 `securityIssues`, `dryRun` align/migrasi, apply baseline `v1.0.0` + idempotency Run #2, `getDatabaseHealthReport` tanpa bocor raw ID, penolakan sheet asing `VALIDATION_ERROR`, regresi 12 file backend) | **`6/6 PASS`** pada `DB_MUKESRA_DEV` nyata; `Temp_SmokeTest_25.gs` telah dihapus pasca-uji | `PASS` |
+| `TC-DB-2.5-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |

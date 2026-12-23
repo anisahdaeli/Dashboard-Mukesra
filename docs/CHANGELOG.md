@@ -6,6 +6,17 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 2 Modul 2.5 & Penutupan Fase 2: Smoke Test Live GAS DEV (`TC-DB-2.5-04`) (2026-12-23)
+- Memverifikasi `clasp push` 15 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-DB-2.5-04A` (`runSmokeTestModul25()` `6/6 PASS`: validasi 17 sheet + `@` Plain Text + 0 `securityIssues`, `dryRun` align/migrasi, apply baseline `v1.0.0` + idempotency Run #2, `getDatabaseHealthReport` tanpa bocor raw ID, penolakan sheet asing `VALIDATION_ERROR`, regresi 12 file backend; `Temp_SmokeTest_25.gs` telah dihapus) dan `TC-DB-2.5-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan **Modul 2.5** dan **seluruh Fase 2 — Database Foundation (`5/5`)** dari `IMPLEMENTED`/`IN_PROGRESS` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`13/60`** modul `COMPLETED`).
+
+### Added — Fase 2 Modul 2.5: Database Migration & Validasi Skema (2026-12-23)
+- Menambahkan `src/backend/database/DB_Migration.gs` (registry migrasi terversi `registerDbMigration`, `listRegisteredDbMigrations`, `getDbMigrationState`, validasi read-only `validateSheetSchema`/`validateDatabaseSchema`/`getDatabaseHealthReport` tanpa bocor raw ID, penyelarasan non-destruktif `alignMissingSchemaColumns`, dan eksekutor idempotent `runPendingMigrations` terlindung `withDbScriptLock()`).
+- Menambahkan `tests/unit/Test_DB_Migration.mock.test.js` (`9/9 PASS`, zero-dependency); regresi gabungan 8 suite menghasilkan **`104/104 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 12 file .gs, 2 file .html`.
+- Menetapkan status Modul 2.5 menjadi **`IMPLEMENTED`** (`TC-DB-2.5-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 2 Modul 2.4: Smoke Test Live GAS DEV (`TC-DB-2.4-04`) (2026-12-23)
 - Memverifikasi `clasp push` 14 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-DB-2.4-04A` (`runSmokeTestModul24()` `6/6 PASS`: `withDbScriptLock` + re-entrancy guard, 12 format ID unik & batch allocation, `dbInsertRowLocked` + `dbUpdateRowWithVersion` + `VERSION_CONFLICT`, `dbSoftDeleteRowWithVersion` v2→v3 + tolak stale v1, proteksi `AUDIT_LOG` `appendOnly` `RBAC_FORBIDDEN`, regresi 11 file backend; cleanup baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs`) dan `TC-DB-2.4-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).

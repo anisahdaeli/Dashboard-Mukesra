@@ -20,10 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 2 — Database Foundation (`IN_PROGRESS`: `2.1–2.4 COMPLETED`) · Fase 0 & Fase 1 `COMPLETED`
-- **Last Completed Module**: **Modul 2.4 — ID unik, locking, dan version checking (`COMPLETED`)** (`12/60 modul`) — `4/4` kategori uji `PASS` (statis/batch-only, `15/15` JS mock, regresi `95/95` + flatten `11 .gs, 2 .html`, & Live GAS DEV `TC-DB-2.4-04A`–`04B`); **bebas penghambat teknis untuk Modul 2.5**.
-- **Next Module**: **Fase 2 — Modul 2.5 (Migration & Backup Helpers: `DB_Migration.gs`)**
-- **Git**: Branch `main`, remote `origin` (`https://github.com/anisahdaeli/Dashboard-Mukesra.git`); commit terakhir `16ca13b` (`feat(database): complete Modul 2.3 DB Repository & batch CRUD`); seluruh `7` file Modul 2.4 (`DB_Lock.gs`, `DB_Repository.gs`, `Test_DB_Lock.mock.test.js`, 4 file `docs/*.md`) siap di-commit sebagai checkpoint Modul 2.4.
+- **Current Phase**: Fase 2 — Database Foundation (`COMPLETED`, `5/5`) · Fase 0 & Fase 1 `COMPLETED` — Siap masuk **Fase 3 — Authentication & Authorization**
+- **Modul Selesai (`13/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`).
+- **Modul Sedang Dikerjakan**: **Tidak ada** (checkpoint bersih pasca-penutupan Fase 2).
+- **Modul Belum Dikerjakan (`47/60` — `NOT_STARTED`)**: Fase 3 (`3.1`–`3.5`) s.d. Fase 11 (`11.1`–`11.8`).
+- **Last Completed Module**: **Modul 2.5 — Database migration dan validasi skema (`COMPLETED`)** — `4/4` kategori uji `PASS` (`9/9` JS mock, regresi `104/104` + flatten `12 .gs, 2 .html`, & Live GAS DEV `TC-DB-2.5-04A`–`04B` pada `DB_MUKESRA_DEV` nyata).
+- **Next Module**: **Fase 3 — Modul 3.1 (Identifikasi Akun Pengguna / Sheet Auth: `src/backend/auth/Auth_Identity.gs`)**.
+- **Git**: Branch `main`, remote `origin` (`https://github.com/anisahdaeli/Dashboard-Mukesra.git`); commit terakhir `8acff7f` (`feat(database): complete Modul 2.4 DB Lock, unique IDs & optimistic locking`); seluruh `6` file Modul 2.5 (`DB_Migration.gs`, `Test_DB_Migration.mock.test.js`, 4 file `docs/*.md`) siap di-commit sebagai checkpoint penutupan Fase 2.
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -71,7 +74,12 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `tests/unit/Test_DB_Lock.mock.test.js` — `15` sub-uji unit & integrasi seluruh `11` file `.gs` backend (Grup A–E, zero-dependency).
   - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 2.4 — `TC-DB-2.4-04` (23 Desember 2026)**: Smoke Test Live GAS DEV lulus penuh pada `DB_MUKESRA_DEV` nyata (`clasp push` 14 file, `04A` `6/6 PASS`, `04B` `Router siap`, baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` dibersihkan, Spreadsheet & Web App tetap Restricted/`MYSELF`, kode utama tidak diubah); status Modul 2.4 dinaikkan ke **`COMPLETED`**.
-  - **Tidak diubah**: seluruh file Fase 1 & Modul 2.1–2.2, `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, dan `.gitignore`.
+- **Dibuat pada Modul 2.5 (23 Desember 2026)**:
+  - `src/backend/database/DB_Migration.gs` — Registry migrasi terversi (`DB_MIGRATION_CONFIG_KEYS`, `registerDbMigration`, `listRegisteredDbMigrations`, `getDbMigrationState`, `resetDbMigrationsForTest_`), validasi skema read-only (`validateSheetSchema`, `validateDatabaseSchema`, `getDatabaseHealthReport` tanpa bocor raw ID), penyelarasan non-destruktif (`alignMissingSchemaColumns`), dan eksekutor migrasi idempotent terlindung `withDbScriptLock()` (`runPendingMigrations`).
+  - `tests/unit/Test_DB_Migration.mock.test.js` — `9` sub-uji unit & integrasi seluruh `12` file `.gs` backend (Grup A–D, zero-dependency).
+  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Modul 2.5 & Fase 2 (`5/5`) — `TC-DB-2.5-04` (23 Desember 2026)**: Smoke Test Live GAS DEV lulus penuh pada `DB_MUKESRA_DEV` nyata (`clasp push` 15 file, `04A` `6/6 PASS`, `04B` `Router siap`, `Temp_SmokeTest_25.gs` dihapus, Spreadsheet & Web App tetap Restricted/`MYSELF`, kode utama tidak diubah); Modul 2.5 dan seluruh Fase 2 dinaikkan ke **`COMPLETED`**.
+  - **Tidak diubah**: seluruh file Fase 1 & Modul 2.1–2.4, `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, dan `.gitignore`.
 - **Tidak diubah**: 3 file sumber asli (`DATA NOMINATIF TAHUN 2027.xlsx`, `Rencana Pengembangan Dashboard Mukesra-01.pdf`, `Panduan Eksekusi Pengembangan Dashboard-02.pdf`).
 
 ## 5. Existing Functions & Testing Result
@@ -107,15 +115,29 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `dbFindAll()`, `dbReadColumnValues()`, `dbGetReferenceTable()`, `dbFindById()`, `dbFindByField()`, `dbFindOne()`, `dbQuery()`, `dbInsertRows()`, `dbInsertRow()`, `dbUpdateRow()`, `dbBatchUpdateRows()`, `dbSoftDeleteRow()`, `invalidateDbReferenceCache()`.
 - **Existing Functions (`src/backend/database/DB_Lock.gs`)**:
   - `DB_ENTITY_TYPES`, `withDbScriptLock()`, `isDbScriptLockHeld()`, `resetDbLockState_()`, `getDbEntityIdSpec()`, `buildVerificationId()`, `buildPeriodId()`, `generateDbBatchIds()`, `generateDbEntityId()`, `validateExpectedVersion()`, `computeNextVersion()`, `assertExpectedVersion()`, `dbInsertRowLocked()`, `dbInsertRowsLocked()`, `dbUpdateRowWithVersion()`, `dbBatchUpdateRowsWithVersion()`, `dbSoftDeleteRowWithVersion()`.
+- **Existing Functions (`src/backend/database/DB_Migration.gs`)**:
+  - `DB_MIGRATION_CONFIG_KEYS`, `registerDbMigration()`, `listRegisteredDbMigrations()`, `resetDbMigrationsForTest_()`, `getDbMigrationState()`, `validateSheetSchema()`, `validateDatabaseSchema()`, `getDatabaseHealthReport()`, `alignMissingSchemaColumns()`, `runPendingMigrations()`.
 - **Testing Result Modul 2.2**: **`4/4` kategori uji `PASS`** — `TC-DB-2.2-01` statis/batch-only, `TC-DB-2.2-02` **`7/7 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Initializer.mock.test.js`, `TC-DB-2.2-03` regresi **`74/74 PASS`** + flatten `1 manifest, 9 .gs, 2 .html`, dan **`TC-DB-2.2-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul22()` `5/5 PASS`, idempotency, Plain Text `'@'`, 20 SHA-256 salted hash tanpa plaintext, `Router siap`, Restricted/`MYSELF`, `Temp_SmokeTest_22.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul 2.3**: **`4/4` kategori uji `PASS`** — `TC-DB-2.3-01` statis/batch-only, `TC-DB-2.3-02` **`6/6 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Repository.mock.test.js`, `TC-DB-2.3-03` regresi **`80/80 PASS`** + flatten `1 manifest, 10 .gs, 2 .html`, dan **`TC-DB-2.3-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul23()` `6/6 PASS`, cleanup `PGW-SMK23` & `Temp_SmokeTest_23.gs`, `Router siap`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul 2.4**: **`4/4` kategori uji `PASS`** — `TC-DB-2.4-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.4-02` **`15/15 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Lock.mock.test.js`, `TC-DB-2.4-03` regresi **`95/95 PASS`** + flatten `1 manifest, 11 .gs, 2 .html`, dan **`TC-DB-2.4-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul24()` `6/6 PASS`, cleanup baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs`, `Router siap`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
-- **Testing Result Modul Lain**: `NOT_TESTED` (belum diimplementasikan).
+- **Testing Result Modul 2.5**: **`4/4` kategori uji `PASS`** — `TC-DB-2.5-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.5-02` **`9/9 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Migration.mock.test.js`, `TC-DB-2.5-03` regresi **`104/104 PASS`** + flatten `1 manifest, 12 .gs, 2 .html`, dan **`TC-DB-2.5-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul25()` `6/6 PASS`, `Temp_SmokeTest_25.gs` dihapus, `Router siap`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
+- **Ringkasan Pengujian Kumulatif (Fase 1 & Fase 2)**: `8` suite unit/integrasi JS mock lokal = **`104/104 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`); seluruh Smoke Test Live GAS DEV Modul `1.2`–`2.5` = **`PASS`** (`DB_MUKESRA_DEV` nyata, 17 sheet + `20` akun dummy DEV + baseline migrasi `v1.0.0`, akses Restricted/`MYSELF`).
+- **Pengujian yang Belum Dilakukan (`NOT_TESTED`)**: Seluruh pengujian modul Fase 3–11 (belum diimplementasikan) serta skenario end-to-end matriks Bagian 3 `docs/TESTING.md` yang membutuhkan modul bisnis/auth/RBAC/import/verifikasi (`TC-DB-01`, `TC-DB-02` tercatat terverifikasi di unit & smoke test live, `TC-AUTH-*`, `TC-RBAC-*`, `TC-MST-*`, `TC-IMP-*`, `TC-VER-*`, `TC-DOC-*`, `TC-PRD-*`, `TC-AUD-*`, `TC-PERF-01`).
 
-## 6. Analisis Hambatan (*Blocker Analysis*)
+## 6. Analisis Hambatan, Bug/Masalah Terbuka, & Pekerjaan Belum Selesai
 
-- **Fase 1, Fase 2, Fase 3, Fase 4, Fase 5 (`5.1`–`5.4`, `5.6`), Fase 7, Fase 8, Fase 10**: **BEBAS BLOCKER** — dapat langsung dikerjakan bertahap.
-- **Modul yang Ditahan**: `5.5` Master KP (`OPEN-02`), sebagian tombol Import Pensiun bagi `TIM_MUKESRA` (`OPEN-06-IMPORT`), metrik opsional SLA (`OPEN-05-SLA`), dan rilis produksi (`OPEN-03-PROD`).
+- **Bug / Masalah Kode Terbuka**: **Tidak ada (`0`)** pada Fase 0, Fase 1, dan Fase 2.
+- **Pekerjaan yang Belum Selesai**:
+  - `47` modul implementasi belum dimulai (Fase 3 `3.1` s.d. Fase 11 `11.8`).
+  - Commit checkpoint Git untuk `6` file Modul 2.5 (siap dijalankan pengguna).
+- **Risiko & Catatan Operasional**:
+  - Windows `clasp`: selalu jalankan `cd D:\MUKESRA` (casing asli NTFS) agar terhindar dari *false-positive* symlink error.
+  - Sesi OAuth `clasp`: jalankan `clasp login` ulang bila token kedaluwarsa, lalu selalu *refresh* (`F5`) Apps Script Editor setelah `clasp push`.
+  - Apps Script Editor: fungsi uji sementara yang dijalankan lewat dropdown **Run** tidak boleh berakhiran `_`.
+  - Lingkungan DEV: `DB_MUKESRA_DEV` berisi data/akun dummy saja; akses Spreadsheet & Web App wajib tetap Restricted/`MYSELF`.
+- **Dependensi & Kesiapan Fase**:
+  - **Fase 3 (`3.1`–`3.5`), Fase 4, Fase 5 (`5.1`–`5.4`, `5.6`), Fase 7, Fase 8, Fase 10**: **BEBAS BLOCKER** — dapat langsung dikerjakan bertahap.
+  - **Item Terbuka (`NEEDS CONFIRMATION`)**: `OPEN-02` (kolom/tim Master KP — menahan Modul `5.5`), `OPEN-06-IMPORT` (izin Import Pensiun bagi `TIM_MUKESRA`), `OPEN-05-SLA` (metrik opsional SLA — Modul `9.1`), dan `OPEN-03-PROD` (SSO Google Workspace BRIN & retensi Drive — wajib sebelum Fase 11 Modul `11.7`).
 
 ## 7. Aturan Penting untuk Sesi Berikutnya
 
@@ -128,6 +150,11 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: Modul 2.4 telah **`COMPLETED`**. Siap melanjutkan ke **Fase 2 — Database Foundation, Modul 2.5 (`src/backend/database/DB_Migration.gs`)**.
-- **Prompt Singkat (Fase 2 Modul 2.5)**:
-  > Lanjutkan Dashboard Mukesra BRIN. Fase 2 — Database Foundation, Modul 2.5 — Migration & Backup Helpers (`DB_Migration.gs`). Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, dan kode lapisan `database/`. Kerjakan modul ini saja.
+- **Next Action**: Seluruh **Fase 2 — Database Foundation (`5/5`)** telah **`COMPLETED`** (`13/60`). Pada sesi berikutnya, langsung mulai **Fase 3 — Authentication & Authorization, Modul 3.1 (`src/backend/auth/Auth_Identity.gs`)**:
+  - Baca `USERS` melalui `DB_Repository.gs` (`dbFindByField`/`dbFindById`) tanpa memanggil `SpreadsheetApp` langsung.
+  - Verifikasi `username` & password menggunakan **SHA-256 salted hash** yang kompatibel dengan `computeSaltedSha256Hex_()` di `DB_Initializer.gs` (perbandingan aman, tanpa mengembalikan `password_hash`/`password_salt` ke pemanggil lewat `stripSensitiveDbFields`).
+  - Tolak akun tidak ditemukan (`AUTH_INVALID_CREDENTIALS`) dan akun `status = NONAKTIF` (`AUTH_USER_INACTIVE`).
+  - Sediakan abstraksi provider identitas (`SHEET_PROVISIONAL`) agar siap beralih ke Google Workspace SSO saat `OPEN-03-PROD` disahkan.
+  - Jangan dulu membangun manajemen token/UI login (itu cakupan Modul `3.2`).
+- **Prompt Singkat untuk Sesi Baru (Fase 3 Modul 3.1)**:
+  > Lanjutkan Dashboard Mukesra BRIN berdasarkan dokumentasi proyek terbaru. Fase 3 — Authentication & Authorization, Modul 3.1 — Identifikasi akun pengguna (`src/backend/auth/Auth_Identity.gs`, Provisional Sheet Auth `ADR-011`). Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/PERMISSIONS.md`, `docs/API_CONTRACT.md`, serta kode `DB_Schema.gs`, `DB_Initializer.gs`, `DB_Repository.gs`, dan `App_Response.gs`. Kerjakan modul 3.1 saja, uji dengan Node.js mock + regresi 8 suite sebelumnya + flatten, lalu perbarui dokumentasi.
