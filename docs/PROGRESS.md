@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`, `3/4 COMPLETED`)
-- **Current Module**: **Modul 1.3 — Router dan API Gateway (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (Modul `1.1`, `1.2`, & `1.3` `COMPLETED`; siap lanjut ke **Modul 1.4 — Konfigurasi, Validasi, dan Error Handler**)
+- **Current Phase**: Fase 1 — Core Application (`COMPLETED`, `4/4 COMPLETED`) · Siap masuk **Fase 2 — Database Foundation**
+- **Current Module**: **Modul 1.4 — Konfigurasi, validasi, dan error handler (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (**Fase 1 — Core Application `COMPLETED` (`4/4`)**; siap lanjut ke **Fase 2 — Database Foundation, Modul 2.1**)
 - **Last Update**: 23 Desember 2026
 
 ---
@@ -23,12 +23,12 @@
 
 ---
 
-## Phase Progress (7/60 Modul `COMPLETED` · 3/56 Modul Implementasi)
+## Phase Progress (8/60 Modul `COMPLETED` · 4/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
-| **1** | Core Application | **3/4 `COMPLETED`** | **`IN_PROGRESS`** | `1.1–1.3 COMPLETED` (`1.3`: `4/4` kategori uji `PASS`); siap lanjut ke **`1.4`** |
+| **1** | Core Application | **4/4** | **`COMPLETED`** | Selesai (`1.1–1.4 COMPLETED`; `56/56` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 2 |
 | **2** | Database Foundation | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **3** | Authentication & Authorization | 0/5 | `NOT_STARTED` | **Siap (Provisional Sheet Auth + 20 dummy)** |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
@@ -50,16 +50,17 @@
 - `0.3` — Business process & hak akses (`BUSINESS_PROCESS.md`, `PERMISSIONS.md`)
 - `0.4` — Roadmap, standar UI, kontrak API, testing, progress, handoff, changelog
 
-### Fase 1 — Core Application (`IN_PROGRESS`)
+### Fase 1 — Core Application (`COMPLETED`)
 - `1.1` — Struktur folder dan file proyek (`COMPLETED` — 27 direktori, `.gitkeep`, `.gitignore`, `appsscript.json`, `.clasp.json.example`, `deployment/flatten-for-clasp.ps1`, `git init`)
 - `1.2` — Entry point Google Apps Script (`COMPLETED` — `src/backend/core/Code.gs`, `src/frontend/Index.html`, & `tests/unit/Test_Code.mock.test.js`; `5/5` kategori uji `PASS`: validasi statis & flatten build `3/3 PASS`, unit test runtime JS mock lokal `20/20 PASS` pada Node.js `v26.8.1`, Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.2-05A`–`05D` `4/4 PASS`, dan 12 kriteria DoD terpenuhi)
 - `1.3` — Router dan API Gateway (`COMPLETED` — `src/backend/core/App_Response.gs`, `src/backend/core/App_Router.gs`, `src/frontend/scripts/Script_API.html`, & `tests/unit/Test_Router_API.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi, `21/21 PASS` unit+integrasi JS mock, regresi `41/41 PASS` + flatten `3 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.3-04A`–`04C` `PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus, 12 kriteria DoD terpenuhi)
+- `1.4` — Konfigurasi, validasi, dan error handler (`COMPLETED` — `src/backend/core/App_Constants.gs`, `src/backend/core/App_Config.gs`, `src/backend/core/App_Validator.gs`, & `tests/unit/Test_Core_Config_Validator.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi, `15/15 PASS` unit+integrasi JS mock, regresi `56/56 PASS` + flatten `6 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.4-04A`–`04B` `7/7 PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_14.gs` dihapus, 12 kriteria DoD terpenuhi)
 
 ---
 
 ## Pending Modules
 
-- **53 modul belum dimulai**: Fase 1 (`1.4`) s.d. Fase 11 (`11.1`–`11.8`).
+- **52 modul belum dimulai**: Fase 2 (`2.1`–`2.5`) s.d. Fase 11 (`11.1`–`11.8`).
 
 ---
 
@@ -68,6 +69,7 @@
 - **Modul 1.1**: **`PASS` (`4/4` skenario aktual)** — `TC-CORE-1.1-01` s.d. `TC-CORE-1.1-04`.
 - **Modul 1.2**: **`5/5` kategori uji `PASS`** — `3/3 PASS` statis/build (`TC-CORE-1.2-01`–`03`), **`20/20 PASS` unit test runtime JS mock lokal** (`TC-CORE-1.2-04` di `tests/unit/Test_Code.mock.test.js` via Node.js `v26.8.1` + regresi `flatten-for-clasp.ps1` default/`-IncludeTests`), dan **`4/4 PASS` Smoke Test Live GAS DEV** (`TC-CORE-1.2-05A`–`05D` via `clasp`, akses `MYSELF`, `Temp_SmokeTest.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Modul 1.3**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.3-01` statis/isolasi, `TC-CORE-1.3-02` **`21/21 PASS`** unit+integrasi JS mock di `tests/unit/Test_Router_API.mock.test.js`, `TC-CORE-1.3-03` regresi **`41/41 PASS`** + flatten `3 .gs, 2 .html`, dan **`TC-CORE-1.3-04` (`04A`–`04C`) `PASS`** Smoke Test Live GAS DEV via `clasp` (6 file, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus). Lihat [TESTING.md](TESTING.md).
+- **Modul 1.4**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.4-01` statis/isolasi, `TC-CORE-1.4-02` **`15/15 PASS`** unit+integrasi JS mock di `tests/unit/Test_Core_Config_Validator.mock.test.js`, `TC-CORE-1.4-03` regresi **`56/56 PASS`** + flatten `6 .gs, 2 .html`, dan **`TC-CORE-1.4-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV via `clasp` (9 file, `runSmokeTestModul14()` `7/7 PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_14.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -94,4 +96,4 @@
 
 ## Next Action
 
-Siap melanjutkan ke **Fase 1 — Core Application, Modul 1.4 (Konfigurasi, Validasi, dan Error Handler: `App_Config.gs`, `App_Constants.gs`, `App_Validator.gs`)**.
+**Fase 1 selesai (`COMPLETED`).** Siap melanjutkan ke **Fase 2 — Database Foundation, Modul 2.1 (`DB_Config.gs`, `DB_Schema.gs`)**.

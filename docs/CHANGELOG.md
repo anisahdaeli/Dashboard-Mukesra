@@ -6,6 +6,19 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 1 Modul 1.4 & Penutupan Fase 1: Smoke Test Live GAS DEV (`TC-CORE-1.4-04`) (2026-12-23)
+- Memverifikasi `clasp push` 9 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-CORE-1.4-04A` (`runSmokeTestModul14()` `7/7 PASS`, verifikasi server log `[API_ERROR][REQ-20261223-5B938B75]` tanpa kebocoran ke respons API, `Public Config Summary` `env: DEV` & `maxUploadMb: 10`, `Runtime Config Check` `missingKeys` wajar pra-Fase 2 + warning `OPEN-05-SLA`; `Temp_SmokeTest_14.gs` telah dihapus) dan `TC-CORE-1.4-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan **Modul 1.4** dan **seluruh Fase 1 — Core Application (`4/4`)** menjadi **`COMPLETED`** (12 kriteria DoD terpenuhi; total **`8/60`** modul `COMPLETED`).
+
+### Added — Fase 1 Modul 1.4: Konfigurasi, Validasi, dan Error Handler (2026-12-23)
+- Menambahkan `src/backend/core/App_Constants.gs` (konstanta global frozen: `17` sheet, `9` role, `6` tim verifikator, aturan `OPEN-01` & `OPEN-07`, regex standar, dan default aman `OPEN-05-SLA`/`OPEN-06-IMPORT`).
+- Menambahkan `src/backend/core/App_Config.gs` (pemisahan environment `DEV`/`STG`/`PROD` berbasis `PropertiesService.getScriptProperties()`, clamping, validasi kelengkapan, peringatan `OPEN-03-PROD`, masking ID diagnostik, dan `setEnvironmentConfig` terkendali tanpa hardcode ID/rahasia).
+- Menambahkan `src/backend/core/App_Validator.gs` (error handler `assertValidOrThrow`/`runWithErrorHandler`, validator field `NIP`/`noHp`/`lksdm`/tanggal kabisat/`periodId`/`derivePeriodIdFromTmt`/URL aman/email/username/pagination, serta domain validator `OPEN-01` dan `OPEN-07` dengan reuse `App_Response.gs`).
+- Menambahkan `tests/unit/Test_Core_Config_Validator.mock.test.js` (`15/15 PASS`, zero-dependency); regresi gabungan 3 suite menghasilkan **`56/56 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 6 file .gs, 2 file .html`.
+- Menetapkan status Modul 1.4 menjadi **`IMPLEMENTED`** (`TC-CORE-1.4-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 1 Modul 1.3: Smoke Test Live GAS DEV (`TC-CORE-1.3-04`) (2026-12-23)
 - Memverifikasi `clasp push` 6 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-CORE-1.3-04A` (tombol **Cek Koneksi Backend** menampilkan `Router siap`), `TC-CORE-1.3-04B` (`runSmokeTestModul13()` `5/5 PASS`; `Temp_SmokeTest_13.gs` telah dihapus), dan `TC-CORE-1.3-04C` (DevTools `userHtmlFrame`: `MukesraAPI.ping()`, `health()`, dan `system.routes` dengan `rawEnvelope: true`).

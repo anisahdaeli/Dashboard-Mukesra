@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | Modul `1.1` (`4/4 PASS`); Modul `1.2` (`5/5` kategori uji `PASS`); Modul `1.3` (`4/4` kategori uji `PASS`: statis/isolasi, `21/21` unit+integrasi JS mock, regresi `41/41` & flatten build `3 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-CORE-1.3-04A`–`04C`); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** Modul `1.1` (`4/4 PASS`), `1.2` (`5/5` kategori `PASS`), `1.3` (`4/4` kategori `PASS`), `1.4` (`4/4` kategori `PASS`: statis/isolasi, `15/15` unit+integrasi JS mock, regresi `56/56` & flatten `6 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-CORE-1.4-04A`–`04B`); modul Fase 2–11 `NOT_TESTED` |
 
 ---
 
@@ -133,3 +133,18 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-CORE-1.3-04A` | Tombol **Cek Koneksi Backend** di Web App DEV | Menampilkan `OK: ... \| Router siap \| REQ-...` (membuktikan `Code.gs` mendeteksi `dispatchApiRequest` dari `App_Router.gs`) | `PASS` |
 | `TC-CORE-1.3-04B` | `runSmokeTestModul13()` di Apps Script Editor (`5/5` pengecekan: `system.ping`, `system.health`, `system.routes` tanpa token → `AUTH_UNAUTHENTICATED`, `unknown.action` → `VALIDATION_ERROR`, `bad periodId` → `VALIDATION_ERROR`) | **`5/5 PASS`**; file sementara `Temp_SmokeTest_13.gs` telah dihapus pasca-uji | `PASS` |
 | `TC-CORE-1.3-04C` | DevTools Console Web App DEV (konteks iframe `userHtmlFrame`: `MukesraAPI.ping()`, `MukesraAPI.health()`, `MukesraAPI.request('system.routes', {}, { rawEnvelope: true })`) | Seluruh panggilan sukses sesuai kontrak `API_CONTRACT.md`; akses Web App tetap `MYSELF` (non-publik) | `PASS` |
+
+---
+
+## 8. Log Pengujian Aktual — Fase 1 Modul 1.4 (`Konfigurasi, Validasi, dan Error Handler`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-CORE-1.4-01` | Validasi statis & isolasi arsitektur (`App_Constants.gs`, `App_Config.gs`, `App_Validator.gs`) | 3/3 file target tersedia (`STATIC_MISSING: 0`), **0** referensi `SpreadsheetApp`/`DriveApp` (`FORBIDDEN_REFS: 0`), **0** hardcode ID/kredensial, **0** perubahan pada file Modul 1.1–1.3 | `PASS` |
+| `TC-CORE-1.4-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_Core_Config_Validator.mock.test.js`, Grup A–E) | **`15/15 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): konstanta frozen (`17` sheet, `9` role, `6` tim, default aman `OPEN-05-SLA`/`OPEN-06-IMPORT`), `App_Config.gs` (`DEV`/`STG`/`PROD`, clamping, `getRequiredScriptProperty`, peringatan `OPEN-03-PROD`, masking ID, `setEnvironmentConfig`), validator field (`NIP`, `noHp`, `lksdm`, tanggal kabisat, `periodId`/`derivePeriodIdFromTmt`, URL aman, email, username, pagination), domain validator (`OPEN-01` & `OPEN-07`), `runWithErrorHandler`, & integrasi 6 file `.gs` core | `PASS` |
+| `TC-CORE-1.4-03` | Uji regresi Modul 1.2–1.3 & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` gabungan 3 suite: **`56/56 PASS`** (`20/20` Modul 1.2 + `21/21` Modul 1.3 + `15/15` Modul 1.4, `0 fail, 0 skipped, 437 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 6 file .gs, 2 file .html` (`.test.js` tidak ikut tersalin ke `dist/`) | `PASS` |
+| `TC-CORE-1.4-04` | Smoke test Live GAS DEV pasca-`clasp push` (9 file dari `D:\MUKESRA\dist`, `access: MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 9 file berhasil, akses tetap `MYSELF` (non-publik), dan `Temp_SmokeTest_14.gs` telah dihapus pasca-uji (lihat rincian `TC-CORE-1.4-04A` s.d. `TC-CORE-1.4-04B` di bawah) | `PASS` |
+| `TC-CORE-1.4-04A` | `runSmokeTestModul14()` di Apps Script Editor (`7/7` pengecekan: `App_Constants`, `App_Config` + `PropertiesService` DEV & tolak key ilegal, field validators, `OPEN-01`, `OPEN-07`, `runWithErrorHandler` tanpa kebocoran ke respons, regresi 6 file core) | **`7/7 PASS`**; `[API_ERROR][REQ-20261223-5B938B75]` tercatat hanya di server log; `Public Config Summary` (`env: DEV`, `maxUploadMb: 10`) & `Runtime Config Check` (`missingKeys: DB_SPREADSHEET_ID, DRIVE_ROOT_FOLDER_ID` wajar pra-Fase 2, warning `OPEN-05-SLA`) sesuai ekspektasi; `Temp_SmokeTest_14.gs` telah dihapus | `PASS` |
+| `TC-CORE-1.4-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; akses tetap `MYSELF` (non-publik) | `PASS` |
