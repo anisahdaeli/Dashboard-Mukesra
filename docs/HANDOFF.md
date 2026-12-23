@@ -20,10 +20,10 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 1 — Core Application (`COMPLETED`: `1.1–1.4 COMPLETED`) · Siap masuk **Fase 2**
-- **Last Completed Module**: **Modul 1.4 — Konfigurasi, validasi, dan error handler (`COMPLETED`)** (`8/60 modul`) — `4/4` kategori uji `PASS` (statis, `15/15` JS mock, regresi `56/56` + flatten `6 .gs, 2 .html`, & Live GAS DEV `TC-CORE-1.4-04A`–`04B`); **bebas penghambat teknis untuk Fase 2**.
-- **Next Module**: **Fase 2 — Modul 2.1 (Database Schema & Data Dictionary: `DB_Config.gs`, `DB_Schema.gs`)**
-- **Git**: Branch `main`, remote `origin` (`https://github.com/anisahdaeli/Dashboard-Mukesra.git`); commit terakhir `3d3cbcc` (`feat(core): complete Modul 1.3 Router & API Gateway`); seluruh file implementasi, pengujian, dan dokumentasi penutupan Modul 1.4 (`8` file) siap di-commit sebagai checkpoint penutupan Fase 1.
+- **Current Phase**: Fase 2 — Database Foundation (`IN_PROGRESS`: `2.1 COMPLETED`) · Fase 0 & Fase 1 `COMPLETED`
+- **Last Completed Module**: **Modul 2.1 — Database schema & data dictionary (`COMPLETED`)** (`9/60 modul`) — `4/4` kategori uji `PASS` (statis, `11/11` JS mock, regresi `67/67` + flatten `8 .gs, 2 .html`, & Live GAS DEV `TC-DB-2.1-04A`–`04B`); **bebas penghambat teknis untuk Modul 2.2**.
+- **Next Module**: **Fase 2 — Modul 2.2 (Database Initializer: `DB_Initializer.gs`)**
+- **Git**: Branch `main`, remote `origin` (`https://github.com/anisahdaeli/Dashboard-Mukesra.git`); commit terakhir `b44e859` (`feat(core): complete Modul 1.4 & close Fase 1 Core Application`); seluruh `7` file Modul 2.1 (`DB_Config.gs`, `DB_Schema.gs`, `Test_DB_Schema_Config.mock.test.js`, 4 file `docs/*.md`) siap di-commit sebagai checkpoint Modul 2.1.
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -49,7 +49,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `tests/unit/Test_Core_Config_Validator.mock.test.js` — 15 sub-uji unit & integrasi 6 file `.gs` core (Grup A–E, zero-dependency).
   - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 1.4 & Fase 1 — `TC-CORE-1.4-04` (23 Desember 2026)**: Smoke Test Live GAS DEV lulus penuh (`clasp push` 9 file, `04A` `7/7 PASS`, `04B` `Router siap`, `Temp_SmokeTest_14.gs` dihapus, akses tetap `MYSELF`, tidak ada perubahan kode utama); status Modul 1.4 dan seluruh Fase 1 (`4/4`) dinaikkan ke **`COMPLETED`**.
-  - **Tidak diubah**: `Code.gs`, `App_Response.gs`, `App_Router.gs`, `Index.html`, `Script_API.html`, `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, `.gitignore`, `Test_Code.mock.test.js`, dan `Test_Router_API.mock.test.js`.
+- **Dibuat pada Modul 2.1 (23 Desember 2026)**:
+  - `src/backend/database/DB_Config.gs` — Konfigurasi koneksi database per environment (`DB_CONFIG_CONSTANTS`, `getDbDatabaseName`, `getDbDriveFolderName`, `getDbConfig`, `isDbConfigured`, `getDbSpreadsheetId`, `getDbSpreadsheet` dengan cache per eksekusi & tanpa bocor raw ID, `getDbSheet`, `resetDbConnectionCache_`).
+  - `src/backend/database/DB_Schema.gs` — Single Source of Truth skema **17 sheet** `DB_MUKESRA` (`DB_COLUMN_TYPES`, `getDbSheetNamesOrdered`, `isKnownDbSheet`, `getDbSheetSchema`, `getAllDbSheetSchemas`, `getDbSheetHeaders`, `getDbColumnIndexMap`, `getDbPlainTextColumns`, `getDbPlainTextColumnIndexes`, `getDbSensitiveColumns`, `validateSheetHeadersAgainstSchema`, `serializeRecordToRow`, `deserializeRowToRecord`, `stripSensitiveDbFields`). Kolom `nip`/`no_hp`/`lksdm` bertipe `TEXT` (`@`), `USERS` tanpa plaintext `password`, `MASTER_KP` bertanda `OPEN-02`, `AUDIT_LOG` bertanda `appendOnly: true`.
+  - `tests/unit/Test_DB_Schema_Config.mock.test.js` — `11` sub-uji unit & integrasi seluruh `8` file `.gs` backend (Grup A–E, zero-dependency).
+  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Modul 2.1 — `TC-DB-2.1-04` (23 Desember 2026)**: Smoke Test Live GAS DEV lulus penuh (`clasp push` 11 file pasca-`clasp login` ulang, `04A` `6/6 PASS`, `04B` `Router siap`, `Temp_SmokeTest_21.gs` dihapus, akses tetap `MYSELF`, kode utama tidak diubah); status Modul 2.1 dinaikkan ke **`COMPLETED`**.
+  - **Tidak diubah**: seluruh file Fase 1 (`Code.gs`, `App_*.gs`, `Index.html`, `Script_API.html`, test Fase 1), `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, dan `.gitignore`.
 - **Tidak diubah**: 3 file sumber asli (`DATA NOMINATIF TAHUN 2027.xlsx`, `Rencana Pengembangan Dashboard Mukesra-01.pdf`, `Panduan Eksekusi Pengembangan Dashboard-02.pdf`).
 
 ## 5. Existing Functions & Testing Result
@@ -73,7 +79,12 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 - **Existing Functions (`src/backend/core/App_Validator.gs`)**:
   - `createValidationResult()`, `assertValidOrThrow()`, `runWithErrorHandler()`, `validateRequiredFields()`, `validateNip()`, `validateNoHp()`, `validateLksdm()`, `validateIsoDate()`, `validatePeriodId()`, `derivePeriodIdFromTmt()`, `validateEnum()`, `validateEmail()`, `validateSafeHttpUrl()`, `validateUsername()`, `validatePaginationParams()`, `validateVerificationCombination()`, `validateUploadFileMeta()`.
 - **Testing Result Modul 1.3**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.3-01` statis/isolasi, `TC-CORE-1.3-02` **`21/21 PASS`** unit+integrasi JS mock di `tests/unit/Test_Router_API.mock.test.js`, `TC-CORE-1.3-03` regresi **`41/41 PASS`** + flatten `1 manifest, 3 .gs, 2 .html`, dan **`TC-CORE-1.3-04` (`04A`–`04C`) `PASS`** Smoke Test Live GAS DEV via `clasp` (6 file, tombol **Cek Koneksi Backend** menampilkan `Router siap`, `runSmokeTestModul13()` `5/5 PASS`, `userHtmlFrame` `MukesraAPI.ping()`/`health()`/`system.routes` sesuai kontrak, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus). Lihat [TESTING.md](TESTING.md).
+- **Existing Functions (`src/backend/database/DB_Config.gs`)**:
+  - `DB_CONFIG_CONSTANTS`, `getDbDatabaseName()`, `getDbDriveFolderName()`, `getDbConfig()`, `isDbConfigured()`, `getDbSpreadsheetId()`, `getDbSpreadsheet()`, `getDbSheet()`, `resetDbConnectionCache_()`.
+- **Existing Functions (`src/backend/database/DB_Schema.gs`)**:
+  - `DB_COLUMN_TYPES`, `getDbSheetNamesOrdered()`, `isKnownDbSheet()`, `getDbSheetSchema()`, `getAllDbSheetSchemas()`, `getDbSheetHeaders()`, `getDbColumnIndexMap()`, `getDbPlainTextColumns()`, `getDbPlainTextColumnIndexes()`, `getDbSensitiveColumns()`, `validateSheetHeadersAgainstSchema()`, `serializeRecordToRow()`, `deserializeRowToRecord()`, `stripSensitiveDbFields()`.
 - **Testing Result Modul 1.4**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.4-01` statis/isolasi, `TC-CORE-1.4-02` **`15/15 PASS`** unit+integrasi JS mock di `tests/unit/Test_Core_Config_Validator.mock.test.js`, `TC-CORE-1.4-03` regresi **`56/56 PASS`** + flatten `1 manifest, 6 .gs, 2 .html`, dan **`TC-CORE-1.4-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV via `clasp` (9 file, `runSmokeTestModul14()` `7/7 PASS`, `[API_ERROR]` tercatat hanya di server log, `Router siap` di Web App DEV, akses tetap `MYSELF`, `Temp_SmokeTest_14.gs` dihapus). Lihat [TESTING.md](TESTING.md).
+- **Testing Result Modul 2.1**: **`4/4` kategori uji `PASS`** — `TC-DB-2.1-01` statis/keamanan skema, `TC-DB-2.1-02` **`11/11 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Schema_Config.mock.test.js`, `TC-DB-2.1-03` regresi **`67/67 PASS`** + flatten `1 manifest, 8 .gs, 2 .html`, dan **`TC-DB-2.1-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV via `clasp` (11 file pasca-`clasp login` ulang, `runSmokeTestModul21()` `6/6 PASS`, `Router siap` di Web App DEV, akses tetap `MYSELF`, `Temp_SmokeTest_21.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul Lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ## 6. Analisis Hambatan (*Blocker Analysis*)
@@ -88,10 +99,10 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 3. Simpan password di sheet `USERS` sebagai **SHA-256 salted hash**, jangan pernah *plaintext*.
 4. Jangan menganggap item `OPEN-02`, `OPEN-05-SLA`, `OPEN-06-IMPORT`, atau `OPEN-03-PROD` sebagai keputusan final tanpa konfirmasi tertulis pengguna.
 5. Perbarui `PROGRESS.md` dan `HANDOFF.md` di akhir setiap modul.
-6. Untuk `clasp push` di Windows gunakan casing direktori asli NTFS (`cd D:\MUKESRA`), dan di Apps Script Editor fungsi pengujian yang akan dijalankan langsung lewat dropdown tidak boleh berakhiran `_`.
+6. Untuk `clasp push` di Windows gunakan casing direktori asli NTFS (`cd D:\MUKESRA`); bila sesi OAuth `clasp` kedaluwarsa jalankan `clasp login` ulang sebelum `clasp push`; selalu *refresh* (`F5`) tab Apps Script Editor setelah `clasp push`; dan fungsi pengujian yang akan dijalankan langsung lewat dropdown Editor tidak boleh berakhiran `_`.
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: **Fase 1 (`1.1`–`1.4`) telah `COMPLETED`.** Siap melanjutkan ke **Fase 2 — Database Foundation, Modul 2.1 (`src/backend/database/DB_Config.gs`, `src/backend/database/DB_Schema.gs`)** (disarankan commit checkpoint penutupan Fase 1 & `git push origin main` terlebih dahulu).
-- **Prompt Singkat (Fase 2 Modul 2.1)**:
-  > Lanjutkan Dashboard Mukesra BRIN. Fase 2 — Database Foundation, Modul 2.1 — Database Schema & Data Dictionary (`DB_Config.gs`, `DB_Schema.gs`). Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, dan `src/backend/core/App_Constants.gs`. Kerjakan modul ini saja.
+- **Next Action**: Modul 2.1 telah **`COMPLETED`**. Siap melanjutkan ke **Fase 2 — Database Foundation, Modul 2.2 (`src/backend/database/DB_Initializer.gs`)**.
+- **Prompt Singkat (Fase 2 Modul 2.2)**:
+  > Lanjutkan Dashboard Mukesra BRIN. Fase 2 — Database Foundation, Modul 2.2 — Database Initializer (`DB_Initializer.gs`). Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/DATABASE.md`, `docs/PERMISSIONS.md`, dan kode `DB_Config.gs` / `DB_Schema.gs`. Kerjakan modul ini saja.

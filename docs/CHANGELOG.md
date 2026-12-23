@@ -6,6 +6,18 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 2 Modul 2.1: Smoke Test Live GAS DEV (`TC-DB-2.1-04`) (2026-12-23)
+- Memverifikasi `clasp push` 11 file dari `D:\MUKESRA\dist` (pasca-`clasp login` ulang) ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-DB-2.1-04A` (`runSmokeTestModul21()` `6/6 PASS`; `Temp_SmokeTest_21.gs` telah dihapus) dan `TC-DB-2.1-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan status Modul 2.1 dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`9/60`** modul `COMPLETED`).
+
+### Added — Fase 2 Modul 2.1: Database Schema & Data Dictionary (2026-12-23)
+- Menambahkan `src/backend/database/DB_Config.gs` (konfigurasi koneksi `DB_MUKESRA_DEV`/`STG`/`PROD`, `MUKESRA_DOCS_DEV`/`STG`/`PROD`, cache handle spreadsheet per eksekusi tanpa membocorkan raw ID, dan `getDbSheet` tervalidasi).
+- Menambahkan `src/backend/database/DB_Schema.gs` (Single Source of Truth skema `17` sheet `DB_MUKESRA`: perlindungan Plain Text `'@'` untuk `nip`/`no_hp`/`lksdm`, `USERS` tanpa kolom plaintext `password`, `MASTER_KP` provisional `OPEN-02`, `AUDIT_LOG` `appendOnly`, utilitas validasi header, serialisasi/deserialisasi aman, dan `stripSensitiveDbFields`).
+- Menambahkan `tests/unit/Test_DB_Schema_Config.mock.test.js` (`11/11 PASS`, zero-dependency); regresi gabungan 4 suite menghasilkan **`67/67 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 8 file .gs, 2 file .html`.
+- Menetapkan status Modul 2.1 menjadi **`IMPLEMENTED`** (`TC-DB-2.1-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 1 Modul 1.4 & Penutupan Fase 1: Smoke Test Live GAS DEV (`TC-CORE-1.4-04`) (2026-12-23)
 - Memverifikasi `clasp push` 9 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-CORE-1.4-04A` (`runSmokeTestModul14()` `7/7 PASS`, verifikasi server log `[API_ERROR][REQ-20261223-5B938B75]` tanpa kebocoran ke respons API, `Public Config Summary` `env: DEV` & `maxUploadMb: 10`, `Runtime Config Check` `missingKeys` wajar pra-Fase 2 + warning `OPEN-05-SLA`; `Temp_SmokeTest_14.gs` telah dihapus) dan `TC-CORE-1.4-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).

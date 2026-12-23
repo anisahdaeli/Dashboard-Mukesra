@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** Modul `1.1` (`4/4 PASS`), `1.2` (`5/5` kategori `PASS`), `1.3` (`4/4` kategori `PASS`), `1.4` (`4/4` kategori `PASS`: statis/isolasi, `15/15` unit+integrasi JS mock, regresi `56/56` & flatten `6 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-CORE-1.4-04A`–`04B`); modul Fase 2–11 `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1` (`4/4 PASS`), `1.2` (`5/5`), `1.3` (`4/4`), `1.4` (`4/4`); **Fase 2:** Modul `2.1` (`4/4` kategori uji `PASS`: statis/skema, `11/11` unit+integrasi JS mock, regresi `67/67` & flatten `8 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.1-04A`–`04B`); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -148,3 +148,20 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-CORE-1.4-04` | Smoke test Live GAS DEV pasca-`clasp push` (9 file dari `D:\MUKESRA\dist`, `access: MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 9 file berhasil, akses tetap `MYSELF` (non-publik), dan `Temp_SmokeTest_14.gs` telah dihapus pasca-uji (lihat rincian `TC-CORE-1.4-04A` s.d. `TC-CORE-1.4-04B` di bawah) | `PASS` |
 | `TC-CORE-1.4-04A` | `runSmokeTestModul14()` di Apps Script Editor (`7/7` pengecekan: `App_Constants`, `App_Config` + `PropertiesService` DEV & tolak key ilegal, field validators, `OPEN-01`, `OPEN-07`, `runWithErrorHandler` tanpa kebocoran ke respons, regresi 6 file core) | **`7/7 PASS`**; `[API_ERROR][REQ-20261223-5B938B75]` tercatat hanya di server log; `Public Config Summary` (`env: DEV`, `maxUploadMb: 10`) & `Runtime Config Check` (`missingKeys: DB_SPREADSHEET_ID, DRIVE_ROOT_FOLDER_ID` wajar pra-Fase 2, warning `OPEN-05-SLA`) sesuai ekspektasi; `Temp_SmokeTest_14.gs` telah dihapus | `PASS` |
 | `TC-CORE-1.4-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; akses tetap `MYSELF` (non-publik) | `PASS` |
+
+---
+
+## 9. Log Pengujian Aktual — Fase 2 Modul 2.1 (`Database Schema & Data Dictionary`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-DB-2.1-01` | Validasi statis & keamanan skema (`DB_Config.gs`, `DB_Schema.gs`) | 2/2 file tersedia, `DB_SCHEMA_FORBIDDEN_REFS: 0` (tanpa akses `SpreadsheetApp`/`DriveApp` di `DB_Schema.gs`), `USERS_PLAINTEXT_PW_COL: 0`, `0` hardcode ID/kredensial, `0` perubahan pada file Fase 1 | `PASS` |
+| `TC-DB-2.1-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_DB_Schema_Config.mock.test.js`, Grup A–E) | **`11/11 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): `DB_Config.gs` (nama DB/Drive per env, `getDbSpreadsheetId`, cache handle + `forceRefresh` + error tanpa bocor ID, `getDbSheet`), `DB_Schema.gs` (tepat `17` sheet cocok dengan `APP_SHEET_NAMES`, `MASTER_KP` `OPEN-02`, `AUDIT_LOG` `appendOnly`, `USERS` hash+salt, `OPEN-01`, `OPEN-07`), perlindungan Plain Text `'@'` untuk `nip`/`no_hp`/`lksdm`, round-trip serialisasi, validasi header, `stripSensitiveDbFields`, & integrasi `8` file `.gs` backend | `PASS` |
+| `TC-DB-2.1-03` | Uji regresi Fase 1 & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 4 suite: **`67/67 PASS`** (`20/20` Modul 1.2 + `21/21` Modul 1.3 + `15/15` Modul 1.4 + `11/11` Modul 2.1, `0 fail, 0 skipped, 404 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 8 file .gs, 2 file .html` | `PASS` |
+| `TC-DB-2.1-04` | Smoke test Live GAS DEV pasca-`clasp push` (11 file dari `D:\MUKESRA\dist`, `access: MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 11 file berhasil (setelah `clasp login` ulang), akses tetap `MYSELF` (non-publik), dan `Temp_SmokeTest_21.gs` telah dihapus pasca-uji (lihat rincian `TC-DB-2.1-04A` s.d. `TC-DB-2.1-04B` di bawah) | `PASS` |
+| `TC-DB-2.1-04A` | `runSmokeTestModul21()` di Apps Script Editor (`6/6`: `DB_Config`, `DB_Schema` 17 sheet/`OPEN-02`/`appendOnly`/`USERS` hash+salt, Plain Text `@`, serialize/deserialize + `stripSensitiveDbFields`, `validateSheetHeadersAgainstSchema`, regresi 8 file backend) | **`6/6 PASS`** setelah login ulang `clasp` (`clasp login`) & push 11 file; `Temp_SmokeTest_21.gs` telah dihapus pasca-uji | `PASS` |
+| `TC-DB-2.1-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; akses tetap `MYSELF` (non-publik) | `PASS` |
+
+> **Catatan operasional `clasp`**: Bila sesi OAuth `clasp` kedaluwarsa, jalankan `clasp login` ulang sebelum `clasp push`. Setelah `clasp push`, selalu *refresh* (`F5`) tab Apps Script Editor agar file baru terbaca pada sidebar kiri.
