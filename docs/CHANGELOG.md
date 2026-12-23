@@ -6,6 +6,18 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 2 Modul 2.2: Smoke Test Live GAS DEV (`TC-DB-2.2-04`) (2026-12-23)
+- Memverifikasi `clasp push` 12 file dari `D:\MUKESRA\dist` serta kesiapan Spreadsheet `DB_MUKESRA_DEV` & `ScriptProperties` (`APP_ENV`, `DB_SPREADSHEET_ID`, `DEV_DUMMY_SEED_PASSWORD`) dengan akses tetap Restricted/**`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-DB-2.2-04A` (`runSmokeTestModul22()` `5/5 PASS`: 17 sheet + seed `9/8/24/7` + 20 akun dummy SHA-256 salted hash, idempotency 0 duplikat, Plain Text `'@'` & freeze row 1 pada `MASTER_PEGAWAI`, regresi 9 file backend; `Temp_SmokeTest_22.gs` telah dihapus) dan `TC-DB-2.2-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan status Modul 2.2 dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`10/60`** modul `COMPLETED`).
+
+### Added — Fase 2 Modul 2.2: Database Initializer & Seed 20 Akun Dummy DEV (2026-12-23)
+- Menambahkan `src/backend/database/DB_Initializer.gs` (inisialisasi idempotent & non-destruktif `17` sheet `DB_MUKESRA`, freeze header baris 1, format Plain Text `'@'`, batch-only `getValues`/`setValues`, terlindung `LockService.waitLock()` dengan pemetaan timeout ke `INTERNAL_ERROR`).
+- Menyediakan seeding idempotent `ROLES` (`9`), `DOCUMENT_TYPES` (`8`), `STATUS_REFERENCE` (`24`), `CONFIG` (`7`), serta `seedDummyUsers` (`20` akun dummy `19 AKTIF`/`1 NONAKTIF` dengan SHA-256 salted hash unik, tanpa hardcode password, dan ditolak tegas di `PROD`).
+- Menambahkan `tests/unit/Test_DB_Initializer.mock.test.js` (`7/7 PASS`, zero-dependency + `node:crypto` SHA-256 nyata); regresi gabungan 5 suite menghasilkan **`74/74 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 9 file .gs, 2 file .html`.
+- Menetapkan status Modul 2.2 menjadi **`IMPLEMENTED`** (`TC-DB-2.2-04` Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata masih `NOT_TESTED`).
+
 ### Completed — Fase 2 Modul 2.1: Smoke Test Live GAS DEV (`TC-DB-2.1-04`) (2026-12-23)
 - Memverifikasi `clasp push` 11 file dari `D:\MUKESRA\dist` (pasca-`clasp login` ulang) ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-DB-2.1-04A` (`runSmokeTestModul21()` `6/6 PASS`; `Temp_SmokeTest_21.gs` telah dihapus) dan `TC-DB-2.1-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).

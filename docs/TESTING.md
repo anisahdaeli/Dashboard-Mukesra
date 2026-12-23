@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1` (`4/4 PASS`), `1.2` (`5/5`), `1.3` (`4/4`), `1.4` (`4/4`); **Fase 2:** Modul `2.1` (`4/4` kategori uji `PASS`: statis/skema, `11/11` unit+integrasi JS mock, regresi `67/67` & flatten `8 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.1-04A`–`04B`); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1` (`4/4 PASS`), **`2.2`** (`4/4` kategori uji `PASS`: statis/batch-only, `7/7` JS mock, regresi `74/74` & flatten `9 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.2-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -165,3 +165,18 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-DB-2.1-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; akses tetap `MYSELF` (non-publik) | `PASS` |
 
 > **Catatan operasional `clasp`**: Bila sesi OAuth `clasp` kedaluwarsa, jalankan `clasp login` ulang sebelum `clasp push`. Setelah `clasp push`, selalu *refresh* (`F5`) tab Apps Script Editor agar file baru terbaca pada sidebar kiri.
+
+---
+
+## 10. Log Pengujian Aktual — Fase 2 Modul 2.2 (`Database Initializer`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-DB-2.2-01` | Validasi statis & kepatuhan batch/keamanan (`DB_Initializer.gs`) | `DB_INIT_EXISTS: True`, `SINGLE_ROW_WRITES: 0` (tanpa `.setValue(` / `.appendRow(`), `0` hardcode password/ID/PII, `0` perubahan pada file Fase 1 & Modul 2.1 | `PASS` |
+| `TC-DB-2.2-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_DB_Initializer.mock.test.js`, Grup A–E) | **`7/7 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): dataset seed (`9` roles, `8` doc types, `24` status, `7` config, `20` dummy users `19 AKTIF`/`1 NONAKTIF`), pembuatan 17 sheet + freeze row 1 + Plain Text `'@'` + `LockService.waitLock()`, idempotency & non-destructive `headerWarnings`, tolak dummy di `PROD` (`RBAC_FORBIDDEN`), tolak password `< 8` (`VALIDATION_ERROR`), SHA-256 salted hash unik tanpa plaintext password, & integrasi `9` file `.gs` + penanganan lock timeout (`INTERNAL_ERROR`) | `PASS` |
+| `TC-DB-2.2-03` | Uji regresi 4 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 5 suite: **`74/74 PASS`** (`20/20` + `21/21` + `15/15` + `11/11` + `7/7`, `0 fail, 0 skipped, 309 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 9 file .gs, 2 file .html` | `PASS` |
+| `TC-DB-2.2-04` | Smoke test Live GAS DEV pada Google Spreadsheet `DB_MUKESRA_DEV` nyata (`clasp push` 12 file dari `D:\MUKESRA\dist`, `ScriptProperties` siap, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 12 file berhasil, `DB_MUKESRA_DEV` & `ScriptProperties` (`APP_ENV`, `DB_SPREADSHEET_ID`, `DEV_DUMMY_SEED_PASSWORD`) siap, akses Spreadsheet & Web App tetap Restricted/`MYSELF` (non-publik), dan `Temp_SmokeTest_22.gs` telah dihapus pasca-uji (lihat rincian `TC-DB-2.2-04A` s.d. `TC-DB-2.2-04B` di bawah) | `PASS` |
+| `TC-DB-2.2-04A` | `runSmokeTestModul22()` di Apps Script Editor (`5/5`: run #1 `17` sheet + seed `9/8/24/7` + `20` dummy users, run #2 idempotency `0` duplikat, Plain Text `'@'` & freeze row 1 pada `MASTER_PEGAWAI`, keamanan `20` SHA-256 salted hash tanpa plaintext di `USERS`, regresi `9` file backend) | **`5/5 PASS`** pada Google Spreadsheet `DB_MUKESRA_DEV` nyata; `Temp_SmokeTest_22.gs` telah dihapus pasca-uji | `PASS` |
+| `TC-DB-2.2-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
