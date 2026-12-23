@@ -6,6 +6,19 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 1 Modul 1.3: Smoke Test Live GAS DEV (`TC-CORE-1.3-04`) (2026-12-23)
+- Memverifikasi `clasp push` 6 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses tetap **`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-CORE-1.3-04A` (tombol **Cek Koneksi Backend** menampilkan `Router siap`), `TC-CORE-1.3-04B` (`runSmokeTestModul13()` `5/5 PASS`; `Temp_SmokeTest_13.gs` telah dihapus), dan `TC-CORE-1.3-04C` (DevTools `userHtmlFrame`: `MukesraAPI.ping()`, `health()`, dan `system.routes` dengan `rawEnvelope: true`).
+- Menaikkan status Modul 1.3 dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`7/60`** modul `COMPLETED`).
+
+### Added — Fase 1 Modul 1.3: Router dan API Gateway (2026-12-23)
+- Menambahkan `src/backend/core/App_Response.gs` (16 kode error `API_ERROR_CODES` sesuai `API_CONTRACT.md`, amplop respons 7-field, `createPaginationMeta`, `createApiException`, `normalizeExceptionToApiError` tanpa kebocoran error internal, serta reuse helper `requestId` & timestamp WIB dari `Code.gs`).
+- Menambahkan `src/backend/core/App_Router.gs` (`dispatchApiRequest`, registry route, route bawaan `system.ping`/`system.health`/`system.routes`, validasi amplop permintaan, dan middleware auth/RBAC *fail-closed* siap terhubung ke hook Fase 3).
+- Menambahkan `src/frontend/scripts/Script_API.html` (wrapper klien RPC `window.MukesraAPI` bebas kode hex, state `sessionToken` & `activePeriodId`, `onAuthError`, `buildRequestEnvelope`, `request` berbasis Promise dengan timeout, `ping`, `health`, dan `healthCheckDirect`).
+- Menambahkan `tests/unit/Test_Router_API.mock.test.js` (`21/21 PASS`, zero-dependency); regresi gabungan dengan `Test_Code.mock.test.js` menghasilkan **`41/41 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 3 file .gs, 2 file .html`.
+- Menetapkan status Modul 1.3 menjadi **`IMPLEMENTED`** (`TC-CORE-1.3-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 1 Modul 1.2: Unit Test Runtime JS Mock (`TC-CORE-1.2-04`) (2026-12-23)
 - Menambahkan `tests/unit/Test_Code.mock.test.js` (zero-dependency `node:test`, `node:assert/strict`, `node:vm`, `node:fs`, `node:path`) yang memuat `src/backend/core/Code.gs` ke sandbox VM terisolasi tanpa mengubah kode utama.
 - Mencatat hasil **`20/20 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`) untuk seluruh Grup A–G (`doGet`, `include`, `includeOptional`, `apiRequest` pre/post-1.3, `healthCheck` pre/post-1.3, helper privat, dan isolasi arsitektur tanpa akses `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService`/`PropertiesService`).

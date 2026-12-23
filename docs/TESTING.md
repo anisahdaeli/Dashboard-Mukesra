@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | Modul `1.1` (`4/4 PASS`); Modul `1.2` (`5/5` kategori uji `PASS`: `3/3` statis/build, `20/20` sub-uji runtime JS mock `TC-CORE-1.2-04`, `4/4` smoke test Live GAS DEV `TC-CORE-1.2-05A`–`05D`); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | Modul `1.1` (`4/4 PASS`); Modul `1.2` (`5/5` kategori uji `PASS`); Modul `1.3` (`4/4` kategori uji `PASS`: statis/isolasi, `21/21` unit+integrasi JS mock, regresi `41/41` & flatten build `3 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-CORE-1.3-04A`–`04C`); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -117,3 +117,19 @@ Dijalankan pada **23 Desember 2026** menggunakan Python 3.14, PowerShell 5.1, da
 3. **Klarifikasi Akhiran Underscore (`_`)**: Fungsi berakhiran `_` (seperti `runTempSmokeTest_()`) diperlakukan sebagai fungsi privat oleh Apps Script Editor sehingga tidak dikenali pada dropdown pemilihan fungsi **Run**. Nama fungsi sementara diubah menjadi `runTempSmokeTest()` dan seluruh hasil pengujian `PASS`.
 4. **Pembersihan Artefak**: `Temp_SmokeTest.gs` (beserta fungsi pembungkus sementara) telah dihapus dari Apps Script Editor. Tidak ada perubahan pada kode utama (`Code.gs`, `Index.html`) maupun konfigurasi deployment yang sudah aman.
 5. **Catatan Operasional Windows `clasp`**: Terminal harus menggunakan casing folder asli NTFS (`D:\MUKESRA`, bukan `D:\Mukesra`) agar `clasp push` tidak memicu *false-positive* `Security Error: Content directory is a symlink`.
+
+---
+
+## 7. Log Pengujian Aktual — Fase 1 Modul 1.3 (`Router dan API Gateway`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-CORE-1.3-01` | Validasi statis & isolasi arsitektur (`App_Response.gs`, `App_Router.gs`, `Script_API.html`) | 3/3 file target tersedia (`STATIC_MISSING: 0`), **0** kode warna hex di `Script_API.html`, **0** pemanggilan kode `SpreadsheetApp`/`DriveApp` di `App_Response.gs` & `App_Router.gs` (hanya teks keterangan JSDoc di baris 9 & 11), **0** perubahan pada file Modul 1.1/1.2 (`Code.gs`, `Index.html`, `appsscript.json`, `.clasp.json`, `.gitignore`, `flatten-for-clasp.ps1`) | `PASS` |
+| `TC-CORE-1.3-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_Router_API.mock.test.js`, Grup A–F) | **`21/21 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): `App_Response.gs` (16 kode error, amplop 7-field, pagination, exception tanpa bocor rahasia, standalone helper), `App_Router.gs` (validasi amplop, `system.ping`/`system.health`/`system.routes`, registrasi & override, auth & RBAC *fail-closed* termasuk `RBAC_COLUMN_FORBIDDEN`), integrasi `Code.gs` + `App_Response.gs` + `App_Router.gs` (`routerReady: true`), dan `Script_API.html` (`window.MukesraAPI` frozen, state, `onAuthError`, `rawEnvelope`, `failureHandler`, timeout) | `PASS` |
+| `TC-CORE-1.3-03` | Uji regresi Modul 1.2 & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test tests/unit/Test_Code.mock.test.js tests/unit/Test_Router_API.mock.test.js`: **`41/41 PASS`** (`20/20` Modul 1.2 + `21/21` Modul 1.3, `0 fail, 0 skipped, 287 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 3 file .gs, 2 file .html` (`.test.js` tidak ikut tersalin ke `dist/`) | `PASS` |
+| `TC-CORE-1.3-04` | Smoke test Live GAS DEV pasca-`clasp push` (6 file dari `D:\MUKESRA\dist`, `access: MYSELF`) | `PASS` pada **23 Desember 2026** tanpa error: `clasp push` 6 file berhasil, akses tetap `MYSELF` (non-publik), dan `Temp_SmokeTest_13.gs` telah dihapus pasca-uji (lihat rincian `TC-CORE-1.3-04A` s.d. `TC-CORE-1.3-04C` di bawah) | `PASS` |
+| `TC-CORE-1.3-04A` | Tombol **Cek Koneksi Backend** di Web App DEV | Menampilkan `OK: ... \| Router siap \| REQ-...` (membuktikan `Code.gs` mendeteksi `dispatchApiRequest` dari `App_Router.gs`) | `PASS` |
+| `TC-CORE-1.3-04B` | `runSmokeTestModul13()` di Apps Script Editor (`5/5` pengecekan: `system.ping`, `system.health`, `system.routes` tanpa token → `AUTH_UNAUTHENTICATED`, `unknown.action` → `VALIDATION_ERROR`, `bad periodId` → `VALIDATION_ERROR`) | **`5/5 PASS`**; file sementara `Temp_SmokeTest_13.gs` telah dihapus pasca-uji | `PASS` |
+| `TC-CORE-1.3-04C` | DevTools Console Web App DEV (konteks iframe `userHtmlFrame`: `MukesraAPI.ping()`, `MukesraAPI.health()`, `MukesraAPI.request('system.routes', {}, { rawEnvelope: true })`) | Seluruh panggilan sukses sesuai kontrak `API_CONTRACT.md`; akses Web App tetap `MYSELF` (non-publik) | `PASS` |

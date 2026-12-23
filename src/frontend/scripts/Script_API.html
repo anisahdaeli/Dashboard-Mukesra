@@ -1,0 +1,271 @@
+<script>
+  /**
+   * Wrapper klien RPC Google Apps Script untuk Dashboard Mukesra BRIN.
+   * Fase 1 — Core Application · Modul 1.3 (Router dan API Gateway)
+   * Pemilik: Agent 05 — UI Components (koordinasi Agent 00)
+   *
+   * Dimuat otomatis oleh Index.html melalui includeOptional('Script_API').
+   */
+  (function (global) {
+    'use strict';
+
+    var DEFAULT_TIMEOUT_MS = 60000;
+    var AUTH_ERROR_CODES = {
+      AUTH_UNAUTHENTICATED: true,
+      AUTH_SESSION_EXPIRED: true,
+      AUTH_USER_INACTIVE: true
+    };
+
+    var sessionToken = null;
+    var activePeriodId = null;
+    var clientRequestSeq = 0;
+    var authErrorListeners = [];
+
+    function pad3(num) {
+      var str = String(num);
+      while (str.length < 3) {
+        str = '0' + str;
+      }
+      return str;
+    }
+
+    function createClientError(code, message, envelope) {
+      var err = new Error(message || 'Permintaan gagal.');
+      err.name = 'MukesraApiError';
+      err.code = code || 'INTERNAL_ERROR';
+      err.errors = (envelope && Array.isArray(envelope.errors))
+        ? envelope.errors
+        : [{ field: null, code: err.code, message: err.message }];
+      err.requestId = (envelope && envelope.requestId) ? envelope.requestId : null;
+      err.timestamp = (envelope && envelope.timestamp) ? envelope.timestamp : null;
+      err.envelope = envelope || null;
+      return err;
+    }
+
+    function notifyAuthError(code, response) {
+      for (var i = 0; i < authErrorListeners.length; i++) {
+        try {
+          authErrorListeners[i](code, response);
+        } catch (listenerErr) {
+          // Listener yang gagal tidak boleh memutus alur penolakan promise utama.
+        }
+      }
+    }
+
+    function isGasAvailable() {
+      return Boolean(global && global.google && global.google.script && global.google.script.run);
+    }
+
+    function setSessionToken(token) {
+      sessionToken = (typeof token === 'string' && token.trim()) ? token.trim() : null;
+    }
+
+    function getSessionToken() {
+      return sessionToken;
+    }
+
+    function clearSessionToken() {
+      sessionToken = null;
+    }
+
+    function setActivePeriodId(periodId) {
+      activePeriodId = (typeof periodId === 'string' && periodId.trim()) ? periodId.trim() : null;
+    }
+
+    function getActivePeriodId() {
+      return activePeriodId;
+    }
+
+    function onAuthError(callback) {
+      if (typeof callback !== 'function') {
+        return function () {};
+      }
+      authErrorListeners.push(callback);
+      return function unsubscribe() {
+        var idx = authErrorListeners.indexOf(callback);
+        if (idx !== -1) {
+          authErrorListeners.splice(idx, 1);
+        }
+      };
+    }
+
+    function generateClientRequestId() {
+      clientRequestSeq += 1;
+      return 'CLI-' + Date.now() + '-' + pad3(clientRequestSeq);
+    }
+
+    function buildRequestEnvelope(action, payload, options) {
+      var opts = (options && typeof options === 'object') ? options : {};
+      var token = Object.prototype.hasOwnProperty.call(opts, 'sessionToken')
+        ? opts.sessionToken
+        : sessionToken;
+      var period = Object.prototype.hasOwnProperty.call(opts, 'periodId')
+        ? opts.periodId
+        : activePeriodId;
+      var version = Object.prototype.hasOwnProperty.call(opts, 'expectedVersion')
+        ? opts.expectedVersion
+        : null;
+      var clientReqId = (typeof opts.clientRequestId === 'string' && opts.clientRequestId.trim())
+        ? opts.clientRequestId.trim()
+        : generateClientRequestId();
+
+      return {
+        action: action,
+        sessionToken: token === undefined ? null : token,
+        periodId: period === undefined ? null : period,
+        expectedVersion: version === undefined ? null : version,
+        clientRequestId: clientReqId,
+        payload: (payload && typeof payload === 'object' && !Array.isArray(payload)) ? payload : {}
+      };
+    }
+
+    function request(action, payload, options) {
+      var opts = (options && typeof options === 'object') ? options : {};
+
+      if (typeof action !== 'string' || !action.trim()) {
+        return Promise.reject(
+          createClientError('VALIDATION_ERROR', 'Nama action API wajib diisi.', null)
+        );
+      }
+
+      if (!isGasAvailable()) {
+        return Promise.reject(
+          createClientError(
+            'INTERNAL_ERROR',
+            'Lingkungan Google Apps Script tidak terdeteksi (di luar Web App GAS).',
+            null
+          )
+        );
+      }
+
+      var envelope = buildRequestEnvelope(action.trim(), payload, opts);
+      var timeoutMs = (typeof opts.timeoutMs === 'number') ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
+
+      return new Promise(function (resolve, reject) {
+        var settled = false;
+        var timerId = null;
+
+        function finish(fn, value) {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          if (timerId !== null && typeof clearTimeout === 'function') {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          fn(value);
+        }
+
+        if (timeoutMs > 0 && typeof setTimeout === 'function') {
+          timerId = setTimeout(function () {
+            finish(
+              reject,
+              createClientError(
+                'INTERNAL_ERROR',
+                'Permintaan ke server melebihi batas waktu (' + timeoutMs + ' ms).',
+                null
+              )
+            );
+          }, timeoutMs);
+        }
+
+        try {
+          global.google.script.run
+            .withSuccessHandler(function (response) {
+              if (!response || typeof response !== 'object') {
+                finish(
+                  reject,
+                  createClientError('INTERNAL_ERROR', 'Respons server tidak valid.', null)
+                );
+                return;
+              }
+
+              if (response.success === true) {
+                finish(resolve, response);
+                return;
+              }
+
+              var firstCode = (
+                Array.isArray(response.errors)
+                && response.errors[0]
+                && typeof response.errors[0].code === 'string'
+              ) ? response.errors[0].code : 'INTERNAL_ERROR';
+
+              if (AUTH_ERROR_CODES[firstCode]) {
+                notifyAuthError(firstCode, response);
+              }
+
+              if (opts.rawEnvelope === true) {
+                finish(resolve, response);
+                return;
+              }
+
+              finish(
+                reject,
+                createClientError(firstCode, response.message || 'Permintaan gagal.', response)
+              );
+            })
+            .withFailureHandler(function (err) {
+              var msg = (err && err.message) ? err.message : 'Gagal menghubungi server Apps Script.';
+              finish(reject, createClientError('INTERNAL_ERROR', msg, null));
+            })
+            .apiRequest(envelope);
+        } catch (invokeErr) {
+          var invokeMsg = (invokeErr && invokeErr.message)
+            ? invokeErr.message
+            : 'Gagal memulai panggilan RPC ke server.';
+          finish(reject, createClientError('INTERNAL_ERROR', invokeMsg, null));
+        }
+      });
+    }
+
+    function ping(options) {
+      return request('system.ping', {}, options);
+    }
+
+    function health(options) {
+      return request('system.health', {}, options);
+    }
+
+    function healthCheckDirect() {
+      if (!isGasAvailable()) {
+        return Promise.reject(
+          createClientError(
+            'INTERNAL_ERROR',
+            'Lingkungan Google Apps Script tidak terdeteksi (di luar Web App GAS).',
+            null
+          )
+        );
+      }
+
+      return new Promise(function (resolve, reject) {
+        global.google.script.run
+          .withSuccessHandler(function (response) {
+            resolve(response);
+          })
+          .withFailureHandler(function (err) {
+            var msg = (err && err.message) ? err.message : 'Gagal menghubungi healthCheck server.';
+            reject(createClientError('INTERNAL_ERROR', msg, null));
+          })
+          .healthCheck();
+      });
+    }
+
+    global.MukesraAPI = Object.freeze({
+      isGasAvailable: isGasAvailable,
+      setSessionToken: setSessionToken,
+      getSessionToken: getSessionToken,
+      clearSessionToken: clearSessionToken,
+      setActivePeriodId: setActivePeriodId,
+      getActivePeriodId: getActivePeriodId,
+      onAuthError: onAuthError,
+      generateClientRequestId: generateClientRequestId,
+      buildRequestEnvelope: buildRequestEnvelope,
+      request: request,
+      ping: ping,
+      health: health,
+      healthCheckDirect: healthCheckDirect
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

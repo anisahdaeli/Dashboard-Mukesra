@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`, `2/4 COMPLETED`)
-- **Current Module**: **Modul 1.2 — Entry point Google Apps Script (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (Modul 1.1 & 1.2 `COMPLETED`; siap lanjut ke **Modul 1.3 — Router dan API Gateway**)
+- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`, `3/4 COMPLETED`)
+- **Current Module**: **Modul 1.3 — Router dan API Gateway (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (Modul `1.1`, `1.2`, & `1.3` `COMPLETED`; siap lanjut ke **Modul 1.4 — Konfigurasi, Validasi, dan Error Handler**)
 - **Last Update**: 23 Desember 2026
 
 ---
@@ -23,12 +23,12 @@
 
 ---
 
-## Phase Progress (6/60 Modul `COMPLETED` · 2/56 Modul Implementasi)
+## Phase Progress (7/60 Modul `COMPLETED` · 3/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
-| **1** | Core Application | **2/4 `COMPLETED`** | **`IN_PROGRESS`** | `1.1 & 1.2 COMPLETED` (`1.2`: `5/5` kategori uji `PASS`); siap lanjut ke **`1.3`** |
+| **1** | Core Application | **3/4 `COMPLETED`** | **`IN_PROGRESS`** | `1.1–1.3 COMPLETED` (`1.3`: `4/4` kategori uji `PASS`); siap lanjut ke **`1.4`** |
 | **2** | Database Foundation | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **3** | Authentication & Authorization | 0/5 | `NOT_STARTED` | **Siap (Provisional Sheet Auth + 20 dummy)** |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
@@ -53,12 +53,13 @@
 ### Fase 1 — Core Application (`IN_PROGRESS`)
 - `1.1` — Struktur folder dan file proyek (`COMPLETED` — 27 direktori, `.gitkeep`, `.gitignore`, `appsscript.json`, `.clasp.json.example`, `deployment/flatten-for-clasp.ps1`, `git init`)
 - `1.2` — Entry point Google Apps Script (`COMPLETED` — `src/backend/core/Code.gs`, `src/frontend/Index.html`, & `tests/unit/Test_Code.mock.test.js`; `5/5` kategori uji `PASS`: validasi statis & flatten build `3/3 PASS`, unit test runtime JS mock lokal `20/20 PASS` pada Node.js `v26.8.1`, Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.2-05A`–`05D` `4/4 PASS`, dan 12 kriteria DoD terpenuhi)
+- `1.3` — Router dan API Gateway (`COMPLETED` — `src/backend/core/App_Response.gs`, `src/backend/core/App_Router.gs`, `src/frontend/scripts/Script_API.html`, & `tests/unit/Test_Router_API.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi, `21/21 PASS` unit+integrasi JS mock, regresi `41/41 PASS` + flatten `3 .gs, 2 .html`, dan Smoke Test Live GAS DEV via `clasp` `TC-CORE-1.3-04A`–`04C` `PASS`, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus, 12 kriteria DoD terpenuhi)
 
 ---
 
 ## Pending Modules
 
-- **54 modul belum dimulai**: Fase 1 (`1.3`–`1.4`) s.d. Fase 11 (`11.1`–`11.8`).
+- **53 modul belum dimulai**: Fase 1 (`1.4`) s.d. Fase 11 (`11.1`–`11.8`).
 
 ---
 
@@ -66,6 +67,7 @@
 
 - **Modul 1.1**: **`PASS` (`4/4` skenario aktual)** — `TC-CORE-1.1-01` s.d. `TC-CORE-1.1-04`.
 - **Modul 1.2**: **`5/5` kategori uji `PASS`** — `3/3 PASS` statis/build (`TC-CORE-1.2-01`–`03`), **`20/20 PASS` unit test runtime JS mock lokal** (`TC-CORE-1.2-04` di `tests/unit/Test_Code.mock.test.js` via Node.js `v26.8.1` + regresi `flatten-for-clasp.ps1` default/`-IncludeTests`), dan **`4/4 PASS` Smoke Test Live GAS DEV** (`TC-CORE-1.2-05A`–`05D` via `clasp`, akses `MYSELF`, `Temp_SmokeTest.gs` dihapus). Lihat [TESTING.md](TESTING.md).
+- **Modul 1.3**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.3-01` statis/isolasi, `TC-CORE-1.3-02` **`21/21 PASS`** unit+integrasi JS mock di `tests/unit/Test_Router_API.mock.test.js`, `TC-CORE-1.3-03` regresi **`41/41 PASS`** + flatten `3 .gs, 2 .html`, dan **`TC-CORE-1.3-04` (`04A`–`04C`) `PASS`** Smoke Test Live GAS DEV via `clasp` (6 file, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -92,4 +94,4 @@
 
 ## Next Action
 
-Siap melanjutkan ke **Fase 1 — Core Application, Modul 1.3 (Router dan API Gateway: `App_Router.gs`, `App_Response.gs`, `Script_API.html`)**.
+Siap melanjutkan ke **Fase 1 — Core Application, Modul 1.4 (Konfigurasi, Validasi, dan Error Handler: `App_Config.gs`, `App_Constants.gs`, `App_Validator.gs`)**.

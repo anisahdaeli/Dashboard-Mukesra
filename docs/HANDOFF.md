@@ -20,10 +20,10 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`: `1.1 & 1.2 COMPLETED`)
-- **Last Completed Module**: **Modul 1.2 — Entry point Google Apps Script (`COMPLETED`)** (`6/60 modul`) — `5/5` kategori uji `PASS` (`3/3` statis/build, `20/20` unit test runtime JS mock lokal `TC-CORE-1.2-04`, `4/4` Smoke Test Live GAS DEV `TC-CORE-1.2-05A`–`05D`); **bebas penghambat teknis untuk Modul 1.3**.
-- **Next Module**: **Fase 1 — Modul 1.3 (Router dan API Gateway)**
-- **Git**: Commit terakhir `67817b8` (`Fase 1 Modul 1.2 - GAS Entry Point implemented`); `tests/unit/Test_Code.mock.test.js`, pembaruan dokumentasi penutupan Modul 1.2, dan panduan `clasp` belum di-commit (menunggu instruksi commit pengguna).
+- **Current Phase**: Fase 1 — Core Application (`IN_PROGRESS`: `1.1`, `1.2`, & `1.3 COMPLETED`)
+- **Last Completed Module**: **Modul 1.3 — Router dan API Gateway (`COMPLETED`)** (`7/60 modul`) — `4/4` kategori uji `PASS` (statis, `21/21` JS mock, regresi `41/41` + flatten, & Live GAS DEV `TC-CORE-1.3-04A`–`04C`); **bebas penghambat teknis untuk Modul 1.4**.
+- **Next Module**: **Fase 1 — Modul 1.4 (Konfigurasi, Validasi, & Error Handler)**
+- **Git**: Branch `main`, remote `origin` (`https://github.com/anisahdaeli/Dashboard-Mukesra.git`); seluruh implementasi, pengujian, dan dokumentasi penutupan Modul 1.3 telah di-commit sebagai checkpoint lokal (siap `git push origin main`).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -35,6 +35,14 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 - **Panduan Manual Ditambahkan**: `deployment/CLASP_SETUP_AND_SMOKE_TEST.md` (setup `clasp` dev & prosedur smoke test `TC-CORE-1.2-05`; tidak mengubah kode Modul 1.2).
 - **Pembaruan Sesi Pelaporan Smoke Test Modul 1.2 (23 Desember 2026)**: Pembaruan dokumentasi (`docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`, `deployment/CLASP_SETUP_AND_SMOKE_TEST.md`); tidak ada perubahan pada kode utama (`Code.gs`, `Index.html`), manifest `appsscript.json`, atau konfigurasi deployment aman.
 - **Pembaruan Penutupan Modul 1.2 — `TC-CORE-1.2-04` (23 Desember 2026)**: Menambahkan `tests/unit/Test_Code.mock.test.js` (zero-dependency `node:test`/`node:assert`/`node:vm`, 20 sub-uji Grup A–G) dan memperbarui dokumentasi penutupan (`docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`). Tidak ada perubahan pada `src/`, `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, atau `.gitignore`.
+- **Dibuat pada Modul 1.3 (23 Desember 2026)**:
+  - `src/backend/core/App_Response.gs` — Katalog 16 kode error `API_ERROR_CODES`, generator `requestId` & timestamp WIB (reuse helper `Code.gs`), `createApiSuccessResponse`, `createApiErrorResponse`, `createPaginationMeta`, `createApiException`, `normalizeExceptionToApiError`, `isApiResponseEnvelope`.
+  - `src/backend/core/App_Router.gs` — API Gateway `dispatchApiRequest`, registry route (`registerApiRoute`, `getApiRoute`, `listRegisteredApiActions`, `resetApiRoutes_`), route bawaan (`system.ping`, `system.health`, `system.routes`), validasi amplop, serta middleware auth & RBAC *fail-closed* (siap terhubung ke hook Fase 3 `authenticateSessionToken` & `authorizeApiRequest`).
+  - `src/frontend/scripts/Script_API.html` — Wrapper klien RPC `window.MukesraAPI` (frozen, bebas hex, manajemen `sessionToken` & `activePeriodId`, `onAuthError`, `generateClientRequestId`, `buildRequestEnvelope`, `request` Promise + timeout, `ping`, `health`, `healthCheckDirect`).
+  - `tests/unit/Test_Router_API.mock.test.js` — 21 sub-uji unit & integrasi JS mock (Grup A–F, zero-dependency).
+  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Modul 1.3 — `TC-CORE-1.3-04` (23 Desember 2026)**: Smoke Test Live GAS DEV lulus penuh (`clasp push` 6 file, `04A`–`04C` `PASS`, `Temp_SmokeTest_13.gs` dihapus, akses tetap `MYSELF`); status Modul 1.3 dinaikkan ke **`COMPLETED`**.
+  - **Tidak diubah**: `src/backend/core/Code.gs`, `src/frontend/Index.html`, `appsscript.json`, `.clasp.json`, `deployment/flatten-for-clasp.ps1`, `.gitignore`, dan `tests/unit/Test_Code.mock.test.js`.
 - **Tidak diubah**: 3 file sumber asli (`DATA NOMINATIF TAHUN 2027.xlsx`, `Rencana Pengembangan Dashboard Mukesra-01.pdf`, `Panduan Eksekusi Pengembangan Dashboard-02.pdf`).
 
 ## 5. Existing Functions & Testing Result
@@ -45,8 +53,15 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `includeOptional(filename)` — Memuat HTML partial opsional dengan validasi nama file ketat (fallback `''` jika file belum tersedia).
   - `apiRequest(requestEnvelope)` — Delegasi ke `dispatchApiRequest` (Modul 1.3) atau amplop error `INTERNAL_ERROR` baku jika router belum terpasang.
   - `healthCheck()` — Diagnostik kesiapan entry point berformat amplop `API_CONTRACT.md`.
+- **Existing Functions (`src/backend/core/App_Response.gs`)**:
+  - `API_ERROR_CODES`, `generateRequestId()`, `getWibTimestamp()`, `isValidApiErrorCode()`, `createApiErrorItem()`, `createPaginationMeta()`, `createApiSuccessResponse()`, `createApiErrorResponse()`, `createApiException()`, `normalizeExceptionToApiError()`, `isApiResponseEnvelope()`.
+- **Existing Functions (`src/backend/core/App_Router.gs`)**:
+  - `registerApiRoute()`, `getApiRoute()`, `listRegisteredApiActions()`, `dispatchApiRequest()`, `resetApiRoutes_()`. Route bawaan: `system.ping`, `system.health`, `system.routes`.
+- **Existing Client API (`src/frontend/scripts/Script_API.html`)**:
+  - `window.MukesraAPI`: `isGasAvailable`, `setSessionToken`, `getSessionToken`, `clearSessionToken`, `setActivePeriodId`, `getActivePeriodId`, `onAuthError`, `generateClientRequestId`, `buildRequestEnvelope`, `request`, `ping`, `health`, `healthCheckDirect`.
 - **Testing Result Modul 1.1**: **`4/4 PASS`** (`TC-CORE-1.1-01`–`04`).
 - **Testing Result Modul 1.2**: **`5/5` kategori uji `PASS`** — `3/3 PASS` statis/build (`TC-CORE-1.2-01`–`03`), **`20/20 PASS` unit test runtime JS mock lokal** (`TC-CORE-1.2-04` di `tests/unit/Test_Code.mock.test.js`, Node.js `v26.8.1`, `0 fail, 0 skipped`; regresi `flatten-for-clasp.ps1` default & `-IncludeTests` menghasilkan `1 manifest, 1 .gs, 1 .html`), dan **`4/4 PASS` Smoke Test Live GAS DEV** (`TC-CORE-1.2-05A`–`05D` via `clasp` + Node.js `v26.8.1`, akses `MYSELF`, `healthCheck()` diverifikasi via `testHealthCheck()` sementara di Editor, `runTempSmokeTest()` dijalankan tanpa akhiran `_`, dan `Temp_SmokeTest.gs` telah dihapus). Lihat [TESTING.md](TESTING.md).
+- **Testing Result Modul 1.3**: **`4/4` kategori uji `PASS`** — `TC-CORE-1.3-01` statis/isolasi, `TC-CORE-1.3-02` **`21/21 PASS`** unit+integrasi JS mock di `tests/unit/Test_Router_API.mock.test.js`, `TC-CORE-1.3-03` regresi **`41/41 PASS`** + flatten `1 manifest, 3 .gs, 2 .html`, dan **`TC-CORE-1.3-04` (`04A`–`04C`) `PASS`** Smoke Test Live GAS DEV via `clasp` (6 file, tombol **Cek Koneksi Backend** menampilkan `Router siap`, `runSmokeTestModul13()` `5/5 PASS`, `userHtmlFrame` `MukesraAPI.ping()`/`health()`/`system.routes` sesuai kontrak, akses tetap `MYSELF`, `Temp_SmokeTest_13.gs` dihapus). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul Lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ## 6. Analisis Hambatan (*Blocker Analysis*)
@@ -65,6 +80,6 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: Modul 1.2 telah `COMPLETED`. Lanjutkan ke **Fase 1 — Core Application, Modul 1.3 (Router dan API Gateway: `src/backend/core/App_Router.gs`, `src/backend/core/App_Response.gs`, `src/frontend/scripts/Script_API.html`)**. Catatan: gunakan kembali fungsi `apiRequest(requestEnvelope)` pada `Code.gs` yang sudah mendelegasikan ke `dispatchApiRequest(requestEnvelope)`.
-- **Prompt Singkat (`PROMPT 03`)**:
-  > Lanjutkan Dashboard Mukesra BRIN. Fase 1 — Core Application, Modul 1.3 — Router dan API Gateway. Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, dan `docs/API_CONTRACT.md`. Kerjakan modul ini saja.
+- **Next Action**: Modul 1.3 telah **`COMPLETED`**. Lanjutkan ke **Fase 1 — Core Application, Modul 1.4 (Konfigurasi, Validasi, dan Error Handler: `src/backend/core/App_Config.gs`, `src/backend/core/App_Constants.gs`, `src/backend/core/App_Validator.gs`)**.
+- **Prompt Singkat (`PROMPT 04`)**:
+  > Lanjutkan Dashboard Mukesra BRIN. Fase 1 — Core Application, Modul 1.4 — Konfigurasi, Validasi, dan Error Handler. Baca `docs/PROJECT_BRIEF.md`, `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, dan kode Modul 1.3 terkait. Kerjakan modul ini saja.
