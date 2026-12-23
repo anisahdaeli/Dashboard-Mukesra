@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1` (`4/4 PASS`), **`2.2`** (`4/4` kategori uji `PASS`: statis/batch-only, `7/7` JS mock, regresi `74/74` & flatten `9 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.2-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2:** `2.1`–`2.2` (`4/4 PASS`), **`2.3`** (`4/4` kategori uji `PASS`: statis/batch-only, `6/6` JS mock, regresi `80/80` & flatten `10 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.3-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul lainnya `NOT_TESTED` |
 
 ---
 
@@ -180,3 +180,18 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-DB-2.2-04` | Smoke test Live GAS DEV pada Google Spreadsheet `DB_MUKESRA_DEV` nyata (`clasp push` 12 file dari `D:\MUKESRA\dist`, `ScriptProperties` siap, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 12 file berhasil, `DB_MUKESRA_DEV` & `ScriptProperties` (`APP_ENV`, `DB_SPREADSHEET_ID`, `DEV_DUMMY_SEED_PASSWORD`) siap, akses Spreadsheet & Web App tetap Restricted/`MYSELF` (non-publik), dan `Temp_SmokeTest_22.gs` telah dihapus pasca-uji (lihat rincian `TC-DB-2.2-04A` s.d. `TC-DB-2.2-04B` di bawah) | `PASS` |
 | `TC-DB-2.2-04A` | `runSmokeTestModul22()` di Apps Script Editor (`5/5`: run #1 `17` sheet + seed `9/8/24/7` + `20` dummy users, run #2 idempotency `0` duplikat, Plain Text `'@'` & freeze row 1 pada `MASTER_PEGAWAI`, keamanan `20` SHA-256 salted hash tanpa plaintext di `USERS`, regresi `9` file backend) | **`5/5 PASS`** pada Google Spreadsheet `DB_MUKESRA_DEV` nyata; `Temp_SmokeTest_22.gs` telah dihapus pasca-uji | `PASS` |
 | `TC-DB-2.2-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
+
+---
+
+## 11. Log Pengujian Aktual — Fase 2 Modul 2.3 (`Repository & Operasi Batch CRUD`)
+
+Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-DB-2.3-01` | Validasi statis & kepatuhan batch (`DB_Repository.gs`) | `DB_REPO_EXISTS: True`, `FORBIDDEN_SINGLE_OPS: 0` (tanpa `.setValue(`, `.getValue(`, `.appendRow(`, `.deleteRow(`), `0` perubahan pada file Fase 1 & Modul 2.1–2.2 | `PASS` |
+| `TC-DB-2.3-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_DB_Repository.mock.test.js`, Grup A–F) | **`6/6 PASS`** (`0 fail, 0 skipped`, Node.js `v26.8.1`, zero-dependency): batch insert & Plain Text `'@'` (digit nol NIP/HP/LKSDM terjaga), composite PK `STATUS_REFERENCE`, `dbQuery` (filter IN, search non-sensitif tanpa `password_hash`/`salt`, sort, pagination), single & batch update (`1 getValues + 1 setValues`, tolak ubah PK/kolom asing), soft delete non-destruktif & proteksi `AUDIT_LOG` `appendOnly` (`RBAC_FORBIDDEN`), cache referensi `CacheService` + auto-invalidation, & integrasi `10` file `.gs` | `PASS` |
+| `TC-DB-2.3-03` | Uji regresi 5 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 6 suite: **`80/80 PASS`** (`20/20` + `21/21` + `15/15` + `11/11` + `7/7` + `6/6`, `0 fail, 0 skipped, 525 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 10 file .gs, 2 file .html` | `PASS` |
+| `TC-DB-2.3-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 13 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 13 file berhasil, baris dummy `PGW-SMK23` & `Temp_SmokeTest_23.gs` telah dibersihkan, dan Spreadsheet `DB_MUKESRA_DEV` serta Web App tetap Restricted/`MYSELF` (non-publik) (lihat rincian `TC-DB-2.3-04A` s.d. `TC-DB-2.3-04B` di bawah) | `PASS` |
+| `TC-DB-2.3-04A` | `runSmokeTestModul23()` di Apps Script Editor (`6/6`: `dbGetReferenceTable` + `CacheService` & composite PK, `dbQuery` `USERS` filter/pagination/`stripSensitive`/anti-hash search, `dbInsertRow` + Plain Text `'@'` digit nol NIP/HP/LKSDM, `dbUpdateRow` + `dbSoftDeleteRow`, proteksi `AUDIT_LOG` `appendOnly` `RBAC_FORBIDDEN`, regresi 10 file backend) | **`6/6 PASS`** pada `DB_MUKESRA_DEV` nyata; baris dummy `PGW-SMK23` & `Temp_SmokeTest_23.gs` telah dibersihkan | `PASS` |
+| `TC-DB-2.3-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |

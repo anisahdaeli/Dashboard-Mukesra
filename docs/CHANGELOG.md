@@ -6,6 +6,17 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 2 Modul 2.3: Smoke Test Live GAS DEV (`TC-DB-2.3-04`) (2026-12-23)
+- Memverifikasi `clasp push` 13 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
+- Mencatat hasil **`PASS`** untuk `TC-DB-2.3-04A` (`runSmokeTestModul23()` `6/6 PASS`: `dbGetReferenceTable` + `CacheService`, composite PK, `dbQuery` `USERS` anti-hash search, Plain Text `'@'` digit nol NIP/HP/LKSDM, `dbUpdateRow`/`dbSoftDeleteRow`, proteksi `AUDIT_LOG` `appendOnly`, regresi 10 file backend; cleanup `PGW-SMK23` & `Temp_SmokeTest_23.gs`) dan `TC-DB-2.3-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
+- Menaikkan status Modul 2.3 dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`11/60`** modul `COMPLETED`).
+
+### Added — Fase 2 Modul 2.3: Repository & Operasi Batch CRUD (2026-12-23)
+- Menambahkan `src/backend/database/DB_Repository.gs` (`dbFindAll`, `dbGetReferenceTable`, `dbFindById` tunggal/composite PK, `dbFindByField`, `dbFindOne`, `dbQuery` dengan filter IN/search non-sensitif/sort/pagination, `dbInsertRows`, `dbInsertRow`, `dbUpdateRow`, `dbBatchUpdateRows`, `dbSoftDeleteRow`, `invalidateDbReferenceCache`) — 100% batch `getValues`/`setValues`, non-destruktif, proteksi `AUDIT_LOG` `appendOnly` (`RBAC_FORBIDDEN`), dan cache referensi `CacheService` dengan auto-invalidation.
+- Menambahkan `tests/unit/Test_DB_Repository.mock.test.js` (`6/6 PASS`, zero-dependency); regresi gabungan 6 suite menghasilkan **`80/80 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.8.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 10 file .gs, 2 file .html`.
+- Menetapkan status Modul 2.3 menjadi **`IMPLEMENTED`** (`TC-DB-2.3-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 2 Modul 2.2: Smoke Test Live GAS DEV (`TC-DB-2.2-04`) (2026-12-23)
 - Memverifikasi `clasp push` 12 file dari `D:\MUKESRA\dist` serta kesiapan Spreadsheet `DB_MUKESRA_DEV` & `ScriptProperties` (`APP_ENV`, `DB_SPREADSHEET_ID`, `DEV_DUMMY_SEED_PASSWORD`) dengan akses tetap Restricted/**`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-DB-2.2-04A` (`runSmokeTestModul22()` `5/5 PASS`: 17 sheet + seed `9/8/24/7` + 20 akun dummy SHA-256 salted hash, idempotency 0 duplikat, Plain Text `'@'` & freeze row 1 pada `MASTER_PEGAWAI`, regresi 9 file backend; `Temp_SmokeTest_22.gs` telah dihapus) dan `TC-DB-2.2-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
