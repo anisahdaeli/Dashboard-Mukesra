@@ -5,10 +5,10 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 2 — Database Foundation (`COMPLETED`, `5/5`) — Siap masuk **Fase 3 — Authentication & Authorization**
-- **Current Module**: **Modul 2.5 — Database migration dan validasi skema (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (**Fase 0, Fase 1, & Fase 2 `COMPLETED` (`13/60`)**; siap lanjut ke **Fase 3 — Modul 3.1 (`Auth_Identity.gs`)**)
-- **Last Update**: 23 Desember 2026
+- **Current Phase**: Fase 3 — Authentication & Authorization (`IN_PROGRESS`, `1/5 COMPLETED`)
+- **Current Module**: **Modul 3.1 — Identifikasi akun pengguna (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`14/60` modul `COMPLETED`**; siap lanjut ke **Fase 3 — Modul 3.2**)
+- **Last Update**: 24 Desember 2026
 
 ---
 
@@ -23,14 +23,14 @@
 
 ---
 
-## Phase Progress (13/60 Modul `COMPLETED` · 9/56 Modul Implementasi)
+## Phase Progress (14/60 Modul `COMPLETED` · 10/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
 | **1** | Core Application | **4/4** | **`COMPLETED`** | Selesai (`1.1–1.4 COMPLETED`; `56/56` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 2 |
 | **2** | Database Foundation | **5/5 `COMPLETED`** | **`COMPLETED`** | Selesai (`2.1–2.5 COMPLETED`; `104/104` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 3 |
-| **3** | Authentication & Authorization | 0/5 | `NOT_STARTED` | **Siap (Provisional Sheet Auth + 20 dummy)** |
+| **3** | Authentication & Authorization | **1/5 `COMPLETED`** | `IN_PROGRESS` | `3.1 COMPLETED` (`4/4` kategori uji `PASS`); siap lanjut `3.2` |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **5** | Master Data Management | 0/6 | `NOT_STARTED` | `5.1`–`5.4` & `5.6` siap; **`5.5` KP menunggu `OPEN-02`** |
 | **6** | Import & Reconciliation | 0/5 | `NOT_STARTED` | Core & Mutasi siap; izin Import Pensiun Mukesra menunggu `OPEN-06-IMPORT` |
@@ -63,11 +63,14 @@
 - `2.4` — ID unik, locking, dan version checking (`COMPLETED` — `src/backend/database/DB_Lock.gs`, helper optimistic version & `dbReadColumnValues` di `src/backend/database/DB_Repository.gs`, & `tests/unit/Test_DB_Lock.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `15/15 PASS` mock JS, regresi `95/95 PASS` & flatten `11 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.4-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` dibersihkan, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 - `2.5` — Database migration dan validasi skema (`COMPLETED` — `src/backend/database/DB_Migration.gs` & `tests/unit/Test_DB_Migration.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `9/9 PASS` mock JS, regresi `104/104 PASS` & flatten `12 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.5-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, `Temp_SmokeTest_25.gs` dihapus, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 
+### Fase 3 — Authentication & Authorization (`IN_PROGRESS`)
+- `3.1` — Identifikasi akun pengguna (`COMPLETED` — `src/backend/auth/Auth_Identity.gs` & `tests/unit/Test_Auth_Identity.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi `0` referensi terlarang, `13/13 PASS` unit+integrasi JS mock, regresi `117/117 PASS` & flatten `13 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-AUTH-3.1-04A`–`04B` `7/7 PASS` pada `DB_MUKESRA_DEV` nyata, 12 kriteria DoD terpenuhi)
+
 ---
 
 ## Pending Modules
 
-- **47 modul belum dimulai**: Fase 3 (`3.1`) s.d. Fase 11 (`11.8`).
+- **46 modul belum dimulai**: Fase 3 (`3.2`–`3.5`) s.d. Fase 11 (`11.8`).
 
 ---
 
@@ -82,6 +85,7 @@
 - **Modul 2.3**: **`4/4` kategori uji `PASS`** — `TC-DB-2.3-01` statis/batch-only, `TC-DB-2.3-02` **`6/6 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Repository.mock.test.js`, `TC-DB-2.3-03` regresi **`80/80 PASS`** + flatten `10 .gs, 2 .html`, dan **`TC-DB-2.3-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul23()` `6/6 PASS`, cleanup `PGW-SMK23` & `Temp_SmokeTest_23.gs`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul 2.4**: **`4/4` kategori uji `PASS`** — `TC-DB-2.4-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.4-02` **`15/15 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Lock.mock.test.js` (termasuk `LockService`, 12 format ID unik, batch ID allocation, `VERSION_CONFLICT`, atomic batch update, & `AUDIT_LOG`), `TC-DB-2.4-03` regresi **`95/95 PASS`** + flatten `11 .gs, 2 .html`, dan **`TC-DB-2.4-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul24()` `6/6 PASS`, cleanup baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul 2.5**: **`4/4` kategori uji `PASS`** — `TC-DB-2.5-01` statis/batch-only (`FORBIDDEN_SINGLE_OPS: 0`), `TC-DB-2.5-02` **`9/9 PASS`** unit+integrasi JS mock di `tests/unit/Test_DB_Migration.mock.test.js`, `TC-DB-2.5-03` regresi **`104/104 PASS`** + flatten `12 .gs, 2 .html`, dan **`TC-DB-2.5-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul25()` `6/6 PASS`, `Temp_SmokeTest_25.gs` dihapus, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
+- **Modul 3.1**: **`4/4` kategori uji `PASS`** — `TC-AUTH-3.1-01` statis/isolasi (`0` referensi terlarang), `TC-AUTH-3.1-02` **`13/13 PASS`** unit+integrasi JS mock di `tests/unit/Test_Auth_Identity.mock.test.js` (Node.js `v26.15.1`), `TC-AUTH-3.1-03` regresi **`117/117 PASS`** + flatten `13 .gs, 2 .html`, dan **`TC-AUTH-3.1-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul31()` `7/7 PASS`, `Router siap`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -108,4 +112,4 @@
 
 ## Next Action
 
-Seluruh **Fase 2 — Database Foundation (`5/5`)** telah **`COMPLETED`**. Siap melanjutkan ke **Fase 3 — Authentication & Authorization, Modul 3.1 (`Auth_Identity.gs` — identifikasi akun pengguna Sheet Auth `ADR-011`)**.
+**Modul 3.1 (`Auth_Identity.gs`)** telah **`COMPLETED`** (`14/60`). Siap melanjutkan ke **Fase 3 — Modul 3.2 (`Auth_Service.gs`, `Auth_Session.gs`, `Page_Login.html`, `Script_Auth.html`, `Styles_Login.html`)**.

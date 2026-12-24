@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5` (`4/4` kategori uji `PASS`, termasuk Smoke Test Live GAS DEV `TC-DB-2.5-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul Fase 3–11 `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`IN_PROGRESS`):** `3.1` (`COMPLETED` — `4/4` kategori uji `PASS`, termasuk Smoke Test Live GAS DEV `TC-AUTH-3.1-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul `3.2`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -227,3 +227,20 @@ Dijalankan pada **23 Desember 2026** menggunakan Node.js **`v26.8.1`** dan Power
 | `TC-DB-2.5-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 15 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **23 Desember 2026**: `clasp push` 15 file berhasil, `Temp_SmokeTest_25.gs` telah dihapus, dan Spreadsheet `DB_MUKESRA_DEV` serta Web App tetap Restricted/`MYSELF` (non-publik) (lihat rincian `TC-DB-2.5-04A` s.d. `TC-DB-2.5-04B` di bawah) | `PASS` |
 | `TC-DB-2.5-04A` | `runSmokeTestModul25()` di Apps Script Editor (`6/6`: validasi 17 sheet + `@` Plain Text + 0 `securityIssues`, `dryRun` align/migrasi, apply baseline `v1.0.0` + idempotency Run #2, `getDatabaseHealthReport` tanpa bocor raw ID, penolakan sheet asing `VALIDATION_ERROR`, regresi 12 file backend) | **`6/6 PASS`** pada `DB_MUKESRA_DEV` nyata; `Temp_SmokeTest_25.gs` telah dihapus pasca-uji | `PASS` |
 | `TC-DB-2.5-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: ... \| Router siap \| REQ-...` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` (non-publik) | `PASS` |
+
+---
+
+## 14. Log Pengujian Aktual — Fase 3 Modul 3.1 (`Identifikasi Akun Pengguna`)
+
+Dijalankan pada **24 Desember 2026** menggunakan Node.js **`v26.15.1`** (`C:\Users\Lenovo\AppData\Roaming\fnm\node-versions\v26.15.1\installation\node.exe`) dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-AUTH-3.1-01` | Validasi statis & isolasi arsitektur (`src/backend/auth/Auth_Identity.gs`) | File tersedia; `0` referensi terlarang (`SpreadsheetApp`, `DriveApp`, `CacheService`, `LockService`, `authenticateSessionToken`, `authorizeApiRequest`); `0` hardcode password/ID/PII; `git status --short` hanya menampilkan 2 file baru Modul 3.1 (`0` perubahan pada Fase 1–2) | `PASS` |
+| `TC-AUTH-3.1-02` | Unit & integration test runtime JS mock lokal (`tests/unit/Test_Auth_Identity.mock.test.js`, Grup A–E) | **`13/13 PASS`** (`0 fail, 0 skipped, 303 ms`, Node.js `v26.15.1`, zero-dependency + `node:crypto` SHA-256 nyata): `generatePasswordSalt`, `validatePasswordStrength`, `createPasswordCredential`/`computePasswordHash`/`verifyPasswordAgainstHash` kompatibel `DB_Initializer.gs` (constant-time compare), `findUserByUsername`/`findUserById`/`findUserByEmail`/`sanitizeUserIdentity` tanpa bocor hash/salt/password + duplikasi gagal tertutup `INTERNAL_ERROR`, **19/19** akun dummy `AKTIF` lintas 9 role lulus `identifyUser`, `bmnp.nonaktif` ditolak `AUTH_USER_INACTIVE`, password salah/pendek/user tak dikenal `AUTH_INVALID_CREDENTIALS`, baris korup & role nonaktif gagal tertutup, `reverifyUserIdentityById`, abstraksi provider (`SHEET_PROVISIONAL`, `WORKSPACE_SSO` fail-closed `OPEN-03-PROD`, custom provider), isolasi arsitektur, & integrasi `13` file `.gs` | `PASS` |
+| `TC-AUTH-3.1-03` | Uji regresi 8 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | Regresi `node --test` 9 suite: **`117/117 PASS`** (`104` Fase 1–2 + `13` Modul 3.1, `0 fail, 0 skipped, 397 ms`). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 13 file .gs, 2 file .html` (`.test.js` tidak ikut tersalin ke `dist/`) | `PASS` |
+| `TC-AUTH-3.1-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 16 file dari `D:\MUKESRA\dist`, Restricted/`MYSELF`) | `PASS` pada **24 Desember 2026**: `clasp push` 16 file berhasil, `runSmokeTestModul31()` `7/7 PASS` (read-only) & regresi Web App DEV `PASS`, akses Spreadsheet & Web App tetap Restricted/`MYSELF` (pastikan `Temp_SmokeTest_31.gs` sudah dihapus pasca-uji) | `PASS` |
+| `TC-AUTH-3.1-04A` | `runSmokeTestModul31()` di Apps Script Editor (`7/7`: `0_prereq_pw`, `1_provider_info` `SHEET_PROVISIONAL`, `2_identify_active_noleak` 3 akun aktif `noLeak=true`, `3_reject_nonaktif` `AUTH_USER_INACTIVE`, `4_reject_invalid_creds` `AUTH_INVALID_CREDENTIALS`, `5_reverify_lookup`, `6_sso_failclosed_and_health` `INTERNAL_ERROR`/`routerReady=true`) | **`7/7 PASS`** (`Execution started` 08:09:47 → `Execution completed` 08:09:55) pada `DB_MUKESRA_DEV` nyata tanpa mengubah data | `PASS` |
+| `TC-AUTH-3.1-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: Entry point Dashboard Mukesra BRIN aktif \| Router siap \| REQ-20261224-4E1AD379` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` | `PASS` |
+
+> **Catatan cakupan `TC-AUTH-01` & `TC-AUTH-02`**: Verifikasi kredensial, penolakan akun `NONAKTIF`, dan pemeriksaan hash+salt untuk ke-20 akun dummy sudah terverifikasi pada **level unit test mock lokal** (`TC-AUTH-3.1-02`, Grup C1–C2). Status `TC-AUTH-01` dan `TC-AUTH-02` pada matriks Bagian 3 tetap `NOT_TESTED` hingga alur login/sesi penuh & UI selesai pada **Modul 3.2**.

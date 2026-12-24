@@ -6,6 +6,17 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 3 Modul 3.1: Smoke Test Live GAS DEV (`TC-AUTH-3.1-04`) (2026-12-24)
+- Memverifikasi `clasp push` 16 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`**.
+- Mencatat hasil **`PASS`** untuk `TC-AUTH-3.1-04A` (`runSmokeTestModul31()` `7/7 PASS` read-only: `SHEET_PROVISIONAL`, 3 akun aktif valid `noLeak=true`, tolak `bmnp.nonaktif` `AUTH_USER_INACTIVE`, tolak password salah/user tak dikenal `AUTH_INVALID_CREDENTIALS`, `reverifyUserIdentityById`/lookup, `WORKSPACE_SSO` fail-closed & `routerReady=true`) dan `TC-AUTH-3.1-04B` (**Cek Koneksi Backend**: `Router siap | REQ-20261224-4E1AD379`).
+- Menaikkan status **Modul 3.1** dari `IMPLEMENTED` menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, 12 kriteria DoD terpenuhi; total **`14/60`** modul `COMPLETED`).
+
+### Added — Fase 3 Modul 3.1: Identifikasi Akun Pengguna (2026-12-24)
+- Menambahkan `src/backend/auth/Auth_Identity.gs` (Provisional Sheet Auth `ADR-011` + abstraksi provider `SHEET_PROVISIONAL` dan stub fail-closed `WORKSPACE_SSO` untuk `OPEN-03-PROD`, `generatePasswordSalt`, `validatePasswordStrength`, `computePasswordHash` reuse `computeSaltedSha256Hex_()` dari `DB_Initializer.gs`, `createPasswordCredential`, `verifyPasswordAgainstHash` constant-time compare, `sanitizeUserIdentity`, `findUserByUsername`/`findUserById`/`findUserByEmail`, `assertUserAccountActive`, `identifyUser`, dan `reverifyUserIdentityById`).
+- Menambahkan `tests/unit/Test_Auth_Identity.mock.test.js` (`13/13 PASS`, zero-dependency + `node:crypto` SHA-256 nyata); regresi gabungan 9 suite menghasilkan **`117/117 PASS`** (`0 fail, 0 skipped`) pada Node.js `v26.15.1`.
+- Memverifikasi `deployment/flatten-for-clasp.ps1` (default & `-IncludeTests`): `ExitCode=0`, tepat `1 manifest (appsscript.json), 13 file .gs, 2 file .html`.
+- Menetapkan status Modul 3.1 menjadi **`IMPLEMENTED`** (`TC-AUTH-3.1-04` Smoke Test Live GAS DEV masih `NOT_TESTED`).
+
 ### Completed — Fase 2 Modul 2.5 & Penutupan Fase 2: Smoke Test Live GAS DEV (`TC-DB-2.5-04`) (2026-12-23)
 - Memverifikasi `clasp push` 15 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`** (non-publik).
 - Mencatat hasil **`PASS`** untuk `TC-DB-2.5-04A` (`runSmokeTestModul25()` `6/6 PASS`: validasi 17 sheet + `@` Plain Text + 0 `securityIssues`, `dryRun` align/migrasi, apply baseline `v1.0.0` + idempotency Run #2, `getDatabaseHealthReport` tanpa bocor raw ID, penolakan sheet asing `VALIDATION_ERROR`, regresi 12 file backend; `Temp_SmokeTest_25.gs` telah dihapus) dan `TC-DB-2.5-04B` (regresi tombol **Cek Koneksi Backend** menampilkan `Router siap`).
