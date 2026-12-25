@@ -1,0 +1,648 @@
+<script>
+  /**
+   * Logika klien manajemen pengguna dan pemeriksaan izin RBAC UI untuk Dashboard Mukesra BRIN.
+   * Fase 3 — Authentication & Authorization · Modul 3.4 (Manajemen pengguna)
+   * Pemilik: Agent 03 — Authorization Engineer
+   *
+   * Prinsip keamanan:
+   * - Menyembunyikan tombol/menu hanya untuk UX; seluruh validasi RBAC tetap ditegakkan backend.
+   * - Rendering baris tabel wajib memakai textContent/createElement (bebas innerHTML XSS).
+   * - Password tidak pernah disimpan di storage maupun dicatat ke log konsol.
+   */
+  (function (global) {
+    'use strict';
+
+    var USERS_MENU_ID = 'settings-users';
+    var state = {
+      initialized: false,
+      busy: false,
+      mode: 'create',
+      editingUser: null,
+      statusTarget: null,
+      page: 1,
+      pageSize: 25,
+      totalPages: 0,
+      totalItems: 0,
+      items: [],
+      roles: [],
+      assignableRoles: []
+    };
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function api() {
+      return global.MukesraAPI || null;
+    }
+
+    function auth() {
+      return global.MukesraAuth || null;
+    }
+
+    function getEntryPanel() {
+      return global.document && typeof global.document.querySelector === 'function'
+        ? global.document.querySelector('#app-main > .entry-panel')
+        : null;
+    }
+
+    function setHidden(el, hidden) {
+      if (el) {
+        el.hidden = Boolean(hidden);
+      }
+    }
+
+    function setText(id, text) {
+      var el = byId(id);
+      if (el) {
+        el.textContent = text;
+      }
+    }
+
+    function hasPermission(resource, action) {
+      var a = auth();
+      if (!a || typeof a.getPermissions !== 'function') {
+        return false;
+      }
+      var res = String(resource || '').trim().toUpperCase();
+      var act = String(action || '').trim().toUpperCase();
+      var list = a.getPermissions();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].resource === res && list[i].action === act) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function canAccessMenu(menuId) {
+      var a = auth();
+      if (!a || typeof a.getAllowedMenus !== 'function') {
+        return false;
+      }
+      var list = a.getAllowedMenus();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].menuId === menuId || list[i].page === menuId) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function showFeedback(message, isError) {
+      var box = byId('users-feedback');
+      if (!box) {
+        return;
+      }
+      box.textContent = message || '';
+      box.className = isError ? 'users-error' : 'users-feedback users-feedback-success';
+      box.hidden = !message;
+    }
+
+    function showFormError(id, message) {
+      var box = byId(id);
+      if (box) {
+        box.textContent = message || '';
+        box.hidden = !message;
+      }
+    }
+
+    function closePanels() {
+      state.editingUser = null;
+      state.statusTarget = null;
+      var pwInput = byId('users-input-password');
+      if (pwInput) {
+        pwInput.value = '';
+        pwInput.type = 'password';
+      }
+      var toggle = byId('users-toggle-password');
+      if (toggle) {
+        toggle.textContent = 'Lihat';
+        toggle.setAttribute('aria-pressed', 'false');
+      }
+      showFormError('users-form-error', '');
+      showFormError('users-status-error', '');
+      setHidden(byId('users-form-panel'), true);
+      setHidden(byId('users-status-panel'), true);
+    }
+
+    function clearUsersMemory() {
+      state.items = [];
+      state.roles = [];
+      state.assignableRoles = [];
+      state.totalItems = 0;
+      state.totalPages = 0;
+      state.page = 1;
+      closePanels();
+      renderUsersTable();
+    }
+
+    function populateRoleSelect(selectEl, roleList, placeholder) {
+      if (!selectEl) {
+        return;
+      }
+      var previous = selectEl.value;
+      while (selectEl.firstChild) {
+        selectEl.removeChild(selectEl.firstChild);
+      }
+      if (placeholder) {
+        var ph = global.document.createElement('option');
+        ph.value = '';
+        ph.textContent = placeholder;
+        selectEl.appendChild(ph);
+      }
+      for (var i = 0; i < roleList.length; i++) {
+        var r = roleList[i];
+        var opt = global.document.createElement('option');
+        opt.value = r.roleCode;
+        opt.textContent = r.roleName + ' (' + r.roleCode + ')';
+        selectEl.appendChild(opt);
+      }
+      if (previous) {
+        selectEl.value = previous;
+      }
+    }
+
+    function syncTeamCodeFromRole() {
+      var roleSel = byId('users-input-role');
+      var teamInput = byId('users-input-team');
+      if (!roleSel || !teamInput) {
+        return;
+      }
+      var selected = roleSel.value;
+      var team = '';
+      for (var i = 0; i < state.roles.length; i++) {
+        if (state.roles[i].roleCode === selected) {
+          team = state.roles[i].teamCode || '';
+          break;
+        }
+      }
+      teamInput.value = team;
+    }
+
+    function makeCell(text) {
+      var td = global.document.createElement('td');
+      td.textContent = text;
+      return td;
+    }
+
+    function renderUsersTable() {
+      var tbody = byId('users-table-body');
+      var empty = byId('users-empty-state');
+      if (!tbody) {
+        return;
+      }
+      while (tbody.firstChild) {
+        tbody.removeChild(tbody.firstChild);
+      }
+
+      if (!state.items.length) {
+        setHidden(empty, false);
+      } else {
+        setHidden(empty, true);
+        for (var i = 0; i < state.items.length; i++) {
+          var item = state.items[i];
+          var tr = global.document.createElement('tr');
+          tr.appendChild(makeCell(item.userId));
+          tr.appendChild(makeCell(item.username));
+          tr.appendChild(makeCell(item.nama));
+          tr.appendChild(makeCell(item.roleCode));
+          tr.appendChild(makeCell(item.teamCode || '-'));
+
+          var statusTd = global.document.createElement('td');
+          var badge = global.document.createElement('span');
+          badge.className = item.status === 'AKTIF'
+            ? 'users-badge users-badge-active'
+            : 'users-badge users-badge-inactive';
+          badge.textContent = item.status;
+          statusTd.appendChild(badge);
+          tr.appendChild(statusTd);
+
+          tr.appendChild(makeCell('v' + String(item.version)));
+
+          var actionTd = global.document.createElement('td');
+          var actionWrap = global.document.createElement('div');
+          actionWrap.className = 'users-row-actions';
+
+          if (item.canManage) {
+            var editBtn = global.document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'users-btn users-btn-sm';
+            editBtn.textContent = 'Edit';
+            editBtn.setAttribute('aria-label', 'Edit ' + item.username);
+            (function (uid) {
+              editBtn.addEventListener('click', function () { openEditForm(uid); });
+            })(item.userId);
+            actionWrap.appendChild(editBtn);
+
+            if (!item.isSelf) {
+              var toggleBtn = global.document.createElement('button');
+              toggleBtn.type = 'button';
+              toggleBtn.className = item.status === 'AKTIF'
+                ? 'users-btn users-btn-sm users-btn-danger'
+                : 'users-btn users-btn-sm';
+              toggleBtn.textContent = item.status === 'AKTIF' ? 'Nonaktifkan' : 'Aktifkan';
+              toggleBtn.setAttribute('aria-label', toggleBtn.textContent + ' ' + item.username);
+              (function (uid) {
+                toggleBtn.addEventListener('click', function () { openToggleStatusForm(uid); });
+              })(item.userId);
+              actionWrap.appendChild(toggleBtn);
+            } else {
+              var selfTag = global.document.createElement('span');
+              selfTag.className = 'users-hint';
+              selfTag.textContent = 'Akun aktif';
+              actionWrap.appendChild(selfTag);
+            }
+          } else {
+            var protectedTag = global.document.createElement('span');
+            protectedTag.className = 'users-hint';
+            protectedTag.textContent = 'Dilindungi';
+            actionWrap.appendChild(protectedTag);
+          }
+
+          actionTd.appendChild(actionWrap);
+          tr.appendChild(actionTd);
+          tbody.appendChild(tr);
+        }
+      }
+
+      var totalPages = state.totalPages > 0 ? state.totalPages : 1;
+      setText('users-page-info', 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + state.totalItems + ' pengguna)');
+      var prev = byId('users-page-prev');
+      var next = byId('users-page-next');
+      if (prev) {
+        prev.disabled = state.page <= 1;
+      }
+      if (next) {
+        next.disabled = state.page >= state.totalPages;
+      }
+    }
+
+    function findUserInState(userId) {
+      for (var i = 0; i < state.items.length; i++) {
+        if (state.items[i].userId === userId) {
+          return state.items[i];
+        }
+      }
+      return null;
+    }
+
+    function loadUsers(requestedPage) {
+      var client = api();
+      if (!client) {
+        return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      }
+      var page = (typeof requestedPage === 'number' && requestedPage >= 1) ? requestedPage : state.page;
+      var searchEl = byId('users-search');
+      var roleEl = byId('users-filter-role');
+      var statusEl = byId('users-filter-status');
+      var sizeEl = byId('users-page-size');
+      var pageSize = sizeEl ? (Number(sizeEl.value) || 25) : state.pageSize;
+
+      state.page = page;
+      state.pageSize = pageSize;
+      return client.request('getUserList', {
+        search: searchEl ? searchEl.value.trim() : '',
+        roleCode: roleEl ? roleEl.value : '',
+        status: statusEl ? statusEl.value : '',
+        page: page,
+        pageSize: pageSize
+      }).then(function (response) {
+        var data = response.data || {};
+        var pagination = (response.meta && response.meta.pagination) || {};
+        state.items = Array.isArray(data.items) ? data.items : [];
+        state.roles = Array.isArray(data.roles) ? data.roles : [];
+        state.assignableRoles = Array.isArray(data.assignableRoles) ? data.assignableRoles : [];
+        state.page = pagination.page || page;
+        state.totalItems = pagination.totalItems || 0;
+        state.totalPages = pagination.totalPages || 0;
+
+        populateRoleSelect(byId('users-filter-role'), state.roles, 'Semua Role');
+        populateRoleSelect(byId('users-input-role'), state.assignableRoles, '');
+        syncTeamCodeFromRole();
+        renderUsersTable();
+        return response;
+      }).catch(function (err) {
+        showFeedback((err && err.message) ? err.message : 'Gagal memuat daftar pengguna.', true);
+        throw err;
+      });
+    }
+
+    function openUsersView() {
+      if (!canAccessMenu(USERS_MENU_ID)) {
+        return Promise.resolve(false);
+      }
+      setHidden(getEntryPanel(), true);
+      setHidden(byId('rbac-users-section'), false);
+      showFeedback('', false);
+      return loadUsers(1).then(function () { return true; }).catch(function () { return false; });
+    }
+
+    function openHomeView() {
+      closePanels();
+      setHidden(byId('rbac-users-section'), true);
+      var a = auth();
+      if (a && typeof a.isAuthenticated === 'function' && a.isAuthenticated()) {
+        setHidden(getEntryPanel(), false);
+      }
+    }
+
+    function openCreateForm() {
+      closePanels();
+      state.mode = 'create';
+      state.editingUser = null;
+      setText('users-form-title', 'Tambah Pengguna Baru');
+      setText('users-password-label', 'Password Awal (min. 8 karakter)');
+      populateRoleSelect(byId('users-input-role'), state.assignableRoles, '');
+
+      var uEl = byId('users-input-username');
+      var nEl = byId('users-input-nama');
+      var eEl = byId('users-input-email');
+      var rEl = byId('users-input-role');
+      var sEl = byId('users-input-status');
+      if (uEl) { uEl.value = ''; uEl.disabled = false; }
+      if (nEl) { nEl.value = ''; }
+      if (eEl) { eEl.value = ''; }
+      if (rEl && state.assignableRoles.length > 0) { rEl.value = state.assignableRoles[0].roleCode; }
+      if (sEl) { sEl.value = 'AKTIF'; }
+      setHidden(byId('users-status-field-wrap'), false);
+      syncTeamCodeFromRole();
+      setHidden(byId('users-form-panel'), false);
+    }
+
+    function openEditForm(userId) {
+      var target = findUserInState(userId);
+      if (!target || !target.canManage) {
+        return;
+      }
+      closePanels();
+      state.mode = 'edit';
+      state.editingUser = target;
+      setText('users-form-title', 'Edit Pengguna: ' + target.username + ' (v' + target.version + ')');
+      setText('users-password-label', 'Reset Password (kosongkan bila tidak diubah)');
+      populateRoleSelect(byId('users-input-role'), state.assignableRoles, '');
+
+      var uEl = byId('users-input-username');
+      var nEl = byId('users-input-nama');
+      var eEl = byId('users-input-email');
+      var rEl = byId('users-input-role');
+      var tEl = byId('users-input-team');
+      if (uEl) { uEl.value = target.username; uEl.disabled = true; }
+      if (nEl) { nEl.value = target.nama; }
+      if (eEl) { eEl.value = target.email || ''; }
+      if (rEl) { rEl.value = target.roleCode; rEl.disabled = Boolean(target.isSelf); }
+      if (tEl) { tEl.value = target.teamCode || ''; }
+      setHidden(byId('users-status-field-wrap'), true);
+      setHidden(byId('users-form-panel'), false);
+    }
+
+    function submitUserForm(event) {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      if (state.busy) {
+        return Promise.resolve(null);
+      }
+      var client = api();
+      if (!client) {
+        return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      }
+
+      var uEl = byId('users-input-username');
+      var nEl = byId('users-input-nama');
+      var eEl = byId('users-input-email');
+      var rEl = byId('users-input-role');
+      var tEl = byId('users-input-team');
+      var pEl = byId('users-input-password');
+      var sEl = byId('users-input-status');
+      var isCreate = state.mode === 'create';
+
+      var payload = isCreate
+        ? {
+            username: uEl ? uEl.value.trim() : '',
+            nama: nEl ? nEl.value.trim() : '',
+            email: eEl ? eEl.value.trim() : '',
+            roleCode: rEl ? rEl.value : '',
+            teamCode: tEl ? tEl.value : '',
+            initialPassword: pEl ? pEl.value : '',
+            status: sEl ? sEl.value : 'AKTIF'
+          }
+        : {
+            userId: state.editingUser ? state.editingUser.userId : '',
+            nama: nEl ? nEl.value.trim() : '',
+            email: eEl ? eEl.value.trim() : '',
+            roleCode: rEl ? rEl.value : '',
+            teamCode: tEl ? tEl.value : '',
+            expectedVersion: state.editingUser ? state.editingUser.version : null
+          };
+
+      if (!isCreate && pEl && pEl.value) {
+        payload.resetPassword = pEl.value;
+      }
+
+      showFormError('users-form-error', '');
+      state.busy = true;
+      var submitBtn = byId('users-form-submit');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+      }
+
+      var action = isCreate ? 'createUser' : 'updateUser';
+      var reqOpts = isCreate ? {} : { expectedVersion: payload.expectedVersion };
+      return client.request(action, payload, reqOpts)
+        .then(function (response) {
+          state.busy = false;
+          if (submitBtn) { submitBtn.disabled = false; }
+          closePanels();
+          showFeedback(response.message || 'Data pengguna tersimpan.', false);
+          return loadUsers(state.page).then(function () { return response; });
+        })
+        .catch(function (err) {
+          state.busy = false;
+          if (submitBtn) { submitBtn.disabled = false; }
+          if (pEl) { pEl.value = ''; }
+          showFormError('users-form-error', (err && err.message) ? err.message : 'Gagal menyimpan data pengguna.');
+          return null;
+        });
+    }
+
+    function openToggleStatusForm(userId) {
+      var target = findUserInState(userId);
+      if (!target || !target.canManage || target.isSelf) {
+        return;
+      }
+      closePanels();
+      var nextStatus = target.status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF';
+      state.statusTarget = { user: target, nextStatus: nextStatus };
+      setText(
+        'users-status-summary',
+        'Ubah status akun ' + target.username + ' (' + target.nama + ') dari '
+          + target.status + ' menjadi ' + nextStatus + '.'
+      );
+      var reasonEl = byId('users-status-reason');
+      if (reasonEl) {
+        reasonEl.value = '';
+      }
+      setHidden(byId('users-status-panel'), false);
+    }
+
+    function submitToggleStatus(event) {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      if (state.busy || !state.statusTarget) {
+        return Promise.resolve(null);
+      }
+      var client = api();
+      var reasonEl = byId('users-status-reason');
+      var reason = reasonEl ? reasonEl.value.trim() : '';
+      if (reason.length < 3) {
+        showFormError('users-status-error', 'Alasan perubahan status wajib minimal 3 karakter.');
+        return Promise.resolve(null);
+      }
+
+      var target = state.statusTarget.user;
+      var nextStatus = state.statusTarget.nextStatus;
+      showFormError('users-status-error', '');
+      state.busy = true;
+      var submitBtn = byId('users-status-submit');
+      if (submitBtn) { submitBtn.disabled = true; }
+
+      return client.request(
+        'toggleUserStatus',
+        { userId: target.userId, status: nextStatus, reason: reason, expectedVersion: target.version },
+        { expectedVersion: target.version }
+      ).then(function (response) {
+        state.busy = false;
+        if (submitBtn) { submitBtn.disabled = false; }
+        closePanels();
+        showFeedback(response.message || 'Status akun diperbarui.', false);
+        return loadUsers(state.page).then(function () { return response; });
+      }).catch(function (err) {
+        state.busy = false;
+        if (submitBtn) { submitBtn.disabled = false; }
+        showFormError('users-status-error', (err && err.message) ? err.message : 'Gagal mengubah status akun.');
+        return null;
+      });
+    }
+
+    function handleAuthChange(user) {
+      var canManage = Boolean(user && canAccessMenu(USERS_MENU_ID));
+      setHidden(byId('rbac-nav-bar'), !canManage);
+      if (!canManage) {
+        setHidden(byId('rbac-users-section'), true);
+        clearUsersMemory();
+        return;
+      }
+      var initialPage = (global.MUKESRA_BOOTSTRAP && global.MUKESRA_BOOTSTRAP.initialPage) || '';
+      if (initialPage === 'settings-users') {
+        openUsersView();
+      }
+    }
+
+    function handleTogglePassword() {
+      var input = byId('users-input-password');
+      var btn = byId('users-toggle-password');
+      if (!input || !btn) {
+        return;
+      }
+      var reveal = input.type === 'password';
+      input.type = reveal ? 'text' : 'password';
+      btn.textContent = reveal ? 'Sembunyi' : 'Lihat';
+      btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+    }
+
+    function bindEvents() {
+      var btnHome = byId('rbac-btn-home');
+      var btnUsers = byId('rbac-btn-users');
+      var btnCreate = byId('users-btn-create');
+      var filterForm = byId('users-filter-form');
+      var btnReset = byId('users-btn-reset-filter');
+      var userForm = byId('users-form');
+      var btnCancelForm = byId('users-form-cancel');
+      var roleSel = byId('users-input-role');
+      var togglePw = byId('users-toggle-password');
+      var statusForm = byId('users-status-form');
+      var btnCancelStatus = byId('users-status-cancel');
+      var prevBtn = byId('users-page-prev');
+      var nextBtn = byId('users-page-next');
+
+      if (btnHome) { btnHome.addEventListener('click', openHomeView); }
+      if (btnUsers) { btnUsers.addEventListener('click', openUsersView); }
+      if (btnCreate) { btnCreate.addEventListener('click', openCreateForm); }
+      if (filterForm) {
+        filterForm.addEventListener('submit', function (e) {
+          if (e && typeof e.preventDefault === 'function') { e.preventDefault(); }
+          loadUsers(1);
+        });
+      }
+      if (btnReset) {
+        btnReset.addEventListener('click', function () {
+          var s = byId('users-search');
+          var r = byId('users-filter-role');
+          var st = byId('users-filter-status');
+          if (s) { s.value = ''; }
+          if (r) { r.value = ''; }
+          if (st) { st.value = ''; }
+          loadUsers(1);
+        });
+      }
+      if (userForm) { userForm.addEventListener('submit', submitUserForm); }
+      if (btnCancelForm) { btnCancelForm.addEventListener('click', closePanels); }
+      if (roleSel) { roleSel.addEventListener('change', syncTeamCodeFromRole); }
+      if (togglePw) { togglePw.addEventListener('click', handleTogglePassword); }
+      if (statusForm) { statusForm.addEventListener('submit', submitToggleStatus); }
+      if (btnCancelStatus) { btnCancelStatus.addEventListener('click', closePanels); }
+      if (prevBtn) { prevBtn.addEventListener('click', function () { if (state.page > 1) { loadUsers(state.page - 1); } }); }
+      if (nextBtn) { nextBtn.addEventListener('click', function () { if (state.page < state.totalPages) { loadUsers(state.page + 1); } }); }
+
+      var section = byId('rbac-users-section');
+      if (section) {
+        section.addEventListener('keydown', function (e) {
+          if (e && e.key === 'Escape') {
+            closePanels();
+          }
+        });
+      }
+    }
+
+    function init() {
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+      bindEvents();
+
+      var a = auth();
+      if (a && typeof a.onAuthChange === 'function') {
+        a.onAuthChange(handleAuthChange);
+        if (typeof a.isAuthenticated === 'function' && a.isAuthenticated()) {
+          handleAuthChange(a.getCurrentUser());
+        }
+      }
+    }
+
+    global.MukesraRBAC = Object.freeze({
+      init: init,
+      hasPermission: hasPermission,
+      canAccessMenu: canAccessMenu,
+      openUsersView: openUsersView,
+      openHomeView: openHomeView,
+      loadUsers: loadUsers,
+      openCreateForm: openCreateForm,
+      openEditForm: openEditForm,
+      submitUserForm: submitUserForm,
+      openToggleStatusForm: openToggleStatusForm,
+      submitToggleStatus: submitToggleStatus,
+      getUsersSnapshot: function () { return state.items.slice(); }
+    });
+
+    if (global.document) {
+      if (global.document.readyState === 'loading') {
+        global.document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    }
+  })(typeof window !== 'undefined' ? window : this);
+</script>

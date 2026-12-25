@@ -1,0 +1,410 @@
+<script>
+  /**
+   * Logika klien login/logout dan pemulihan sesi Dashboard Mukesra BRIN.
+   * Fase 3 — Authentication & Authorization · Modul 3.2 (Login dan validasi akses)
+   * Pemilik: Agent 02 — Authentication Engineer
+   *
+   * Bergantung pada window.MukesraAPI (Script_API.html). Token sesi disimpan di localStorage
+   * (fallback sessionStorage) dengan sinkronisasi login/logout lintas tab; password tidak pernah disimpan atau dicatat.
+   */
+  (function (global) {
+    'use strict';
+
+    var STORAGE_KEY = 'mukesra.sessionToken';
+    var state = { user: null, role: null, permissions: [], allowedMenus: [], busy: false, initialized: false };
+    var listeners = [];
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function api() {
+      return global.MukesraAPI || null;
+    }
+
+    function getStorageSafe_(name) {
+      try {
+        return global[name] || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function readStoredToken_() {
+      var local = getStorageSafe_('localStorage');
+      if (local) {
+        try {
+          var localToken = local.getItem(STORAGE_KEY);
+          if (localToken) {
+            return localToken;
+          }
+        } catch (e) {
+          // Fallback ke sessionStorage bila localStorage diblokir browser.
+        }
+      }
+      var session = getStorageSafe_('sessionStorage');
+      if (session) {
+        try {
+          return session.getItem(STORAGE_KEY);
+        } catch (e) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    function writeStoredToken_(token) {
+      var local = getStorageSafe_('localStorage');
+      if (local) {
+        try {
+          local.setItem(STORAGE_KEY, token);
+          return;
+        } catch (e) {
+          // Fallback ke sessionStorage bila localStorage tidak dapat ditulis.
+        }
+      }
+      var session = getStorageSafe_('sessionStorage');
+      if (session) {
+        try {
+          session.setItem(STORAGE_KEY, token);
+        } catch (e) {
+          // Tetap lanjutkan sesi dalam memori bila kedua storage tidak tersedia.
+        }
+      }
+    }
+
+    function removeStoredToken_() {
+      var local = getStorageSafe_('localStorage');
+      if (local) {
+        try {
+          local.removeItem(STORAGE_KEY);
+        } catch (e) {
+          // Abaikan error storage saat membersihkan sesi.
+        }
+      }
+      var session = getStorageSafe_('sessionStorage');
+      if (session) {
+        try {
+          session.removeItem(STORAGE_KEY);
+        } catch (e) {
+          // Abaikan error storage saat membersihkan sesi.
+        }
+      }
+    }
+
+    function setHidden(el, hidden) {
+      if (el) {
+        el.hidden = hidden;
+      }
+    }
+
+    function setText(id, text) {
+      var el = byId(id);
+      if (el) {
+        el.textContent = text;
+      }
+    }
+
+    function getAppPanel() {
+      return global.document && typeof global.document.querySelector === 'function'
+        ? global.document.querySelector('#app-main > .entry-panel')
+        : null;
+    }
+
+    function notify() {
+      for (var i = 0; i < listeners.length; i++) {
+        try {
+          listeners[i](state.user, state.role, {
+            permissions: state.permissions.slice(),
+            allowedMenus: state.allowedMenus.slice()
+          });
+        } catch (e) {
+          // Listener yang gagal tidak boleh mengganggu alur autentikasi.
+        }
+      }
+    }
+
+    function showError(message) {
+      var box = byId('auth-error');
+      if (box) {
+        box.textContent = message || '';
+        box.hidden = !message;
+      }
+    }
+
+    function setBusy(busy) {
+      state.busy = busy;
+      var submit = byId('auth-submit');
+      if (submit) {
+        submit.disabled = busy;
+        submit.setAttribute('aria-busy', busy ? 'true' : 'false');
+      }
+      setHidden(byId('auth-spinner'), !busy);
+      setText('auth-submit-label', busy ? 'Memproses...' : 'Masuk');
+    }
+
+    function clearLocalSession() {
+      var client = api();
+      if (client) {
+        client.clearSessionToken();
+      }
+      removeStoredToken_();
+      state.user = null;
+      state.role = null;
+      state.permissions = [];
+      state.allowedMenus = [];
+    }
+
+    function showLogin(message) {
+      setHidden(byId('auth-login-section'), false);
+      setHidden(byId('auth-session-bar'), true);
+      setHidden(getAppPanel(), true);
+      showError(message || '');
+      var passwordInput = byId('auth-password');
+      if (passwordInput) {
+        passwordInput.value = '';
+      }
+      notify();
+    }
+
+    function showApp(data) {
+      state.user = data.user || null;
+      state.role = data.role || null;
+      state.permissions = Array.isArray(data.permissions) ? data.permissions.slice() : [];
+      state.allowedMenus = Array.isArray(data.allowedMenus) ? data.allowedMenus.slice() : [];
+      setHidden(byId('auth-login-section'), true);
+      setHidden(getAppPanel(), false);
+      setHidden(byId('auth-session-bar'), false);
+      setText('auth-session-user', state.user ? (state.user.nama || state.user.username) : '');
+      setText('auth-session-role', state.role ? (state.role.roleName || state.role.roleCode) : '');
+      showError('');
+      var client = api();
+      if (client && data.activePeriod && data.activePeriod.periodId) {
+        client.setActivePeriodId(data.activePeriod.periodId);
+      }
+      notify();
+    }
+
+    function friendlyMessage(err) {
+      var code = err && err.code;
+      if (code === 'AUTH_INVALID_CREDENTIALS' || code === 'AUTH_USER_INACTIVE' || code === 'VALIDATION_ERROR') {
+        return err.message;
+      }
+      return 'Tidak dapat memproses login saat ini. Silakan coba lagi.';
+    }
+
+    function login(username, password) {
+      var client = api();
+      var user = (typeof username === 'string') ? username.trim() : '';
+      var pass = (typeof password === 'string') ? password : '';
+
+      if (!client) {
+        return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      }
+      if (!user || !pass) {
+        var validationErr = new Error('Username dan password wajib diisi.');
+        validationErr.code = 'VALIDATION_ERROR';
+        return Promise.reject(validationErr);
+      }
+
+      return client.request('loginUser', { username: user, password: pass }, { sessionToken: null })
+        .then(function (response) {
+          var data = response.data;
+          client.setSessionToken(data.sessionToken);
+          writeStoredToken_(data.sessionToken);
+          showApp(data);
+          return data;
+        });
+    }
+
+    function logout() {
+      var client = api();
+      var request = (client && client.getSessionToken())
+        ? client.request('logoutUser', {}).catch(function () { return null; })
+        : Promise.resolve(null);
+
+      return request.then(function () {
+        clearLocalSession();
+        showLogin('');
+        return true;
+      });
+    }
+
+    function restoreSession() {
+      var client = api();
+      var token = readStoredToken_();
+
+      if (!client || !token) {
+        showLogin('');
+        return Promise.resolve(false);
+      }
+
+      client.setSessionToken(token);
+      return client.request('getSessionContext', {})
+        .then(function (response) {
+          showApp(response.data);
+          return true;
+        })
+        .catch(function () {
+          clearLocalSession();
+          showLogin('');
+          return false;
+        });
+    }
+
+    function handleSubmit(event) {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      if (state.busy) {
+        return;
+      }
+
+      var usernameInput = byId('auth-username');
+      var passwordInput = byId('auth-password');
+      var username = usernameInput ? usernameInput.value : '';
+      var password = passwordInput ? passwordInput.value : '';
+
+      showError('');
+      setBusy(true);
+      login(username, password)
+        .then(function () {
+          setBusy(false);
+          if (usernameInput) {
+            usernameInput.value = '';
+          }
+          if (passwordInput) {
+            passwordInput.value = '';
+          }
+        })
+        .catch(function (err) {
+          setBusy(false);
+          if (passwordInput) {
+            passwordInput.value = '';
+            if (typeof passwordInput.focus === 'function') {
+              passwordInput.focus();
+            }
+          }
+          showError(friendlyMessage(err));
+        });
+    }
+
+    function handleTogglePassword() {
+      var input = byId('auth-password');
+      var button = byId('auth-toggle-password');
+      if (!input || !button) {
+        return;
+      }
+      var reveal = input.type === 'password';
+      input.type = reveal ? 'text' : 'password';
+      button.textContent = reveal ? 'Sembunyi' : 'Lihat';
+      button.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+      button.setAttribute('aria-label', reveal ? 'Sembunyikan password' : 'Tampilkan password');
+    }
+
+    function handleKeydown(event) {
+      if (event && event.key === 'Escape') {
+        var passwordInput = byId('auth-password');
+        if (passwordInput) {
+          passwordInput.value = '';
+        }
+        showError('');
+      }
+    }
+
+    function handleStorageEvent_(event) {
+      if (!event || (event.key !== STORAGE_KEY && event.key !== null)) {
+        return;
+      }
+      var client = api();
+      if (!event.newValue) {
+        if (state.user || (client && client.getSessionToken())) {
+          clearLocalSession();
+          showLogin('');
+        }
+        return;
+      }
+      if (client && event.newValue !== client.getSessionToken()) {
+        restoreSession();
+      }
+    }
+
+    function init() {
+      if (state.initialized) {
+        return Promise.resolve(false);
+      }
+      state.initialized = true;
+
+      var form = byId('auth-login-form');
+      if (form) {
+        form.addEventListener('submit', handleSubmit);
+        form.addEventListener('keydown', handleKeydown);
+      }
+      var toggle = byId('auth-toggle-password');
+      if (toggle) {
+        toggle.addEventListener('click', handleTogglePassword);
+      }
+      var logoutBtn = byId('auth-logout');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', function () { logout(); });
+      }
+
+      var client = api();
+      if (client) {
+        client.onAuthError(function (code) {
+          if (!state.user && !client.getSessionToken()) {
+            return;
+          }
+          clearLocalSession();
+          var message = 'Sesi tidak valid. Silakan masuk kembali.';
+          if (code === 'AUTH_SESSION_EXPIRED') {
+            message = 'Sesi Anda telah berakhir. Silakan masuk kembali.';
+          } else if (code === 'AUTH_USER_INACTIVE') {
+            message = 'Akun Anda dinonaktifkan. Hubungi Super Admin atau Admin.';
+          }
+          showLogin(message);
+        });
+      }
+
+      if (typeof global.addEventListener === 'function') {
+        global.addEventListener('storage', handleStorageEvent_);
+      }
+
+      return restoreSession();
+    }
+
+    function onAuthChange(callback) {
+      if (typeof callback !== 'function') {
+        return function () {};
+      }
+      listeners.push(callback);
+      return function unsubscribe() {
+        var idx = listeners.indexOf(callback);
+        if (idx !== -1) {
+          listeners.splice(idx, 1);
+        }
+      };
+    }
+
+    global.MukesraAuth = Object.freeze({
+      init: init,
+      login: login,
+      logout: logout,
+      restoreSession: restoreSession,
+      getCurrentUser: function () { return state.user; },
+      getCurrentRole: function () { return state.role; },
+      getPermissions: function () { return state.permissions.slice(); },
+      getAllowedMenus: function () { return state.allowedMenus.slice(); },
+      isAuthenticated: function () { return Boolean(state.user); },
+      onAuthChange: onAuthChange
+    });
+
+    if (global.document) {
+      if (global.document.readyState === 'loading') {
+        global.document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    }
+  })(typeof window !== 'undefined' ? window : this);
+</script>

@@ -34,7 +34,7 @@ Agar pengembangan seluruh modul dapat berjalan tanpa menunggu konfigurasi SSO pr
      - `status != 'AKTIF'` → tolak (`AUTH_USER_INACTIVE`).
      - Hash password tidak cocok → tolak (`AUTH_INVALID_CREDENTIALS`).
   3. Jika valid, `Auth_Session.gs` membuat token sesi acak (`Utilities.getUuid()`) dan menyimpannya di `CacheService.getScriptCache()` dengan masa kedaluwarsa terukur (misal 6 jam, diperpanjang saat aktivitas valid).
-  4. Frontend menyimpan `sessionToken` (di memori/`sessionStorage`), mengirimkannya pada setiap `requestEnvelope`, dan dapat memanggil `logoutUser()` untuk mencabut token.
+  4. Frontend menyimpan `sessionToken` di `localStorage` (fallback `sessionStorage`/memori jika `localStorage` diblokir) dengan sinkronisasi login/logout lintas tab melalui event `storage`, mengirimkannya pada setiap `requestEnvelope`, dan dapat memanggil `logoutUser()` untuk mencabut token. *(Diperbarui 24 Des 2026 atas persetujuan pengguna — Opsi B agar buka URL di tab baru tetap menjaga sesi login selama token belum kedaluwarsa/logout.)*
   5. Event login/gagal login dicatat di `AUDIT_LOG` (tanpa pernah mencatat password!).
 
 ### 2.2 Transisi ke Produksi (`OPEN-03-PROD` — `NEEDS CONFIRMATION`)

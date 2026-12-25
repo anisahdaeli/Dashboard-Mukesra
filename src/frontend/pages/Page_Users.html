@@ -1,0 +1,400 @@
+<style id="styles-users">
+  #rbac-nav-bar[hidden],
+  #rbac-users-section[hidden],
+  #users-feedback[hidden],
+  #users-form-panel[hidden],
+  #users-form-error[hidden],
+  #users-status-field-wrap[hidden],
+  #users-status-panel[hidden],
+  #users-status-error[hidden],
+  #users-empty-state[hidden] {
+    display: none;
+  }
+
+  .rbac-nav-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .rbac-users-section {
+    max-width: 72rem;
+    margin: 1rem auto;
+    padding: 1.5rem;
+    background: var(--color-surface, Canvas);
+    color: var(--color-text, CanvasText);
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .users-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    color: var(--color-primary, CanvasText);
+  }
+
+  .users-subtitle {
+    margin: 0.25rem 0 0 0;
+    font-size: 0.875rem;
+    opacity: 0.85;
+  }
+
+  .users-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: flex-end;
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    background: var(--color-background, Canvas);
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 9rem;
+    flex: 1 1 10rem;
+  }
+
+  .users-field label {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .users-input,
+  .users-select,
+  .users-textarea {
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    font: inherit;
+    font-size: 0.9375rem;
+    color: inherit;
+    background: var(--color-surface, Field);
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-input:focus-visible,
+  .users-select:focus-visible,
+  .users-textarea:focus-visible,
+  .users-btn:focus-visible {
+    outline: 2px solid var(--color-secondary, Highlight);
+    outline-offset: 2px;
+  }
+
+  .users-btn {
+    padding: 0.5rem 0.875rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-btn-primary {
+    color: var(--color-surface, HighlightText);
+    background: var(--color-primary, Highlight);
+    border-color: transparent;
+  }
+
+  .users-btn-danger {
+    color: var(--color-danger, CanvasText);
+    border-color: var(--color-danger, GrayText);
+  }
+
+  .users-btn-sm {
+    padding: 0.25rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+
+  .users-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .users-feedback,
+  .users-error {
+    margin: 0.75rem 0;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.9375rem;
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-feedback-success {
+    color: var(--color-success, CanvasText);
+    border-color: var(--color-success, GrayText);
+  }
+
+  .users-error {
+    color: var(--color-danger, CanvasText);
+    border-color: var(--color-danger, GrayText);
+  }
+
+  .users-panel {
+    margin: 1rem 0;
+    padding: 1rem;
+    background: var(--color-background, Canvas);
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-panel h3 {
+    margin: 0 0 0.75rem 0;
+    font-size: 1.0625rem;
+    color: var(--color-primary, CanvasText);
+  }
+
+  .users-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .users-password-wrap {
+    display: flex;
+    gap: 0.375rem;
+  }
+
+  .users-password-wrap .users-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .users-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .users-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .users-table th,
+  .users-table td {
+    padding: 0.625rem 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border, GrayText);
+    vertical-align: middle;
+  }
+
+  .users-table th {
+    background: var(--color-background, Canvas);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .users-badge {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--color-border, GrayText);
+    border-radius: var(--border-radius, 10px);
+  }
+
+  .users-badge-active {
+    color: var(--color-success, CanvasText);
+    border-color: var(--color-success, GrayText);
+  }
+
+  .users-badge-inactive {
+    color: var(--color-danger, CanvasText);
+    border-color: var(--color-danger, GrayText);
+  }
+
+  .users-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .users-empty {
+    padding: 1.5rem;
+    text-align: center;
+    font-size: 0.9375rem;
+    opacity: 0.85;
+  }
+
+  .users-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.875rem;
+    font-size: 0.875rem;
+  }
+
+  .users-hint {
+    font-size: 0.8125rem;
+    opacity: 0.8;
+  }
+</style>
+
+<nav id="rbac-nav-bar" class="rbac-nav-bar" aria-label="Menu Administrasi" hidden>
+  <button type="button" id="rbac-btn-home" class="users-btn">Beranda</button>
+  <button type="button" id="rbac-btn-users" class="users-btn users-btn-primary">Manajemen Pengguna</button>
+</nav>
+
+<section id="rbac-users-section" class="rbac-users-section" aria-labelledby="users-heading" hidden>
+  <div class="users-header">
+    <div>
+      <h2 id="users-heading">Manajemen Pengguna</h2>
+      <p class="users-subtitle">Kelola akun, role, reset password, dan status aktif/nonaktif. Admin tidak dapat mengubah akun Super Admin.</p>
+    </div>
+    <button type="button" id="users-btn-create" class="users-btn users-btn-primary">+ Tambah Pengguna</button>
+  </div>
+
+  <form id="users-filter-form" class="users-toolbar" novalidate>
+    <div class="users-field">
+      <label for="users-search">Cari</label>
+      <input id="users-search" type="search" class="users-input" placeholder="Username, nama, email, ID..." maxlength="100">
+    </div>
+    <div class="users-field">
+      <label for="users-filter-role">Role</label>
+      <select id="users-filter-role" class="users-select">
+        <option value="">Semua Role</option>
+      </select>
+    </div>
+    <div class="users-field">
+      <label for="users-filter-status">Status</label>
+      <select id="users-filter-status" class="users-select">
+        <option value="">Semua Status</option>
+        <option value="AKTIF">AKTIF</option>
+        <option value="NONAKTIF">NONAKTIF</option>
+      </select>
+    </div>
+    <div class="users-field">
+      <label for="users-page-size">Baris</label>
+      <select id="users-page-size" class="users-select">
+        <option value="10">10</option>
+        <option value="25" selected>25</option>
+        <option value="50">50</option>
+      </select>
+    </div>
+    <button type="submit" id="users-btn-refresh" class="users-btn users-btn-primary">Terapkan</button>
+    <button type="button" id="users-btn-reset-filter" class="users-btn">Reset</button>
+  </form>
+
+  <div id="users-feedback" class="users-feedback users-feedback-success" role="status" aria-live="polite" hidden></div>
+
+  <div id="users-form-panel" class="users-panel" role="region" aria-labelledby="users-form-title" hidden>
+    <h3 id="users-form-title">Tambah Pengguna Baru</h3>
+    <form id="users-form" novalidate>
+      <div class="users-form-grid">
+        <div class="users-field">
+          <label for="users-input-username">Username</label>
+          <input id="users-input-username" name="username" type="text" class="users-input"
+                 autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="50" required>
+        </div>
+        <div class="users-field">
+          <label for="users-input-nama">Nama Lengkap</label>
+          <input id="users-input-nama" name="nama" type="text" class="users-input" maxlength="120" required>
+        </div>
+        <div class="users-field">
+          <label for="users-input-email">Email (Opsional)</label>
+          <input id="users-input-email" name="email" type="email" class="users-input" maxlength="120">
+        </div>
+        <div class="users-field">
+          <label for="users-input-role">Role</label>
+          <select id="users-input-role" name="roleCode" class="users-select" required></select>
+        </div>
+        <div class="users-field">
+          <label for="users-input-team">Kode Tim (Otomatis)</label>
+          <input id="users-input-team" name="teamCode" type="text" class="users-input" readonly>
+        </div>
+        <div class="users-field">
+          <label id="users-password-label" for="users-input-password">Password Awal (min. 8 karakter)</label>
+          <div class="users-password-wrap">
+            <input id="users-input-password" name="password" type="password" class="users-input"
+                   autocomplete="new-password" maxlength="128">
+            <button type="button" id="users-toggle-password" class="users-btn"
+                    aria-label="Tampilkan password" aria-pressed="false">Lihat</button>
+          </div>
+        </div>
+        <div id="users-status-field-wrap" class="users-field">
+          <label for="users-input-status">Status Awal</label>
+          <select id="users-input-status" name="status" class="users-select">
+            <option value="AKTIF">AKTIF</option>
+            <option value="NONAKTIF">NONAKTIF</option>
+          </select>
+        </div>
+      </div>
+      <div id="users-form-error" class="users-error" role="alert" hidden></div>
+      <div class="users-panel-actions">
+        <button type="submit" id="users-form-submit" class="users-btn users-btn-primary">Simpan</button>
+        <button type="button" id="users-form-cancel" class="users-btn">Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="users-status-panel" class="users-panel" role="region" aria-labelledby="users-status-title" hidden>
+    <h3 id="users-status-title">Konfirmasi Perubahan Status Akun</h3>
+    <p id="users-status-summary"></p>
+    <form id="users-status-form" novalidate>
+      <div class="users-field">
+        <label for="users-status-reason">Alasan Perubahan Status (wajib, min. 3 karakter)</label>
+        <textarea id="users-status-reason" rows="2" class="users-textarea" maxlength="300" required></textarea>
+      </div>
+      <div id="users-status-error" class="users-error" role="alert" hidden></div>
+      <div class="users-panel-actions">
+        <button type="submit" id="users-status-submit" class="users-btn users-btn-danger">Konfirmasi</button>
+        <button type="button" id="users-status-cancel" class="users-btn">Batal</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="users-table-wrap">
+    <table id="users-table" class="users-table">
+      <thead>
+        <tr>
+          <th scope="col">ID</th>
+          <th scope="col">Username</th>
+          <th scope="col">Nama</th>
+          <th scope="col">Role</th>
+          <th scope="col">Tim</th>
+          <th scope="col">Status</th>
+          <th scope="col">Versi</th>
+          <th scope="col">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="users-table-body"></tbody>
+    </table>
+    <div id="users-empty-state" class="users-empty" hidden>Tidak ada data pengguna yang cocok dengan filter.</div>
+  </div>
+
+  <div class="users-pagination">
+    <span id="users-page-info" class="users-hint">Menampilkan 0 pengguna</span>
+    <div>
+      <button type="button" id="users-page-prev" class="users-btn users-btn-sm" disabled>Sebelumnya</button>
+      <button type="button" id="users-page-next" class="users-btn users-btn-sm" disabled>Berikutnya</button>
+    </div>
+  </div>
+</section>

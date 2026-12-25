@@ -108,7 +108,7 @@ Legenda Status ADR: `PROPOSED` | `ACCEPTED` | `ACCEPTED (Provisional Dev)` | `SU
 - **Keputusan**:
   1. Menggunakan sheet `USERS` di Google Sheets sebagai master pengguna dengan struktur logis `username | nama | role | password | status` (diperluas kolom internal aman: `user_id`, `email` opsional, `team_code`, `password_hash`, `password_salt`, `last_login_at`, metadata audit & `version`).
   2. **Wajib keamanan**: Kolom password **tidak boleh disimpan dalam bentuk teks biasa (*plaintext*)**; backend GAS wajib menyimpan **SHA-256 salted hash** (`Utilities.computeDigest`) dan memverifikasi kredensial di sisi server.
-  3. Mengelola sesi login menggunakan token acak sementara (`Utilities.getUuid()`) yang disimpan pada `CacheService.getScriptCache()`.
+  3. Mengelola sesi login menggunakan token acak sementara (`Utilities.getUuid()`) yang disimpan pada `CacheService.getScriptCache()`. *(Pembaruan 24 Des 2026 — Opsi B disetujui pengguna: klien menyimpan `sessionToken` pada `localStorage` dengan fallback `sessionStorage`/memori dan sinkronisasi event `storage` lintas tab agar membuka URL di tab baru tetap mempertahankan sesi aktif hingga TTL 6 jam habis atau logout eksplisit.)*
   4. Menyiapkan **20 akun pengguna dummy** lintas 9 role (19 `AKTIF` + 1 `NONAKTIF`) untuk pengembangan dan pengujian.
   5. Membungkus logika identitas di balik abstraksi `Auth_Identity.gs` agar pada fase produksi kelak dapat disambungkan ke SSO Google Workspace BRIN bila diputuskan (`OPEN-03-PROD`).
 - **Alasan**: Memungkinkan pengembangan dan pengujian menyeluruh 9 role segera berjalan tanpa blocker infrastruktur SSO, sambil tetap menjaga standar keamanan dasar (hashing password & validasi token backend).

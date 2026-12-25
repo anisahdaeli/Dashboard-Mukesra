@@ -6,6 +6,46 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Added — Fase 3 Modul 3.5: Pembatasan Akses Menu, Data, & Kolom (2026-12-25)
+- Menambahkan `src/backend/authorization/RBAC_Guard.gs` (hook global `authorizeApiRequest()` fail-closed 6 lapis sesuai `PERMISSIONS.md` Bagian 7: sesi, user aktif, role/action, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`, dynamic `IMPORT_MUTASI`/`PENSIUN` & `SK_DOCUMENTS`/`DOCUMENTS`, alias `reason` untuk `REOPEN`, helper `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`, `assertMutablePeriodAndRecord`, `assertAuthorizedRequest`). Tanpa mengubah file `.gs`/`.html` lama.
+- Menambahkan `tests/unit/Test_RBAC_Guard.mock.test.js` (`8/8 PASS`); regresi 13 suite **`160/160 PASS`**; flatten `1 manifest, 18 .gs, 7 .html` (`26` file).
+- Status Modul 3.5: **`IMPLEMENTED`** (`TC-RBAC-3.5-05` Live GAS DEV `NOT RUN`).
+
+### Completed — Fase 3 Modul 3.4: Manajemen Pengguna (`TC-RBAC-3.4-05`) (2026-12-25)
+- Mengonfirmasi kelulusan Live GAS DEV **`TC-RBAC-3.4-05A`** (run pertama tanpa hambatan; re-run `08:31:43` `3/7` murni karena duplikat `smoke.user34` eksisting) dan **`TC-RBAC-3.4-05B`** (langkah 1–7, `0` error Console).
+- Menaikkan **Modul 3.4** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`17/60`** modul `COMPLETED`, `TC-RBAC-03` → `PASS`) beserta commit checkpoint Git lokal.
+
+### Added — Fase 3 Modul 3.4: Manajemen Pengguna (2026-12-24)
+- Memperluas `src/backend/authorization/RBAC_Service.gs` dengan `listManagedUsers`, `createManagedUser`, `updateManagedUser`, `toggleManagedUserStatus` serta route `getUserList`, `createUser`, `updateUser`, `toggleUserStatus` (`OPEN-06`: guard `ADMIN` tak boleh kelola `SUPER_ADMIN`, optimistic locking `VERSION_CONFLICT`, cabut sesi seketika saat `NONAKTIF`, audit `USER_CHANGE` tanpa password/hash/salt).
+- Menambahkan `src/frontend/pages/Page_Users.html`, `src/frontend/scripts/Script_RBAC.html` (bebas kode hex, anti-XSS `textContent`), serta edit aditif `Script_Auth.html` (ekspos `permissions`/`allowedMenus`) dan `Index.html`.
+- Menambahkan `tests/unit/Test_User_Management.mock.test.js` (`8/8 PASS`); regresi 12 suite **`152/152 PASS`**; flatten `1 manifest, 17 .gs, 7 .html`.
+- Status Modul 3.4: **`IMPLEMENTED`** (`TC-RBAC-3.4-05` Manual Test Live GAS DEV `NOT RUN`).
+
+### Completed — Fase 3 Modul 3.3: Smoke Test Live GAS DEV `TC-RBAC-3.3-04` (2026-12-24)
+- Mengonfirmasi seluruh pengujian Live GAS DEV Modul 3.3 **`PASS`** (342 baris `ROLE_PERMISSIONS` ter-seed di `DB_MUKESRA_DEV`).
+- Menaikkan **Modul 3.3** menjadi **`COMPLETED`** (`4/4` kategori uji `PASS`, total **`16/60`** modul `COMPLETED`; `TC-AUTH-02` → `PASS`).
+
+### Added — Fase 3 Modul 3.3: Role-Based Access Control (2026-12-24)
+- Menambahkan `src/backend/authorization/RBAC_Permissions.gs` (9 role, 342 baris kanonik `ROLE_PERMISSIONS` = `9×38` operasi, 16 menu dinamis dengan `OPEN-02` pada KP) dan `src/backend/authorization/RBAC_Service.gs` (`ensureRolePermissionsSeeded` idempoten, cache referensi `DB_Repository`, toggle `OPEN-06-IMPORT`, `evaluateRoleAccess` fail-closed + `RBAC_COLUMN_FORBIDDEN` lintas tim, `canManageTargetUserRole`, route `checkAccess` & `getRolePermissions` khusus `SUPER_ADMIN`).
+- Edit aditif: `App_Router.gs` (+3 baris pemanggil `registerRbacRoutes`) dan `Auth_Service.gs` (+7/-2 baris pengisian `permissions` & `allowedMenus` pada respons sesi).
+- Menambahkan `tests/unit/Test_RBAC.mock.test.js` (`9/9 PASS`); regresi 11 suite **`144/144 PASS`**; flatten `1 manifest, 17 .gs, 5 .html`.
+- Status Modul 3.3: **`IMPLEMENTED`** (`TC-RBAC-3.3-04` Live GAS DEV `NOT_TESTED`).
+
+### Completed — Fase 3 Modul 3.2: Smoke Test Live GAS DEV `TC-AUTH-3.2-05B` (2026-12-24)
+- Mengonfirmasi keberhasilan uji UI Web App DEV (`TC-AUTH-3.2-05B`, termasuk buka tab baru & sinkronisasi logout lintas tab via `localStorage` Opsi B) bersama `TC-AUTH-3.2-05A` (`7/7 PASS`).
+- Menaikkan **Modul 3.2** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`15/60`** modul `COMPLETED`).
+
+### Changed — Fase 3 Modul 3.2: Persistensi Sesi Lintas Tab (Opsi B) & `TC-AUTH-3.2-05A` `PASS` (2026-12-24)
+- Mengubah penyimpanan token klien di `src/frontend/scripts/Script_Auth.html` dari `sessionStorage` menjadi **`localStorage`** (dengan fallback `sessionStorage`/memori jika diblokir) serta menambahkan sinkronisasi login/logout lintas tab melalui event `storage`, sesuai persetujuan pengguna (**Opsi B**). Memperbarui `docs/PERMISSIONS.md` & `docs/DECISIONS.md` (`ADR-011`).
+- Memperluas `tests/unit/Test_Auth_Service.mock.test.js` (`18/18 PASS`: tambah uji `C5` lintas tab baru, sinkronisasi logout/login, & fallback `sessionStorage`); regresi 10 suite **`135/135 PASS`**, flatten `1 manifest, 15 .gs, 5 .html`.
+- Mencatat hasil Live GAS DEV **`TC-AUTH-3.2-05A` = `7/7 PASS`** pada `DB_MUKESRA_DEV`; status Modul 3.2 tetap **`IMPLEMENTED`** menunggu re-push & uji tab baru **`TC-AUTH-3.2-05B`**.
+
+### Added — Fase 3 Modul 3.2: Login dan Validasi Akses (2026-12-24)
+- Menambahkan `Auth_Session.gs` (token sesi 64 hex di `CacheService`, hook `authenticateSessionToken` fail-closed dengan verifikasi ulang akun/role, sliding refresh, pembatas 5 login gagal/15 menit), `Auth_Service.gs` (route `loginUser`, `logoutUser`, `getSessionContext`, audit `LOGIN`/`LOGIN_FAILED`/`LOGOUT`, `last_login_at`), `Page_Login.html`, `Script_Auth.html` (`window.MukesraAuth`), dan `Styles_Login.html` (tanpa hex).
+- Perubahan aditif: `App_Router.gs` (+4 baris pemanggil `registerAuthRoutes`) dan `Index.html` (+2 baris include).
+- Menambahkan `tests/unit/Test_Auth_Service.mock.test.js` (`17/17 PASS`); regresi 10 suite **`134/134 PASS`**; flatten `15 .gs, 5 .html`.
+- Status Modul 3.2: **`IMPLEMENTED`** (`TC-AUTH-3.2-05` Live GAS DEV `NOT_TESTED`).
+
 ### Completed — Fase 3 Modul 3.1: Smoke Test Live GAS DEV (`TC-AUTH-3.1-04`) (2026-12-24)
 - Memverifikasi `clasp push` 16 file dari `D:\MUKESRA\dist` ke lingkungan GAS DEV dengan akses Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/**`MYSELF`**.
 - Mencatat hasil **`PASS`** untuk `TC-AUTH-3.1-04A` (`runSmokeTestModul31()` `7/7 PASS` read-only: `SHEET_PROVISIONAL`, 3 akun aktif valid `noLeak=true`, tolak `bmnp.nonaktif` `AUTH_USER_INACTIVE`, tolak password salah/user tak dikenal `AUTH_INVALID_CREDENTIALS`, `reverifyUserIdentityById`/lookup, `WORKSPACE_SSO` fail-closed & `routerReady=true`) dan `TC-AUTH-3.1-04B` (**Cek Koneksi Backend**: `Router siap | REQ-20261224-4E1AD379`).

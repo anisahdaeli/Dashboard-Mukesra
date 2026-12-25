@@ -1,0 +1,40 @@
+<section id="auth-login-section" class="auth-login" aria-labelledby="auth-login-title" hidden>
+  <div class="auth-card">
+    <h1 id="auth-login-title" class="auth-title">Masuk ke Dashboard Mukesra</h1>
+    <p class="auth-subtitle">Gunakan username dan password akun Anda.</p>
+
+    <form id="auth-login-form" class="auth-form" novalidate>
+      <div class="auth-field">
+        <label for="auth-username" class="auth-label">Username</label>
+        <input id="auth-username" name="username" type="text" class="auth-input"
+               autocomplete="username" autocapitalize="none" spellcheck="false"
+               maxlength="50" required>
+      </div>
+
+      <div class="auth-field">
+        <label for="auth-password" class="auth-label">Password</label>
+        <div class="auth-password-wrap">
+          <input id="auth-password" name="password" type="password" class="auth-input"
+                 autocomplete="current-password" maxlength="128" required>
+          <button type="button" id="auth-toggle-password" class="auth-toggle"
+                  aria-label="Tampilkan password" aria-pressed="false">Lihat</button>
+        </div>
+      </div>
+
+      <div id="auth-error" class="auth-message" role="alert" hidden></div>
+
+      <button type="submit" id="auth-submit" class="auth-submit">
+        <span id="auth-spinner" class="auth-spinner" hidden aria-hidden="true"></span>
+        <span id="auth-submit-label">Masuk</span>
+      </button>
+    </form>
+  </div>
+</section>
+
+<div id="auth-session-bar" class="auth-session-bar" hidden>
+  <span class="auth-session-info">
+    <strong id="auth-session-user"></strong>
+    <span id="auth-session-role"></span>
+  </span>
+  <button type="button" id="auth-logout" class="auth-logout">Keluar</button>
+</div>

@@ -231,6 +231,13 @@ function ensureSystemRoutesRegistered_() {
       );
     }
   });
+
+  if (typeof registerAuthRoutes === 'function') {
+    registerAuthRoutes();
+  }
+  if (typeof registerRbacRoutes === 'function') {
+    registerRbacRoutes();
+  }
 }
 
 /**

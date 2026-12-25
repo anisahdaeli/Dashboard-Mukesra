@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`IN_PROGRESS`):** `3.1` (`COMPLETED` — `4/4` kategori uji `PASS`, termasuk Smoke Test Live GAS DEV `TC-AUTH-3.1-04A`–`04B` pada `DB_MUKESRA_DEV` nyata); modul `3.2`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`IN_PROGRESS`):** `3.1`–`3.4` (`COMPLETED`); `3.5` (`IMPLEMENTED` — `TC-RBAC-3.5-01`–`04` `PASS`, `TC-RBAC-3.5-05` Live GAS DEV `NOT RUN`); modul `4.1`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -41,11 +41,11 @@
 | --- | --- | --- | --- | :---: |
 | `TC-DB-01` | Database | Menyimpan NIP 18 digit diawali/diakhiri nol | Disimpan sebagai Plain Text utuh, tidak menjadi notasi ilmiah | `NOT_TESTED` |
 | `TC-DB-02` | Database | Dua request memperbarui baris sama dengan `expectedVersion` lama | Request kedua ditolak dengan `VERSION_CONFLICT` | `NOT_TESTED` |
-| `TC-AUTH-01` | Auth | Login salah password atau akun dummy `bmnp.nonaktif` (`status = NONAKTIF`) | Ditolak (`AUTH_INVALID_CREDENTIALS` / `AUTH_USER_INACTIVE`), password tidak tampil | `NOT_TESTED` |
-| `TC-AUTH-02` | Auth | Login dengan ke-19 akun dummy aktif lintas 9 role | Token sesi valid dibuat, menu sesuai role, password di sheet tersimpan sebagai hash+salt (bukan plaintext) | `NOT_TESTED` |
+| `TC-AUTH-01` | Auth | Login salah password atau akun dummy `bmnp.nonaktif` (`status = NONAKTIF`) | Ditolak (`AUTH_INVALID_CREDENTIALS` / `AUTH_USER_INACTIVE`), password tidak tampil | `PASS` |
+| `TC-AUTH-02` | Auth | Login dengan ke-19 akun dummy aktif lintas 9 role | Token sesi valid dibuat, menu sesuai role, password di sheet tersimpan sebagai hash+salt (bukan plaintext) | `PASS` |
 | `TC-RBAC-01` | RBAC | `VERIFIKATOR_BMNP` memanggil API `submitVerification` untuk `teamCode: "BPK"` | Ditolak backend dengan `RBAC_COLUMN_FORBIDDEN` | `NOT_TESTED` |
 | `TC-RBAC-02` | RBAC | `VERIFIKATOR_BMNP` melihat Master Data & export laporan, tetapi mencoba `finalizeRecord` / `createUser` | Baca & export diizinkan (*read-only*); aksi ubah ditolak `RBAC_FORBIDDEN` | `NOT_TESTED` |
-| `TC-RBAC-03` | RBAC | `ADMIN` mengelola user biasa vs mencoba menonaktifkan akun `SUPER_ADMIN` | User biasa berhasil; target `SUPER_ADMIN` ditolak backend (`RBAC_FORBIDDEN`) | `NOT_TESTED` |
+| `TC-RBAC-03` | RBAC | `ADMIN` mengelola user biasa vs mencoba menonaktifkan akun `SUPER_ADMIN` | User biasa berhasil; target `SUPER_ADMIN` ditolak backend (`RBAC_FORBIDDEN`) | `PASS` |
 | `TC-MST-01` | Master Data | Input NIP valid pada Form Mutasi | Identitas pegawai terisi otomatis dari `MASTER_PEGAWAI` | `NOT_TESTED` |
 | `TC-MST-02` | Master Data | Input NIP duplikat pada periode & jenis proses yang sama | Ditolak dengan `DUPLICATE_NIP_PROCESS` | `NOT_TESTED` |
 | `TC-IMP-01` | Import | Import Pensiun dari 4 file sumber dengan `TMT Pensiun` berbeda antara Nominatif vs SIMPEG | Menggunakan `TMT Pensiun` dari **Nominatif Data Pensiun** (`OPEN-04`); `No HP/Unit Kerja/LKSDM` dari SIMPEG; `Instansi Asal` dari Eks-Instansi; `No SK` dari SIASN | `NOT_TESTED` |
@@ -244,3 +244,69 @@ Dijalankan pada **24 Desember 2026** menggunakan Node.js **`v26.15.1`** (`C:\Use
 | `TC-AUTH-3.1-04B` | Regresi Web App DEV (tombol **Cek Koneksi Backend**) | Menampilkan `OK: Entry point Dashboard Mukesra BRIN aktif \| Router siap \| REQ-20261224-4E1AD379` tanpa error; Spreadsheet `DB_MUKESRA_DEV` & Web App tetap Restricted/`MYSELF` | `PASS` |
 
 > **Catatan cakupan `TC-AUTH-01` & `TC-AUTH-02`**: Verifikasi kredensial, penolakan akun `NONAKTIF`, dan pemeriksaan hash+salt untuk ke-20 akun dummy sudah terverifikasi pada **level unit test mock lokal** (`TC-AUTH-3.1-02`, Grup C1–C2). Status `TC-AUTH-01` dan `TC-AUTH-02` pada matriks Bagian 3 tetap `NOT_TESTED` hingga alur login/sesi penuh & UI selesai pada **Modul 3.2**.
+
+
+---
+
+## 15. Log Pengujian Aktual — Fase 3 Modul 3.2 (`Login dan Validasi Akses`)
+
+Dijalankan pada **24 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-AUTH-3.2-01` | Validasi statis & isolasi (`Auth_Session.gs`, `Auth_Service.gs`, frontend) | Tanpa `SpreadsheetApp`/`DriveApp` (kode, di luar komentar); `Auth_Service.gs` tanpa `CacheService`/`LockService`; `Page_Login.html`, `Styles_Login.html`, `Script_Auth.html` bebas kode hex & tanpa menyimpan password (`localStorage` khusus `STORAGE_KEY` dengan fallback `sessionStorage`); perubahan file lama hanya `App_Router.gs` (+4 baris hook `registerAuthRoutes`) dan `Index.html` (+2 baris `includeOptional`) | `PASS` |
+| `TC-AUTH-3.2-02` | Unit & integrasi mock lokal `tests/unit/Test_Auth_Service.mock.test.js` (Grup A–C) | **`18/18 PASS`** (`0 fail, 0 skipped`, 744 ms): sesi (token 64 hex, cache key hash, TTL ≤ 6 jam, `AUTH_SESSION_EXPIRED` masa tenggang, sliding refresh, akun nonaktif/role berubah, revoke); route `loginUser` (19 akun aktif lintas 9 role, gagal/nonaktif/validasi, kunci 5 gagal → 15 menit), `getSessionContext`, `logoutUser`, enforcement gateway (`RBAC_FORBIDDEN`, `AUTH_USER_INACTIVE`), `AUDIT_LOG` `LOGIN`/`LOGIN_FAILED`/`LOGOUT` tanpa password, `last_login_at` tanpa menaikkan `version`, audit best-effort; frontend `Script_Auth.html` (form, validasi klien, toggle password, login/logout, pemulihan `localStorage`, berbagi sesi lintas tab baru, sinkronisasi logout/login via event `storage`, fallback `sessionStorage`) | `PASS` |
+| `TC-AUTH-3.2-03` | Regresi 9 suite sebelumnya & flatten | `node --test` 10 suite: **`135/135 PASS`** (`117` + `18`, `0 fail, 0 skipped`, 495 ms). Flatten default: `ExitCode=0`, `1 manifest, 15 file .gs, 5 file .html` | `PASS` |
+| `TC-AUTH-3.2-04` | Router regresi: route Auth terdaftar via hook & gateway tetap fail-closed | `loginUser`/`logoutUser`/`getSessionContext` terdaftar; suite Router `21/21` & Core tetap `PASS` | `PASS` |
+| `TC-AUTH-3.2-05A` | Smoke test backend Live GAS DEV (`runSmokeTestModul32()` pada `DB_MUKESRA_DEV` nyata, `slice(-15)`) | **`7/7 PASS`** (awal `6/7` karena batas potong `logs.slice(-8)` pada skrip uji memotong 2 baris `LOGIN` dari 12 event; pasca-perluasan `slice(-15)` dikonfirmasi **`7/7 PASS`** oleh pengguna; `auditNoPw=true`, `last_login_at=2026-12-24T16:29:28+07:00`) | `PASS` |
+| `TC-AUTH-3.2-05B` | Uji UI Login & Sesi lintas tab di Web App DEV (`MYSELF`) | **`PASS`** (dikonfirmasi pengguna 24 Des 2026): Login, tolak `NONAKTIF`, refresh (`F5`), duplicate tab, buka URL di **tab baru** (`localStorage` Opsi B), & sinkronisasi logout lintas tab berhasil penuh | `PASS` |
+
+> **Catatan**: `TC-AUTH-01` (matriks Bagian 3) dinaikkan menjadi `PASS`. `TC-AUTH-02` tetap menunggu verifikasi menu dinamis RBAC (terhubung di Modul 3.3).
+
+
+---
+
+## 16. Log Pengujian Aktual — Fase 3 Modul 3.3 (`Role-Based Access Control`)
+
+Dijalankan pada **24 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-RBAC-3.3-01` | Validasi statis & isolasi (`RBAC_Permissions.gs`, `RBAC_Service.gs`) | `0` referensi `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService` pada kode; `authorizeApiRequest` tidak didaftarkan (dicadangkan untuk Modul 3.5); perubahan file lama hanya hook aditif di `App_Router.gs` (+3 baris) & `Auth_Service.gs` (+7/-2 baris) | `PASS` |
+| `TC-RBAC-3.3-02` | Unit & integrasi mock lokal `tests/unit/Test_RBAC.mock.test.js` (Grup A–E, 17 file `.gs`) | **`9/9 PASS`** (`0 fail, 0 skipped`, 435 ms): 9 role & 342 baris kanonik (`9×38`, `< 95 KB` aman `CacheService`), 16 menu valid (`KP` `OPEN-02`), fallback vs seeding batch idempoten (`inserted: 342` → `0/342`), cache referensi & otoritas sheet, role nonaktif fail-closed, 6 role verifikator (`READ_ONLY` master/export, `OWN_TEAM` verify/upload, lintas tim `RBAC_COLUMN_FORBIDDEN`), `TIM_MUKESRA` + toggle `OPEN-06-IMPORT`, `ADMIN` vs `SUPER_ADMIN`, `loginUser`/`getSessionContext` berisi `permissions` & `allowedMenus` untuk seluruh 19 akun aktif, `checkAccess` & `getRolePermissions` ditegakkan gateway, isolasi arsitektur | `PASS` |
+| `TC-RBAC-3.3-03` | Regresi 10 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | `node --test` 11 suite: **`144/144 PASS`** (`135` + `9`, `0 fail, 0 skipped`, 711 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 17 file .gs, 5 file .html` | `PASS` |
+| `TC-RBAC-3.3-04` | Smoke test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`clasp push` 23 file, `ensureRolePermissionsSeeded()`, `checkAccess`, `getRolePermissions`) | **`PASS`** (dikonfirmasi pengguna 24 Des 2026: seluruh pengujian `runSmokeTestModul33()` & regresi Web App DEV `PASS`, 342 baris `ROLE_PERMISSIONS` ter-seed) | `PASS` |
+
+
+---
+
+## 17. Log Pengujian Aktual — Fase 3 Modul 3.4 (`Manajemen Pengguna`)
+
+Dijalankan pada **24 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-RBAC-3.4-01` | Validasi statis & isolasi (`RBAC_Service.gs`, `Page_Users.html`, `Script_RBAC.html`) | `0` referensi `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService` pada kode `RBAC_Service.gs`; `0` kode warna hex di `Page_Users.html` & `Script_RBAC.html`; rendering tabel memakai `textContent`/`createElement` (tanpa `innerHTML`); `Index.html` menyertakan `Page_Users` & `Script_RBAC` | `PASS` |
+| `TC-RBAC-3.4-02` | Unit & integration test mock lokal `tests/unit/Test_User_Management.mock.test.js` (Grup A–E) | **`8/8 PASS`** (`0 fail, 0 skipped`, 342 ms): `getUserList` (filter/search/pagination/`assignableRoles`/anti-leak/RBAC), `createUser` (`USR-021` hash+salt, auto-map `teamCode`, langsung login, tolak duplikat/lemah/salah tim/`ADMIN` buat `SUPER_ADMIN`, `AUDIT_LOG` `USER_CHANGE`), `updateUser` (optimistic locking `VERSION_CONFLICT`, reset password rotasi hash, tolak ubah `username`/role sendiri/`ADMIN` ubah `SUPER_ADMIN`), `toggleUserStatus` (cabut sesi seketika `AUTH_USER_INACTIVE`, aktifkan ulang, wajib alasan, tolak diri sendiri/`SUPER_ADMIN`), & DOM tiruan E2E (`VERIFIKATOR_BMNP` tak melihat menu, `ADMIN` CRUD lengkap) | `PASS` |
+| `TC-RBAC-3.4-03` | Regresi 11 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | `node --test` 12 suite: **`152/152 PASS`** (`144` + `8`, `0 fail, 0 skipped`, 597 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 17 file .gs, 7 file .html` | `PASS` |
+| `TC-RBAC-3.4-04` | Kontrak API & guard `TC-RBAC-03` di level mock terintegrasi | Route `getUserList`, `createUser`, `updateUser`, `toggleUserStatus` sesuai `docs/API_CONTRACT.md` Bagian 3.2; amplop respons 7-field; `ADMIN` ditolak `RBAC_FORBIDDEN` pada target `SUPER_ADMIN` | `PASS` |
+| `TC-RBAC-3.4-05` | Manual test Live GAS DEV (`05A` backend API smoke test & `05B` UI Manajemen Pengguna di Web App DEV) | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: eksekusi awal `05A` berjalan tanpa hambatan; re-run `08:31:43` menampilkan `3/7` murni karena duplikat `smoke.user34` yang sudah tersimpan dari run pertama sehingga `0–2` & `routes=12` tetap `PASS`. `05B` langkah 1–7 **`PASS`** dengan `0` error Console) | `PASS` |
+
+> **Catatan**: `TC-RBAC-03` pada matriks Bagian 3 dinaikkan menjadi **`PASS`**.
+
+
+---
+
+## 18. Log Pengujian Aktual — Fase 3 Modul 3.5 (`Pembatasan Akses Menu, Data, & Kolom`)
+
+Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-RBAC-3.5-01` | Validasi statis & isolasi (`src/backend/authorization/RBAC_Guard.gs`) | `0` referensi `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService` pada kode; `0` perubahan pada file `.gs`/`.html` lama (terhubung otomatis lewat hook `authorizeApiRequest()` di `App_Router.gs`) | `PASS` |
+| `TC-RBAC-3.5-02` | Unit & integration test mock lokal `tests/unit/Test_RBAC_Guard.mock.test.js` (Grup A–D, 18 file `.gs`) | **`8/8 PASS`** (`0 fail, 0 skipped`, 358 ms): 6 lapis pemeriksaan (`AUTH_UNAUTHENTICATED`, `AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), seluruh 12 route eksisting kompatibel, `TC-RBAC-01` & `TC-RBAC-02` (lintas tim `BPK`, `verificationId` tim lain, `bpk_*`, kolom master/admin, `OPEN-06-IMPORT`, `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, helper `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`, `assertMutablePeriodAndRecord`, `assertAuthorizedRequest` | `PASS` |
+| `TC-RBAC-3.5-03` | Regresi 12 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | `node --test` 13 suite: **`160/160 PASS`** (`152` + `8`, `0 fail, 0 skipped`, 683 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 18 file .gs, 7 file .html` (`26` file) | `PASS` |
+| `TC-RBAC-3.5-04` | Regresi integrasi alias API `reopenRecord`/`reopenPeriod` (perbaikan 1 kali iterasi) | Pada uji awal C1–C2, `reason` tertolak `RBAC_COLUMN_FORBIDDEN` karena whitelist `RBAC_Permissions.gs` memakai `reopen_reason`. Diperbaiki di `RBAC_Guard.gs` (alias `reason` diizinkan khusus `normAction === 'REOPEN'` saat whitelist memuat `reopen_reason`) → `8/8` & `160/160 PASS` | `PASS` |
+| `TC-RBAC-3.5-05` | Manual test Live GAS DEV (`runSmokeTestModul35()` + regresi Web App DEV) | Menunggu persetujuan push & pelaksanaan manual oleh pengguna (lihat panduan di laporan akhir) | `NOT RUN` |
+
+> **Catatan**: `TC-RBAC-01` dan `TC-RBAC-02` pada matriks Bagian 3 tetap `NOT_TESTED` sampai smoke test Live GAS DEV `TC-RBAC-3.5-05` (dan endpoint bisnis terkait Fase 5/7) dikonfirmasi pengguna.

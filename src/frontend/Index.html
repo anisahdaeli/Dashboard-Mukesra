@@ -10,6 +10,7 @@
   <?!= includeOptional('Styles_Components') ?>
   <?!= includeOptional('Styles_Table') ?>
   <?!= includeOptional('Styles_Responsive') ?>
+  <?!= includeOptional('Styles_Login') ?>
 
   <style id="entry-shell-fallback">
     *,
@@ -131,6 +132,7 @@
         <header id="app-header"></header>
 
         <main id="app-main" tabindex="-1">
+          <?!= includeOptional('Page_Login') ?>
           <section class="entry-panel" aria-labelledby="entry-heading">
             <h1 id="entry-heading"><?= appTitle ?></h1>
             <p>Kerangka utama (entry point) aplikasi web telah dimuat.</p>
@@ -149,6 +151,8 @@
 
             <div id="health-check-result" class="entry-status" role="status" aria-live="polite"></div>
           </section>
+
+          <?!= includeOptional('Page_Users') ?>
         </main>
       </div>
     </div>
@@ -226,6 +230,7 @@
 
   <?!= includeOptional('Script_API') ?>
   <?!= includeOptional('Script_Auth') ?>
+  <?!= includeOptional('Script_RBAC') ?>
   <?!= includeOptional('Script_Router') ?>
   <?!= includeOptional('Script_App') ?>
 </body>
