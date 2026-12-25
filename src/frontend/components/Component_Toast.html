@@ -1,0 +1,118 @@
+<script>
+  /**
+   * Komponen Toast Notification reusable untuk Dashboard Mukesra BRIN.
+   * Fase 4 — UI/UX Design System · Modul 4.5 (Responsive Layout, Loading, & Toast)
+   */
+  (function (global) {
+    'use strict';
+
+    var seq = 0;
+    var active = {};
+    var timers = {};
+    var DEFAULT_DURATION_MS = 4000;
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function container_() {
+      var d = doc_();
+      return d ? d.getElementById('app-toast-container') : null;
+    }
+
+    function dismiss(id) {
+      if (timers[id]) {
+        global.clearTimeout(timers[id]);
+        delete timers[id];
+      }
+      var el = active[id];
+      if (el) {
+        if (el.parentNode && typeof el.parentNode.removeChild === 'function') {
+          el.parentNode.removeChild(el);
+        }
+        delete active[id];
+        return true;
+      }
+      return false;
+    }
+
+    function clearAll() {
+      var ids = Object.keys(active);
+      for (var i = 0; i < ids.length; i++) {
+        dismiss(ids[i]);
+      }
+    }
+
+    function show(opts) {
+      var d = doc_();
+      var box = container_();
+      var options = (typeof opts === 'string') ? { message: opts } : (opts || {});
+      var variant = options.variant || 'info';
+      if (['success', 'warning', 'error', 'info'].indexOf(variant) === -1) {
+        variant = 'info';
+      }
+      var message = String(options.message || '');
+      if (!message) {
+        return null;
+      }
+
+      seq += 1;
+      var id = 'ui-toast-' + seq;
+      var duration = (typeof options.duration === 'number') ? options.duration : DEFAULT_DURATION_MS;
+
+      if (!d || !box) {
+        return id;
+      }
+
+      var toast = d.createElement('div');
+      toast.id = id;
+      toast.className = 'ui-toast ui-toast--' + variant;
+      toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+
+      var content = d.createElement('div');
+      content.className = 'ui-toast__content';
+      if (options.title) {
+        var titleEl = d.createElement('div');
+        titleEl.className = 'ui-toast__title';
+        titleEl.textContent = String(options.title);
+        content.appendChild(titleEl);
+      }
+      var msgEl = d.createElement('div');
+      msgEl.className = 'ui-toast__message';
+      msgEl.textContent = message;
+      content.appendChild(msgEl);
+      toast.appendChild(content);
+
+      var closeBtn = d.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'ui-toast__close';
+      closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+      closeBtn.textContent = '\u00D7';
+      closeBtn.addEventListener('click', function () {
+        dismiss(id);
+      });
+      toast.appendChild(closeBtn);
+
+      box.appendChild(toast);
+      active[id] = toast;
+
+      if (duration > 0 && typeof global.setTimeout === 'function') {
+        timers[id] = global.setTimeout(function () {
+          dismiss(id);
+        }, duration);
+      }
+      return id;
+    }
+
+    global.MukesraToast = Object.freeze({
+      show: show,
+      success: function (message, opts) { return show(Object.assign({}, opts || {}, { variant: 'success', message: message })); },
+      warning: function (message, opts) { return show(Object.assign({}, opts || {}, { variant: 'warning', message: message })); },
+      error: function (message, opts) { return show(Object.assign({}, opts || {}, { variant: 'error', message: message })); },
+      info: function (message, opts) { return show(Object.assign({}, opts || {}, { variant: 'info', message: message })); },
+      dismiss: dismiss,
+      clearAll: clearAll,
+      getActiveCount: function () { return Object.keys(active).length; }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

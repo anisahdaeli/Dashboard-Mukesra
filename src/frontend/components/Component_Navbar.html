@@ -1,0 +1,256 @@
+<div id="navbar-root" class="navbar-root" hidden>
+  <div class="navbar-left">
+    <button type="button"
+            id="navbar-menu-toggle"
+            class="navbar-menu-toggle"
+            aria-controls="app-sidebar"
+            aria-expanded="false"
+            aria-label="Buka menu navigasi">&#9776;</button>
+    <div class="navbar-title-wrap">
+      <span id="navbar-breadcrumb" class="navbar-breadcrumb">Utama / Dashboard</span>
+      <h2 id="navbar-page-title" class="navbar-page-title">Dashboard Utama</h2>
+    </div>
+  </div>
+
+  <div id="navbar-period-wrap" class="navbar-center">
+    <span id="navbar-period-badge" class="status-badge status-badge--belum-diverifikasi" role="status">
+      Belum Ada Periode Aktif
+    </span>
+    <select id="navbar-period-select"
+            class="navbar-period-select"
+            aria-label="Pilih Periode Bulan TMT"
+            hidden></select>
+  </div>
+
+  <div class="navbar-right">
+    <button type="button"
+            id="navbar-notif-btn"
+            class="navbar-notif-btn"
+            aria-label="Notifikasi">
+      <span aria-hidden="true">Notifikasi</span>
+      <span id="navbar-notif-badge" class="navbar-notif-badge" hidden>0</span>
+    </button>
+
+    <div class="navbar-user">
+      <span id="navbar-user-name" class="navbar-user__name">-</span>
+      <span id="navbar-user-role" class="navbar-user__role">-</span>
+    </div>
+
+    <button type="button" id="navbar-logout-btn" class="ui-btn ui-btn--outline ui-btn--sm">
+      Keluar
+    </button>
+  </div>
+</div>
+
+<script>
+  /**
+   * Komponen Navbar / Header atas Dashboard Mukesra BRIN.
+   * Fase 4 — UI/UX Design System · Modul 4.2 (Sidebar dan Navbar)
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      activePeriod: null,
+      periodOptions: [],
+      unreadCount: 0,
+      onMenuToggle: null,
+      onPeriodChange: null,
+      onLogout: null,
+      onNotificationClick: null
+    };
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function setText_(id, text) {
+      var el = byId(id);
+      if (el) {
+        el.textContent = text;
+      }
+    }
+
+    function setUser(user, role) {
+      var root = byId('navbar-root');
+      if (root) {
+        root.hidden = !user;
+      }
+      if (!user) {
+        setText_('navbar-user-name', '-');
+        setText_('navbar-user-role', '-');
+        return;
+      }
+      var displayName = user.nama || user.username || '-';
+      var roleLabel = role ? (role.roleName || role.roleCode || '') : (user.roleCode || '');
+      if (user.teamCode) {
+        roleLabel = roleLabel ? (roleLabel + ' · ' + user.teamCode) : user.teamCode;
+      }
+      setText_('navbar-user-name', displayName);
+      setText_('navbar-user-role', roleLabel || '-');
+    }
+
+    function setPageMeta(meta) {
+      var m = meta || {};
+      var title = m.title || 'Dashboard Utama';
+      var group = m.groupLabel || 'Utama';
+      setText_('navbar-page-title', title);
+      setText_('navbar-breadcrumb', group + ' / ' + title);
+    }
+
+    function setActivePeriod(periodSummary) {
+      state.activePeriod = periodSummary || null;
+      var badge = byId('navbar-period-badge');
+      if (badge) {
+        if (!state.activePeriod || !state.activePeriod.label) {
+          badge.className = 'status-badge status-badge--belum-diverifikasi';
+          badge.textContent = 'Belum Ada Periode Aktif';
+        } else {
+          var status = String(state.activePeriod.periodStatus || '').toUpperCase();
+          if (status === 'AKTIF') {
+            badge.className = 'status-badge status-badge--terverifikasi';
+            badge.textContent = state.activePeriod.label + ' · Periode Aktif';
+          } else if (status === 'DITUTUP' || status === 'ARSIP') {
+            badge.className = 'status-badge status-badge--warning';
+            badge.textContent = state.activePeriod.label + ' · ' + status + ' (Read-only)';
+          } else {
+            badge.className = 'status-badge status-badge--dalam-proses';
+            badge.textContent = state.activePeriod.label + (status ? (' · ' + status) : '');
+          }
+        }
+      }
+
+      var select = byId('navbar-period-select');
+      if (select && state.activePeriod && state.activePeriod.periodId) {
+        select.value = state.activePeriod.periodId;
+      }
+    }
+
+    function setPeriodOptions(periods, selectedPeriodId) {
+      var select = byId('navbar-period-select');
+      state.periodOptions = Array.isArray(periods) ? periods.slice() : [];
+      if (!select || !global.document) {
+        return;
+      }
+      while (select.firstChild) {
+        select.removeChild(select.firstChild);
+      }
+      if (!state.periodOptions.length) {
+        select.hidden = true;
+        return;
+      }
+      for (var i = 0; i < state.periodOptions.length; i++) {
+        var p = state.periodOptions[i];
+        if (!p || !p.periodId) {
+          continue;
+        }
+        var opt = global.document.createElement('option');
+        opt.value = p.periodId;
+        opt.textContent = (p.label || p.periodId) + (p.periodStatus ? (' (' + p.periodStatus + ')') : '');
+        select.appendChild(opt);
+      }
+      select.hidden = state.periodOptions.length <= 1;
+      if (selectedPeriodId) {
+        select.value = selectedPeriodId;
+      }
+    }
+
+    function setUnreadNotifications(count) {
+      var num = Number(count);
+      state.unreadCount = (Number.isFinite(num) && num > 0) ? Math.floor(num) : 0;
+      var badge = byId('navbar-notif-badge');
+      var btn = byId('navbar-notif-btn');
+      if (badge) {
+        badge.textContent = state.unreadCount > 99 ? '99+' : String(state.unreadCount);
+        badge.hidden = state.unreadCount <= 0;
+      }
+      if (btn) {
+        btn.setAttribute(
+          'aria-label',
+          state.unreadCount > 0 ? ('Notifikasi (' + state.unreadCount + ' belum dibaca)') : 'Notifikasi'
+        );
+      }
+    }
+
+    function init(options) {
+      var opts = options || {};
+      if (typeof opts.onMenuToggle === 'function') state.onMenuToggle = opts.onMenuToggle;
+      if (typeof opts.onPeriodChange === 'function') state.onPeriodChange = opts.onPeriodChange;
+      if (typeof opts.onLogout === 'function') state.onLogout = opts.onLogout;
+      if (typeof opts.onNotificationClick === 'function') state.onNotificationClick = opts.onNotificationClick;
+
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+
+      var menuBtn = byId('navbar-menu-toggle');
+      if (menuBtn) {
+        menuBtn.addEventListener('click', function () {
+          if (typeof state.onMenuToggle === 'function') {
+            state.onMenuToggle();
+          } else if (global.MukesraSidebar && typeof global.MukesraSidebar.toggleMobile === 'function') {
+            global.MukesraSidebar.toggleMobile();
+          }
+        });
+      }
+
+      var logoutBtn = byId('navbar-logout-btn');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', function () {
+          if (typeof state.onLogout === 'function') {
+            state.onLogout();
+          } else if (global.MukesraAuth && typeof global.MukesraAuth.logout === 'function') {
+            global.MukesraAuth.logout();
+          }
+        });
+      }
+
+      var notifBtn = byId('navbar-notif-btn');
+      if (notifBtn) {
+        notifBtn.addEventListener('click', function () {
+          if (typeof state.onNotificationClick === 'function') {
+            state.onNotificationClick();
+          } else if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
+            global.MukesraRouter.navigate('notifications');
+          }
+        });
+      }
+
+      var periodSelect = byId('navbar-period-select');
+      if (periodSelect) {
+        periodSelect.addEventListener('change', function () {
+          var selectedId = periodSelect.value;
+          var found = null;
+          for (var i = 0; i < state.periodOptions.length; i++) {
+            if (state.periodOptions[i].periodId === selectedId) {
+              found = state.periodOptions[i];
+              break;
+            }
+          }
+          if (found) {
+            setActivePeriod(found);
+          }
+          if (typeof state.onPeriodChange === 'function') {
+            state.onPeriodChange(selectedId, found);
+          }
+        });
+      }
+    }
+
+    global.MukesraNavbar = Object.freeze({
+      init: init,
+      setUser: setUser,
+      setPageMeta: setPageMeta,
+      setActivePeriod: setActivePeriod,
+      setPeriodOptions: setPeriodOptions,
+      setUnreadNotifications: setUnreadNotifications,
+      getActivePeriod: function () { return state.activePeriod; },
+      onMenuToggle: function (fn) { state.onMenuToggle = typeof fn === 'function' ? fn : null; },
+      onPeriodChange: function (fn) { state.onPeriodChange = typeof fn === 'function' ? fn : null; },
+      onLogout: function (fn) { state.onLogout = typeof fn === 'function' ? fn : null; },
+      onNotificationClick: function (fn) { state.onNotificationClick = typeof fn === 'function' ? fn : null; }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

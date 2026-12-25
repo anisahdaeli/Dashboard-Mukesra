@@ -1,0 +1,487 @@
+<script>
+  /**
+   * Komponen Form Builder, Validasi Visual, & Kontrol Verifikasi Ala Excel (OPEN-01).
+   * Fase 4 — UI/UX Design System · Modul 4.3 (Button, Card, Modal, dan Form)
+   *
+   * Prinsip keamanan:
+   * - Seluruh node DOM dibuat dengan createElement & textContent (tanpa innerHTML).
+   * - Validasi klien hanya untuk UX cepat; validasi final tetap ditegakkan backend.
+   */
+  (function (global) {
+    'use strict';
+
+    var NIP_REGEX = /^\d{18}$/;
+    var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    var FULFILLMENT_OPTIONS = Object.freeze([
+      Object.freeze({ value: '', label: '-' }),
+      Object.freeze({ value: 'LINK', label: 'LINK' }),
+      Object.freeze({ value: 'UNGGAH', label: 'UNGGAH' }),
+      Object.freeze({ value: 'SIMPEG', label: 'SIMPEG' })
+    ]);
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function addClass_(el, cls) {
+      if (!el) return;
+      if (el.classList && typeof el.classList.add === 'function') {
+        el.classList.add(cls);
+      } else {
+        var cur = String(el.className || '');
+        if ((' ' + cur + ' ').indexOf(' ' + cls + ' ') === -1) {
+          el.className = (cur ? cur + ' ' : '') + cls;
+        }
+      }
+    }
+
+    function removeClass_(el, cls) {
+      if (!el) return;
+      if (el.classList && typeof el.classList.remove === 'function') {
+        el.classList.remove(cls);
+      } else {
+        el.className = String(el.className || '')
+          .split(/\s+/)
+          .filter(function (c) { return c && c !== cls; })
+          .join(' ');
+      }
+    }
+
+    function findFieldWrapper_(target) {
+      if (!target) return null;
+      if (typeof target.closest === 'function') {
+        var w = target.closest('.ui-field');
+        if (w) return w;
+      }
+      if (target.className && String(target.className).indexOf('ui-field') !== -1) {
+        return target;
+      }
+      return target.parentNode || null;
+    }
+
+    function ensureMessageEl_(wrap, className, role) {
+      var d = doc_();
+      if (!wrap || !d) return null;
+      var existing = typeof wrap.querySelector === 'function' ? wrap.querySelector('.' + className) : null;
+      if (existing) {
+        return existing;
+      }
+      var el = d.createElement('div');
+      el.className = className;
+      if (role) {
+        el.setAttribute('role', role);
+      }
+      wrap.appendChild(el);
+      return el;
+    }
+
+    function clearFieldState(target) {
+      var wrap = findFieldWrapper_(target);
+      if (!wrap) return;
+      removeClass_(wrap, 'ui-field--error');
+      removeClass_(wrap, 'ui-field--success');
+      if (target && typeof target.removeAttribute === 'function') {
+        target.removeAttribute('aria-invalid');
+      } else if (target && typeof target.setAttribute === 'function') {
+        target.setAttribute('aria-invalid', 'false');
+      }
+      if (typeof wrap.querySelector === 'function') {
+        var err = wrap.querySelector('.ui-field__error');
+        var ok = wrap.querySelector('.ui-field__success');
+        if (err) { err.textContent = ''; err.hidden = true; }
+        if (ok) { ok.textContent = ''; ok.hidden = true; }
+      }
+    }
+
+    function setFieldError(target, message) {
+      clearFieldState(target);
+      var wrap = findFieldWrapper_(target);
+      if (!wrap) return;
+      addClass_(wrap, 'ui-field--error');
+      if (target && typeof target.setAttribute === 'function' && target !== wrap) {
+        target.setAttribute('aria-invalid', 'true');
+      }
+      var err = ensureMessageEl_(wrap, 'ui-field__error', 'alert');
+      if (err) {
+        err.textContent = message || 'Input tidak valid.';
+        err.hidden = false;
+      }
+    }
+
+    function setFieldSuccess(target, message) {
+      clearFieldState(target);
+      var wrap = findFieldWrapper_(target);
+      if (!wrap) return;
+      addClass_(wrap, 'ui-field--success');
+      var ok = ensureMessageEl_(wrap, 'ui-field__success', 'status');
+      if (ok) {
+        ok.textContent = message || '';
+        ok.hidden = !message;
+      }
+    }
+
+    function isSafeHttpUrl_(raw) {
+      var s = String(raw || '').trim();
+      return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(s);
+    }
+
+    function validateValue(value, rules) {
+      var r = rules || {};
+      var label = r.label || 'Kolom ini';
+      var str = (value === null || typeof value === 'undefined') ? '' : String(value).trim();
+
+      if (r.required && !str) {
+        return { valid: false, message: label + ' wajib diisi.' };
+      }
+      if (!str) {
+        return { valid: true, message: '' };
+      }
+      if (typeof r.minLength === 'number' && str.length < r.minLength) {
+        return { valid: false, message: label + ' minimal ' + r.minLength + ' karakter.' };
+      }
+      if (typeof r.maxLength === 'number' && str.length > r.maxLength) {
+        return { valid: false, message: label + ' maksimal ' + r.maxLength + ' karakter.' };
+      }
+      if (r.nip && !NIP_REGEX.test(str)) {
+        return { valid: false, message: label + ' harus berupa 18 digit angka teks.' };
+      }
+      if (r.email && !EMAIL_REGEX.test(str)) {
+        return { valid: false, message: 'Format email tidak valid.' };
+      }
+      if (r.safeUrl && !isSafeHttpUrl_(str)) {
+        return { valid: false, message: label + ' harus berupa URL http:// atau https:// yang valid.' };
+      }
+      if (Array.isArray(r.enumValues) && r.enumValues.indexOf(str) === -1) {
+        return { valid: false, message: label + ' berisi pilihan yang tidak valid.' };
+      }
+      if (typeof r.custom === 'function') {
+        var customRes = r.custom(str);
+        if (customRes === false) {
+          return { valid: false, message: label + ' tidak valid.' };
+        }
+        if (typeof customRes === 'string' && customRes) {
+          return { valid: false, message: customRes };
+        }
+      }
+      return { valid: true, message: '' };
+    }
+
+    function validateForm(formEl, schema) {
+      var errors = [];
+      var firstInvalidEl = null;
+      var rulesMap = schema || {};
+      var keys = Object.keys(rulesMap);
+
+      for (var i = 0; i < keys.length; i++) {
+        var fieldName = keys[i];
+        var rule = rulesMap[fieldName];
+        var input = (formEl && typeof formEl.querySelector === 'function')
+          ? formEl.querySelector('[name="' + fieldName + '"]')
+          : null;
+        var val = input ? (input.type === 'checkbox' ? input.checked : input.value) : '';
+        var check = validateValue(val, rule);
+        if (!check.valid) {
+          errors.push({ field: fieldName, message: check.message });
+          if (input) {
+            setFieldError(input, check.message);
+            if (!firstInvalidEl) {
+              firstInvalidEl = input;
+            }
+          }
+        } else if (input) {
+          clearFieldState(input);
+        }
+      }
+
+      if (firstInvalidEl && typeof firstInvalidEl.focus === 'function') {
+        firstInvalidEl.focus();
+      }
+
+      return {
+        valid: errors.length === 0,
+        errors: errors
+      };
+    }
+
+    function serializeForm(formEl) {
+      var data = {};
+      if (!formEl || typeof formEl.querySelectorAll !== 'function') {
+        return data;
+      }
+      var controls = formEl.querySelectorAll('input, select, textarea');
+      for (var i = 0; i < controls.length; i++) {
+        var el = controls[i];
+        if (!el.name) continue;
+        if (el.type === 'checkbox') {
+          data[el.name] = Boolean(el.checked);
+        } else if (el.type === 'radio') {
+          if (el.checked) data[el.name] = el.value;
+        } else {
+          data[el.name] = el.value;
+        }
+      }
+      return data;
+    }
+
+    function resetForm(formEl) {
+      if (!formEl) return;
+      if (typeof formEl.reset === 'function') {
+        formEl.reset();
+      }
+      if (typeof formEl.querySelectorAll === 'function') {
+        var controls = formEl.querySelectorAll('input, select, textarea');
+        for (var i = 0; i < controls.length; i++) {
+          clearFieldState(controls[i]);
+        }
+      }
+    }
+
+    function setButtonLoading(buttonEl, loading, loadingText) {
+      if (!buttonEl) return;
+      if (loading) {
+        if (!buttonEl.getAttribute('data-original-label')) {
+          buttonEl.setAttribute('data-original-label', buttonEl.textContent || '');
+        }
+        buttonEl.disabled = true;
+        buttonEl.setAttribute('aria-busy', 'true');
+        addClass_(buttonEl, 'ui-btn--loading');
+        buttonEl.textContent = loadingText || 'Memproses...';
+      } else {
+        buttonEl.disabled = false;
+        buttonEl.setAttribute('aria-busy', 'false');
+        removeClass_(buttonEl, 'ui-btn--loading');
+        var orig = buttonEl.getAttribute('data-original-label');
+        if (orig !== null && typeof orig !== 'undefined') {
+          buttonEl.textContent = orig;
+        }
+      }
+    }
+
+    function createField(spec) {
+      var d = doc_();
+      var s = spec || {};
+      var wrap = d.createElement('div');
+      wrap.className = 'ui-field';
+
+      var labelEl = d.createElement('label');
+      labelEl.className = 'ui-label';
+      if (s.id) labelEl.setAttribute('for', s.id);
+      labelEl.textContent = s.label || s.name || '';
+      if (s.required) {
+        var req = d.createElement('span');
+        req.className = 'ui-label__required';
+        req.setAttribute('aria-hidden', 'true');
+        req.textContent = '*';
+        labelEl.appendChild(req);
+      }
+      wrap.appendChild(labelEl);
+
+      var control;
+      if (s.type === 'select') {
+        control = d.createElement('select');
+        control.className = 'ui-select';
+        var opts = Array.isArray(s.options) ? s.options : [];
+        for (var i = 0; i < opts.length; i++) {
+          var o = opts[i];
+          var optEl = d.createElement('option');
+          optEl.value = typeof o === 'object' ? String(o.value) : String(o);
+          optEl.textContent = typeof o === 'object' ? String(o.label) : String(o);
+          control.appendChild(optEl);
+        }
+      } else if (s.type === 'textarea') {
+        control = d.createElement('textarea');
+        control.className = 'ui-textarea';
+        control.rows = s.rows || 3;
+      } else {
+        control = d.createElement('input');
+        control.className = 'ui-input';
+        control.type = s.type || 'text';
+      }
+
+      if (s.id) control.id = s.id;
+      if (s.name) control.name = s.name;
+      if (s.placeholder) control.placeholder = s.placeholder;
+      if (typeof s.value !== 'undefined' && s.value !== null) control.value = String(s.value);
+      if (s.required) control.required = true;
+      if (s.disabled) control.disabled = true;
+      if (s.readOnly) control.readOnly = true;
+      if (typeof s.maxLength === 'number') control.maxLength = s.maxLength;
+      wrap.appendChild(control);
+
+      if (s.hint) {
+        var hintEl = d.createElement('div');
+        hintEl.className = 'ui-field__hint';
+        hintEl.textContent = s.hint;
+        wrap.appendChild(hintEl);
+      }
+
+      return wrap;
+    }
+
+    /**
+     * Membangun kontrol sel verifikasi ala Excel sesuai docs/UI_GUIDELINES.md Bagian 6 (OPEN-01):
+     * Checkbox TRUE/FALSE + Dropdown Metode (LINK|UNGGAH|SIMPEG) + Bukti + Catatan/Kendala.
+     */
+    function createVerificationCellControl(config) {
+      var d = doc_();
+      var cfg = config || {};
+      var teamCode = String(cfg.teamCode || '').toUpperCase();
+      var locked = Boolean(cfg.readOnly || cfg.isFinal || cfg.isPeriodClosed);
+      var value = {
+        isChecked: Boolean(cfg.isChecked),
+        fulfillmentMethod: String(cfg.fulfillmentMethod || '').toUpperCase(),
+        evidenceRef: String(cfg.evidenceRef || ''),
+        needsRevision: Boolean(cfg.needsRevision),
+        notes: String(cfg.notes || '')
+      };
+
+      var box = d.createElement('div');
+      box.className = locked ? 'ui-verif-control ui-verif-control--readonly' : 'ui-verif-control';
+      box.setAttribute('data-team-code', teamCode);
+
+      var topRow = d.createElement('div');
+      topRow.className = 'ui-verif-control__row';
+
+      var cbLabel = d.createElement('label');
+      cbLabel.className = 'ui-checkbox-label';
+      var cb = d.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = value.isChecked;
+      cb.disabled = locked;
+      cb.setAttribute('aria-label', 'Status verifikasi ' + teamCode);
+      var cbText = d.createElement('span');
+      cbText.textContent = value.isChecked ? 'Selesai' : 'Belum';
+      cbLabel.appendChild(cb);
+      cbLabel.appendChild(cbText);
+      topRow.appendChild(cbLabel);
+
+      if (locked) {
+        var lockEl = d.createElement('span');
+        lockEl.className = 'ui-verif-control__lock';
+        lockEl.textContent = cfg.isFinal ? 'FINAL' : (cfg.isPeriodClosed ? 'Terkunci' : 'Read-only');
+        topRow.appendChild(lockEl);
+      }
+      box.appendChild(topRow);
+
+      var methodSel = d.createElement('select');
+      methodSel.className = 'ui-verif-control__select';
+      methodSel.disabled = locked;
+      methodSel.setAttribute('aria-label', 'Metode pemenuhan ' + teamCode);
+      for (var i = 0; i < FULFILLMENT_OPTIONS.length; i++) {
+        var opt = d.createElement('option');
+        opt.value = FULFILLMENT_OPTIONS[i].value;
+        opt.textContent = FULFILLMENT_OPTIONS[i].label;
+        methodSel.appendChild(opt);
+      }
+      methodSel.value = value.fulfillmentMethod;
+      box.appendChild(methodSel);
+
+      var actionsRow = d.createElement('div');
+      actionsRow.className = 'ui-verif-control__actions';
+
+      var evidenceEl;
+      if (value.evidenceRef) {
+        evidenceEl = d.createElement('span');
+        evidenceEl.className = 'ui-verif-control__link';
+        evidenceEl.textContent = value.fulfillmentMethod === 'UNGGAH' ? 'Berkas siap' : 'Tautan siap';
+      } else {
+        evidenceEl = d.createElement('span');
+        evidenceEl.className = 'ui-field__hint';
+        evidenceEl.textContent = 'Belum ada bukti';
+      }
+      actionsRow.appendChild(evidenceEl);
+
+      var noteBtn = d.createElement('button');
+      noteBtn.type = 'button';
+      noteBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+      noteBtn.disabled = locked;
+      noteBtn.textContent = value.needsRevision ? 'Kendala!' : 'Catatan';
+      noteBtn.setAttribute('aria-label', 'Catatan verifikasi ' + teamCode);
+      actionsRow.appendChild(noteBtn);
+      box.appendChild(actionsRow);
+
+      function emitChange_() {
+        if (typeof cfg.onChange === 'function') {
+          cfg.onChange({
+            teamCode: teamCode,
+            isChecked: value.isChecked,
+            fulfillmentMethod: value.fulfillmentMethod,
+            evidenceRef: value.evidenceRef,
+            needsRevision: value.needsRevision,
+            notes: value.notes
+          });
+        }
+      }
+
+      function notifyInvalid_(msg) {
+        if (typeof cfg.onInvalid === 'function') {
+          cfg.onInvalid(msg, 'INVALID_STATUS_COMBINATION');
+        } else if (global.MukesraToast && typeof global.MukesraToast.warning === 'function') {
+          global.MukesraToast.warning(msg);
+        }
+      }
+
+      cb.addEventListener('change', function () {
+        if (locked) {
+          cb.checked = value.isChecked;
+          return;
+        }
+        var next = Boolean(cb.checked);
+        if (next && (!value.fulfillmentMethod || !value.evidenceRef)) {
+          cb.checked = false;
+          notifyInvalid_('INVALID_STATUS_COMBINATION: Pilih metode (LINK/UNGGAH/SIMPEG) dan lampirkan bukti sebelum mencentang selesai.');
+          return;
+        }
+        value.isChecked = next;
+        cbText.textContent = next ? 'Selesai' : 'Belum';
+        emitChange_();
+      });
+
+      methodSel.addEventListener('change', function () {
+        if (locked) {
+          methodSel.value = value.fulfillmentMethod;
+          return;
+        }
+        value.fulfillmentMethod = String(methodSel.value || '').toUpperCase();
+        if (!value.fulfillmentMethod && value.isChecked) {
+          value.isChecked = false;
+          cb.checked = false;
+          cbText.textContent = 'Belum';
+        }
+        emitChange_();
+      });
+
+      noteBtn.addEventListener('click', function () {
+        if (locked) return;
+        if (typeof cfg.onRequestNote === 'function') {
+          cfg.onRequestNote({
+            teamCode: teamCode,
+            needsRevision: value.needsRevision,
+            notes: value.notes,
+            applyNote: function (noteText, needsRev) {
+              value.notes = String(noteText || '');
+              value.needsRevision = Boolean(needsRev);
+              noteBtn.textContent = value.needsRevision ? 'Kendala!' : 'Catatan';
+              emitChange_();
+            }
+          });
+        }
+      });
+
+      return box;
+    }
+
+    global.MukesraForm = Object.freeze({
+      createField: createField,
+      setFieldError: setFieldError,
+      setFieldSuccess: setFieldSuccess,
+      clearFieldState: clearFieldState,
+      validateValue: validateValue,
+      validateForm: validateForm,
+      serializeForm: serializeForm,
+      resetForm: resetForm,
+      setButtonLoading: setButtonLoading,
+      createVerificationCellControl: createVerificationCellControl
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

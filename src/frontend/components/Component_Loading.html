@@ -1,0 +1,198 @@
+<script>
+  /**
+   * Komponen Loading Overlay, Skeleton, Empty State, & Error State reusable.
+   * Fase 4 — UI/UX Design System · Modul 4.5 (Responsive Layout, Loading, & Toast)
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      activeCount: 0,
+      message: 'Memuat data...'
+    };
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function byId(id) {
+      var d = doc_();
+      return d ? d.getElementById(id) : null;
+    }
+
+    function ensureOverlayContent_() {
+      var overlay = byId('app-loading-overlay');
+      var d = doc_();
+      if (!overlay || !d) return null;
+      var textEl = byId('app-loading-text');
+      if (textEl) {
+        return { overlay: overlay, textEl: textEl };
+      }
+      var card = d.createElement('div');
+      card.className = 'ui-loading-card';
+      card.setAttribute('role', 'status');
+      card.setAttribute('aria-live', 'polite');
+
+      var spinner = d.createElement('div');
+      spinner.className = 'ui-spinner ui-spinner--lg';
+      spinner.setAttribute('aria-hidden', 'true');
+      card.appendChild(spinner);
+
+      textEl = d.createElement('div');
+      textEl.id = 'app-loading-text';
+      textEl.className = 'ui-loading-text';
+      textEl.textContent = state.message;
+      card.appendChild(textEl);
+
+      overlay.appendChild(card);
+      return { overlay: overlay, textEl: textEl };
+    }
+
+    function syncOverlay_() {
+      var refs = ensureOverlayContent_();
+      if (!refs) return;
+      var visible = state.activeCount > 0;
+      refs.overlay.hidden = !visible;
+      refs.overlay.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      refs.textEl.textContent = state.message || 'Memuat data...';
+    }
+
+    function show(message) {
+      state.activeCount += 1;
+      if (typeof message === 'string' && message) {
+        state.message = message;
+      }
+      syncOverlay_();
+      return state.activeCount;
+    }
+
+    function hide() {
+      if (state.activeCount > 0) {
+        state.activeCount -= 1;
+      }
+      syncOverlay_();
+      return state.activeCount;
+    }
+
+    function reset() {
+      state.activeCount = 0;
+      state.message = 'Memuat data...';
+      syncOverlay_();
+    }
+
+    function withLoading(promiseOrFn, message) {
+      show(message || 'Memuat data...');
+      var p;
+      try {
+        p = (typeof promiseOrFn === 'function')
+          ? Promise.resolve(promiseOrFn())
+          : Promise.resolve(promiseOrFn);
+      } catch (err) {
+        hide();
+        return Promise.reject(err);
+      }
+      return p.then(
+        function (res) { hide(); return res; },
+        function (err) { hide(); throw err; }
+      );
+    }
+
+    function renderSkeleton(container, opts) {
+      var d = doc_();
+      if (!container || !d) return;
+      var options = opts || {};
+      var rows = (typeof options.rows === 'number' && options.rows >= 1) ? options.rows : 3;
+      while (container.firstChild) {
+        container.removeChild(container.firstChild);
+      }
+      var wrap = d.createElement('div');
+      wrap.className = 'ui-skeleton-group';
+      wrap.setAttribute('role', 'status');
+      wrap.setAttribute('aria-label', options.label || 'Memuat konten...');
+      for (var i = 0; i < rows; i++) {
+        var bar = d.createElement('div');
+        bar.className = i === 0 ? 'ui-skeleton-line ui-skeleton-line--title' : 'ui-skeleton-line';
+        wrap.appendChild(bar);
+      }
+      container.appendChild(wrap);
+    }
+
+    function renderEmptyState(container, opts) {
+      var d = doc_();
+      if (!container || !d) return;
+      var options = opts || {};
+      while (container.firstChild) {
+        container.removeChild(container.firstChild);
+      }
+      var box = d.createElement('div');
+      box.className = 'ui-state-card';
+      box.setAttribute('role', 'status');
+
+      var title = d.createElement('h4');
+      title.className = 'ui-state-card__title';
+      title.textContent = options.title || 'Tidak Ada Data';
+      box.appendChild(title);
+
+      var msg = d.createElement('p');
+      msg.className = 'ui-state-card__message';
+      msg.textContent = options.message || 'Belum ada data yang dapat ditampilkan saat ini.';
+      box.appendChild(msg);
+
+      if (typeof options.onAction === 'function' && options.actionLabel) {
+        var btn = d.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        btn.textContent = options.actionLabel;
+        btn.addEventListener('click', options.onAction);
+        box.appendChild(btn);
+      }
+
+      container.appendChild(box);
+    }
+
+    function renderErrorState(container, opts) {
+      var d = doc_();
+      if (!container || !d) return;
+      var options = opts || {};
+      while (container.firstChild) {
+        container.removeChild(container.firstChild);
+      }
+      var box = d.createElement('div');
+      box.className = 'ui-state-card ui-state-card--error';
+      box.setAttribute('role', 'alert');
+
+      var title = d.createElement('h4');
+      title.className = 'ui-state-card__title';
+      title.textContent = options.title || 'Gagal Memuat Data';
+      box.appendChild(title);
+
+      var msg = d.createElement('p');
+      msg.className = 'ui-state-card__message';
+      msg.textContent = options.message || 'Terjadi kendala saat mengambil data. Silakan coba lagi.';
+      box.appendChild(msg);
+
+      if (typeof options.onRetry === 'function') {
+        var retryBtn = d.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+        retryBtn.textContent = options.retryLabel || 'Coba Lagi';
+        retryBtn.addEventListener('click', options.onRetry);
+        box.appendChild(retryBtn);
+      }
+
+      container.appendChild(box);
+    }
+
+    global.MukesraLoading = Object.freeze({
+      show: show,
+      hide: hide,
+      reset: reset,
+      isVisible: function () { return state.activeCount > 0; },
+      getActiveCount: function () { return state.activeCount; },
+      withLoading: withLoading,
+      renderSkeleton: renderSkeleton,
+      renderEmptyState: renderEmptyState,
+      renderErrorState: renderErrorState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

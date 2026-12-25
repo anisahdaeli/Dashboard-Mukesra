@@ -1,0 +1,282 @@
+<script>
+  /**
+   * Orkestrator frontend SPA Dashboard Mukesra BRIN (Design System Fase 4).
+   * Fase 4 — UI/UX Design System · Modul 4.5 (Integrasi Shell, Komponen, & State)
+   *
+   * Mengintegrasikan MukesraAuth, MukesraRBAC, MukesraSidebar, MukesraNavbar,
+   * MukesraRouter, MukesraModal, MukesraForm, MukesraTable, MukesraLoading,
+   * dan MukesraToast tanpa merusak modul Fase 1–3.
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      bootstrap: {},
+      previewTable: null
+    };
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function byId(id) {
+      var d = doc_();
+      return d ? d.getElementById(id) : null;
+    }
+
+    function setShellAttrs_(isAuthenticated) {
+      var shell = byId('app-shell');
+      if (!shell) return;
+      shell.setAttribute('data-authenticated', isAuthenticated ? 'true' : 'false');
+      shell.setAttribute('data-shell-ready', 'true');
+    }
+
+    function buildKpiCard_(label, value, meta, variant) {
+      var d = doc_();
+      var card = d.createElement('div');
+      card.className = variant ? ('ui-kpi-card ui-kpi-card--' + variant) : 'ui-kpi-card';
+
+      var lbl = d.createElement('div');
+      lbl.className = 'ui-kpi-card__label';
+      lbl.textContent = label;
+      card.appendChild(lbl);
+
+      var val = d.createElement('div');
+      val.className = 'ui-kpi-card__value';
+      val.textContent = String(value);
+      card.appendChild(val);
+
+      var metaEl = d.createElement('div');
+      metaEl.className = 'ui-kpi-card__meta';
+      metaEl.textContent = meta;
+      card.appendChild(metaEl);
+
+      return card;
+    }
+
+    function ensureDashboardWorkspace_() {
+      var existing = byId('dashboard-workspace');
+      if (existing) return existing;
+      var main = byId('app-main');
+      var d = doc_();
+      if (!main || !d || typeof d.createElement !== 'function') {
+        return null;
+      }
+
+      var section = d.createElement('section');
+      section.id = 'dashboard-workspace';
+      section.setAttribute('aria-label', 'Ringkasan dan Komponen Design System');
+      section.hidden = true;
+
+      // KPI Summary Shell (SLA disembunyikan sampai OPEN-05-SLA dikonfirmasi)
+      var kpiGrid = d.createElement('div');
+      kpiGrid.className = 'ui-kpi-grid';
+      kpiGrid.appendChild(buildKpiCard_('Pensiun (Dummy)', '3', 'Sampel UI pratinjau', 'primary'));
+      kpiGrid.appendChild(buildKpiCard_('Dalam Proses', '1', 'Sebagian tim selesai', 'info'));
+      kpiGrid.appendChild(buildKpiCard_('Terverifikasi (FINAL)', '1', 'Seluruh 6 tim selesai', 'success'));
+      kpiGrid.appendChild(buildKpiCard_('Perlu Perbaikan', '1', 'Menunggu tindak lanjut', 'warning'));
+      section.appendChild(kpiGrid);
+
+      // Quick Demo Bar untuk Komponen Fase 4.3 & 4.5
+      var demoCard = d.createElement('div');
+      demoCard.className = 'ui-card';
+      demoCard.style.marginBottom = '1.25rem';
+
+      var demoHeader = d.createElement('div');
+      demoHeader.className = 'ui-card__header';
+      var demoTitleWrap = d.createElement('div');
+      var demoTitle = d.createElement('h3');
+      demoTitle.className = 'ui-card__title';
+      demoTitle.textContent = 'Design System Fase 4 — Panel Aksi Cepat';
+      var demoSub = d.createElement('p');
+      demoSub.className = 'ui-card__subtitle';
+      demoSub.textContent = 'Komponen reusable aktif (data dummy sintetis; metrik SLA opsional menunggu OPEN-05-SLA).';
+      demoTitleWrap.appendChild(demoTitle);
+      demoTitleWrap.appendChild(demoSub);
+      demoHeader.appendChild(demoTitleWrap);
+      demoCard.appendChild(demoHeader);
+
+      var demoBody = d.createElement('div');
+      demoBody.className = 'ui-card__body';
+      var actionRow = d.createElement('div');
+      actionRow.className = 'ui-table-actions';
+
+      var btnToast = d.createElement('button');
+      btnToast.type = 'button';
+      btnToast.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+      btnToast.textContent = 'Uji Toast Notifikasi';
+      btnToast.addEventListener('click', function () {
+        if (global.MukesraToast) {
+          global.MukesraToast.success('Komponen toast aktif dan konsisten dengan token tema.');
+        }
+      });
+      actionRow.appendChild(btnToast);
+
+      var btnModal = d.createElement('button');
+      btnModal.type = 'button';
+      btnModal.className = 'ui-btn ui-btn--outline ui-btn--sm';
+      btnModal.textContent = 'Uji Modal Konfirmasi';
+      btnModal.addEventListener('click', function () {
+        if (global.MukesraModal) {
+          global.MukesraModal.confirm({
+            title: 'Pratinjau Modal Konfirmasi',
+            message: 'Contoh modal beralasan yang dapat dipakai ulang oleh Fase 5–10.',
+            requireReason: true,
+            minReasonLength: 3,
+            reasonLabel: 'Alasan Uji'
+          }).then(function (res) {
+            if (res && res.confirmed && global.MukesraToast) {
+              global.MukesraToast.info('Modal dikonfirmasi dengan alasan: ' + res.reason);
+            }
+          });
+        }
+      });
+      actionRow.appendChild(btnModal);
+
+      var btnLoad = d.createElement('button');
+      btnLoad.type = 'button';
+      btnLoad.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+      btnLoad.textContent = 'Uji Loading Overlay';
+      btnLoad.addEventListener('click', function () {
+        if (global.MukesraLoading) {
+          global.MukesraLoading.show('Memeriksa tampilan loading...');
+          if (typeof global.setTimeout === 'function') {
+            global.setTimeout(function () {
+              global.MukesraLoading.hide();
+            }, 600);
+          }
+        }
+      });
+      actionRow.appendChild(btnLoad);
+
+      demoBody.appendChild(actionRow);
+      demoCard.appendChild(demoBody);
+      section.appendChild(demoCard);
+
+      // Container Spreadsheet Table Preview (Modul 4.4)
+      var tableMount = d.createElement('div');
+      tableMount.id = 'design-system-table-preview';
+      section.appendChild(tableMount);
+
+      var entryPanel = typeof d.querySelector === 'function' ? d.querySelector('#app-main > .entry-panel') : null;
+      if (entryPanel && typeof main.insertBefore === 'function') {
+        main.insertBefore(section, entryPanel);
+      } else {
+        main.appendChild(section);
+      }
+
+      if (global.MukesraTable && typeof global.MukesraTable.create === 'function') {
+        state.previewTable = global.MukesraTable.create(tableMount, {
+          tableId: 'ds-preview-pensiun',
+          title: 'Pratinjau Tabel Master Pensiun (Data Dummy)',
+          subtitle: '16 fitur wajib tabel spreadsheet & Mode Detail Pegawai — data sintetis non-PII.',
+          rows: global.MukesraTable.getSampleMasterDataset(),
+          pageSize: 10
+        });
+      }
+
+      return section;
+    }
+
+    function syncAuthToShell_(user, role, contextMeta) {
+      var isAuth = Boolean(user);
+      var meta = contextMeta || {};
+      var allowedMenus = Array.isArray(meta.allowedMenus)
+        ? meta.allowedMenus
+        : ((global.MukesraAuth && typeof global.MukesraAuth.getAllowedMenus === 'function')
+          ? global.MukesraAuth.getAllowedMenus()
+          : []);
+      var activePeriod = meta.activePeriod
+        || ((global.MukesraAuth && typeof global.MukesraAuth.getActivePeriod === 'function')
+          ? global.MukesraAuth.getActivePeriod()
+          : null);
+
+      setShellAttrs_(isAuth);
+
+      if (global.MukesraNavbar) {
+        global.MukesraNavbar.setUser(user, role);
+        global.MukesraNavbar.setActivePeriod(activePeriod);
+      }
+      if (global.MukesraSidebar) {
+        global.MukesraSidebar.setRoleInfo(role, user, state.bootstrap.appVersion || '');
+        global.MukesraSidebar.setMenus(isAuth ? allowedMenus : [], 'dashboard');
+        if (!isAuth) {
+          global.MukesraSidebar.closeMobile();
+        }
+      }
+
+      var workspace = ensureDashboardWorkspace_();
+      if (!isAuth) {
+        if (workspace) workspace.hidden = true;
+        var moduleView = byId('router-module-view');
+        if (moduleView) moduleView.hidden = true;
+        return;
+      }
+
+      if (state.previewTable) {
+        state.previewTable.setRoleContext({
+          roleCode: (role && role.roleCode) || (user && user.roleCode) || '',
+          teamCode: (user && user.teamCode) || ''
+        });
+        state.previewTable.setPeriodContext(activePeriod);
+      }
+
+      var targetPage = state.bootstrap.initialPage || 'dashboard';
+      if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
+        global.MukesraRouter.navigate(targetPage, {}, { replace: true, silent: true });
+      } else if (workspace) {
+        workspace.hidden = false;
+      }
+    }
+
+    function init(bootstrapConfig) {
+      state.bootstrap = bootstrapConfig || global.MUKESRA_BOOTSTRAP || {};
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+
+      if (global.MukesraModal && typeof global.MukesraModal.init === 'function') {
+        global.MukesraModal.init();
+      }
+      if (global.MukesraSidebar && typeof global.MukesraSidebar.init === 'function') {
+        global.MukesraSidebar.init();
+      }
+      if (global.MukesraNavbar && typeof global.MukesraNavbar.init === 'function') {
+        global.MukesraNavbar.init();
+      }
+      if (global.MukesraRouter && typeof global.MukesraRouter.init === 'function') {
+        global.MukesraRouter.init();
+      }
+
+      setShellAttrs_(Boolean(
+        global.MukesraAuth && typeof global.MukesraAuth.isAuthenticated === 'function'
+        && global.MukesraAuth.isAuthenticated()
+      ));
+
+      if (global.MukesraAuth && typeof global.MukesraAuth.onAuthChange === 'function') {
+        global.MukesraAuth.onAuthChange(syncAuthToShell_);
+        if (global.MukesraAuth.isAuthenticated()) {
+          syncAuthToShell_(
+            global.MukesraAuth.getCurrentUser(),
+            global.MukesraAuth.getCurrentRole(),
+            {
+              permissions: global.MukesraAuth.getPermissions(),
+              allowedMenus: global.MukesraAuth.getAllowedMenus(),
+              activePeriod: typeof global.MukesraAuth.getActivePeriod === 'function'
+                ? global.MukesraAuth.getActivePeriod()
+                : null
+            }
+          );
+        }
+      }
+    }
+
+    global.MukesraApp = Object.freeze({
+      init: init,
+      getPreviewTable: function () { return state.previewTable; },
+      getBootstrap: function () { return Object.assign({}, state.bootstrap); }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

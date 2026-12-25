@@ -1,0 +1,1125 @@
+<script>
+  /**
+   * Komponen Tabel Master bergaya Spreadsheet (16 fitur wajib UI_GUIDELINES.md Bagian 7).
+   * Fase 4 — UI/UX Design System · Modul 4.4 (Spreadsheet Table Component)
+   *
+   * Mendukung dua mode tampilan:
+   * 1. Mode Master Data (freeze header + kolom No/NIP/Nama + scroll horizontal/vertikal).
+   * 2. Mode Detail Pegawai (kartu identitas + 6 kartu tim verifikator tanpa scroll horizontal).
+   *
+   * Prinsip keamanan:
+   * - Tanpa innerHTML untuk data pengguna/pegawai (seluruh sel memakai createElement/textContent).
+   * - Kolom NIP/No HP/LKSDM dipertahankan sebagai teks Plain Text.
+   */
+  (function (global) {
+    'use strict';
+
+    var VERIFIER_TEAMS = Object.freeze([
+      Object.freeze({ code: 'BMNP', label: 'BMNP' }),
+      Object.freeze({ code: 'INSPEKTORAT', label: 'Inspektorat' }),
+      Object.freeze({ code: 'BPK', label: 'BPK' }),
+      Object.freeze({ code: 'PUSDATIN', label: 'Pusdatin' }),
+      Object.freeze({ code: 'BKPUK', label: 'BKPUK' }),
+      Object.freeze({ code: 'GAJI', label: 'Bagian Gaji' })
+    ]);
+
+    var PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
+    var PREFS_PREFIX = 'mukesra.tablePrefs.';
+    var MUTABLE_PERIOD_STATUSES = ['AKTIF'];
+
+    var DEFAULT_FILTERS = Object.freeze([
+      Object.freeze({
+        key: 'derived_status',
+        label: 'Status Turunan',
+        options: [
+          { value: '', label: 'Semua Status' },
+          { value: 'TERVERIFIKASI', label: 'TERVERIFIKASI' },
+          { value: 'DALAM_PROSES', label: 'DALAM_PROSES' },
+          { value: 'PERLU_PERBAIKAN', label: 'PERLU_PERBAIKAN' },
+          { value: 'BELUM_DIVERIFIKASI', label: 'BELUM_DIVERIFIKASI' }
+        ]
+      }),
+      Object.freeze({
+        key: 'record_status',
+        label: 'Status Record',
+        options: [
+          { value: '', label: 'Semua' },
+          { value: 'DRAFT', label: 'DRAFT' },
+          { value: 'BERJALAN', label: 'BERJALAN' },
+          { value: 'FINAL', label: 'FINAL' }
+        ]
+      })
+    ]);
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function clearEl_(el) {
+      while (el && el.firstChild) {
+        el.removeChild(el.firstChild);
+      }
+    }
+
+    function statusBadgeClass_(status) {
+      var s = String(status || '').toUpperCase();
+      if (s === 'TERVERIFIKASI' || s === 'FINAL' || s === 'SELESAI') {
+        return 'status-badge status-badge--terverifikasi';
+      }
+      if (s === 'DALAM_PROSES' || s === 'BERJALAN') {
+        return 'status-badge status-badge--dalam-proses';
+      }
+      if (s === 'PERLU_PERBAIKAN' || s === 'DITUTUP' || s === 'ARSIP') {
+        return 'status-badge status-badge--warning';
+      }
+      return 'status-badge status-badge--belum-diverifikasi';
+    }
+
+    function csvEscapeCell_(value, forceText) {
+      var str = (value === null || typeof value === 'undefined') ? '' : String(value);
+      // Cegah CSV formula injection kecuali forceText eksplisit untuk angka panjang (NIP/No HP/LKSDM).
+      if (forceText && str && /^[0-9]+$/.test(str)) {
+        return '="' + str + '"';
+      }
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = "'" + str;
+      }
+      if (str.indexOf('"') !== -1 || str.indexOf(',') !== -1 || str.indexOf('\n') !== -1 || str.indexOf('\r') !== -1) {
+        return '"' + str.replace(/"/g, '""') + '"';
+      }
+      return str;
+    }
+
+    function buildCsvContent(rows, columns) {
+      var cols = Array.isArray(columns) ? columns : [];
+      var list = Array.isArray(rows) ? rows : [];
+      var lines = [];
+
+      var headerCells = cols.map(function (c) { return csvEscapeCell_(c.label || c.key, false); });
+      lines.push(headerCells.join(','));
+
+      for (var i = 0; i < list.length; i++) {
+        var row = list[i];
+        var cells = cols.map(function (c) {
+          var val = typeof c.exportValue === 'function'
+            ? c.exportValue(row, i)
+            : row[c.key];
+          return csvEscapeCell_(val, Boolean(c.plainText));
+        });
+        lines.push(cells.join(','));
+      }
+      return lines.join('\r\n');
+    }
+
+    function readPrefs_(tableId) {
+      try {
+        if (!global.localStorage || !tableId) return {};
+        var raw = global.localStorage.getItem(PREFS_PREFIX + tableId);
+        return raw ? (JSON.parse(raw) || {}) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function writePrefs_(tableId, prefs) {
+      try {
+        if (!global.localStorage || !tableId) return;
+        global.localStorage.setItem(PREFS_PREFIX + tableId, JSON.stringify(prefs));
+      } catch (e) {
+        // Abaikan bila localStorage penuh/diblokir.
+      }
+    }
+
+    function getSampleMasterDataset() {
+      return [
+        {
+          record_id: 'PSN-202701-0001',
+          nip: '196701011992031001',
+          nama: 'Pegawai Dummy Satu',
+          no_hp: '081200000001',
+          unit_kerja: 'Biro Organisasi dan SDM (Dummy)',
+          lksdm: '1',
+          tmt_pensiun: '2027-01-01',
+          jenis_pemberhentian: 'BUP',
+          record_status: 'BERJALAN',
+          derived_status: 'DALAM_PROSES',
+          verifications: {
+            BMNP: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00001', needsRevision: false, notes: 'Bebas tanggungan BMN' },
+            INSPEKTORAT: { isChecked: true, fulfillmentMethod: 'SIMPEG', evidenceRef: 'https://example.test/insp-1', needsRevision: false, notes: 'Lengkap' },
+            BPK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            PUSDATIN: { isChecked: false, fulfillmentMethod: 'LINK', evidenceRef: '', needsRevision: true, notes: 'Menunggu konfirmasi akun email dinas' },
+            BKPUK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
+          }
+        },
+        {
+          record_id: 'PSN-202701-0002',
+          nip: '196802151994032000',
+          nama: 'Pegawai Dummy Dua',
+          no_hp: '081200000002',
+          unit_kerja: 'Pusat Data Dummy',
+          lksdm: '2',
+          tmt_pensiun: '2027-01-01',
+          jenis_pemberhentian: 'APS',
+          record_status: 'FINAL',
+          derived_status: 'TERVERIFIKASI',
+          verifications: {
+            BMNP: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00002', needsRevision: false, notes: 'OK' },
+            INSPEKTORAT: { isChecked: true, fulfillmentMethod: 'LINK', evidenceRef: 'https://example.test/insp-2', needsRevision: false, notes: 'OK' },
+            BPK: { isChecked: true, fulfillmentMethod: 'SIMPEG', evidenceRef: 'https://example.test/bpk-2', needsRevision: false, notes: 'OK' },
+            PUSDATIN: { isChecked: true, fulfillmentMethod: 'SIMPEG', evidenceRef: 'https://example.test/pus-2', needsRevision: false, notes: 'OK' },
+            BKPUK: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00003', needsRevision: false, notes: 'OK' },
+            GAJI: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00004', needsRevision: false, notes: 'OK' }
+          }
+        },
+        {
+          record_id: 'PSN-202701-0003',
+          nip: '196903201996031010',
+          nama: 'Pegawai Dummy Tiga',
+          no_hp: '081200000003',
+          unit_kerja: 'Sekretariat Utama (Dummy)',
+          lksdm: '3',
+          tmt_pensiun: '2027-01-01',
+          jenis_pemberhentian: 'BUP',
+          record_status: 'BERJALAN',
+          derived_status: 'PERLU_PERBAIKAN',
+          verifications: {
+            BMNP: { isChecked: false, fulfillmentMethod: 'UNGGAH', evidenceRef: '', needsRevision: true, notes: 'Lampiran surat belum terbaca jelas' },
+            INSPEKTORAT: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            BPK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            PUSDATIN: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            BKPUK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
+            GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
+          }
+        }
+      ];
+    }
+
+    function canRoleEditTeamCell_(roleCode, userTeamCode, targetTeamCode, row, periodStatus, customCanEdit) {
+      if (periodStatus && MUTABLE_PERIOD_STATUSES.indexOf(String(periodStatus).toUpperCase()) === -1) {
+        return false;
+      }
+      if (row && String(row.record_status || '').toUpperCase() === 'FINAL') {
+        return false;
+      }
+      if (typeof customCanEdit === 'function') {
+        return Boolean(customCanEdit({ roleCode: roleCode, userTeamCode: userTeamCode, teamCode: targetTeamCode, row: row }));
+      }
+      var r = String(roleCode || '').toUpperCase();
+      if (r === 'SUPER_ADMIN') {
+        return true;
+      }
+      if (r.indexOf('VERIFIKATOR_') === 0) {
+        return Boolean(userTeamCode && String(userTeamCode).toUpperCase() === String(targetTeamCode).toUpperCase());
+      }
+      return false;
+    }
+
+    function defaultExportColumns_() {
+      var cols = [
+        { key: 'record_id', label: 'Record ID' },
+        { key: 'nip', label: 'NIP', plainText: true },
+        { key: 'nama', label: 'Nama Pegawai' },
+        { key: 'no_hp', label: 'No. HP', plainText: true },
+        { key: 'unit_kerja', label: 'Unit Kerja' },
+        { key: 'lksdm', label: 'LKSDM', plainText: true },
+        { key: 'tmt_pensiun', label: 'TMT' },
+        { key: 'derived_status', label: 'Status Turunan' },
+        { key: 'record_status', label: 'Status Record' }
+      ];
+      for (var i = 0; i < VERIFIER_TEAMS.length; i++) {
+        (function (tc) {
+          cols.push({
+            key: tc + '_checked',
+            label: tc + ' Status',
+            exportValue: function (row) {
+              var v = row && row.verifications && row.verifications[tc];
+              return v && v.isChecked ? 'TRUE' : 'FALSE';
+            }
+          });
+          cols.push({
+            key: tc + '_method',
+            label: tc + ' Metode',
+            exportValue: function (row) {
+              var v = row && row.verifications && row.verifications[tc];
+              return (v && v.fulfillmentMethod) || '';
+            }
+          });
+        })(VERIFIER_TEAMS[i].code);
+      }
+      return cols;
+    }
+
+    function create(containerEl, options) {
+      if (!containerEl) {
+        throw new Error('MukesraTable.create membutuhkan elemen container.');
+      }
+      var opts = options || {};
+      var tableId = opts.tableId || 'default-master';
+      var savedPrefs = readPrefs_(tableId);
+
+      var state = {
+        title: opts.title || 'Tabel Master Data Pegawai',
+        subtitle: opts.subtitle || '',
+        rows: Array.isArray(opts.rows) ? opts.rows.slice() : [],
+        filters: {},
+        filterDefs: Array.isArray(opts.filters) ? opts.filters : DEFAULT_FILTERS,
+        search: '',
+        sortBy: savedPrefs.sortBy || opts.sortBy || 'nip',
+        sortDir: savedPrefs.sortDir === 'desc' ? 'desc' : (opts.sortDir === 'desc' ? 'desc' : 'asc'),
+        page: 1,
+        pageSize: PAGE_SIZES.indexOf(Number(savedPrefs.pageSize)) !== -1
+          ? Number(savedPrefs.pageSize)
+          : (PAGE_SIZES.indexOf(Number(opts.pageSize)) !== -1 ? Number(opts.pageSize) : 10),
+        serverSide: Boolean(opts.serverSide),
+        serverTotalItems: 0,
+        serverTotalPages: 0,
+        viewMode: savedPrefs.viewMode === 'detail' ? 'detail' : (opts.viewMode === 'detail' ? 'detail' : 'master'),
+        selectedRecordId: null,
+        roleCode: opts.roleCode || '',
+        userTeamCode: opts.userTeamCode || '',
+        periodStatus: opts.periodStatus || 'AKTIF',
+        periodLabel: opts.periodLabel || '',
+        loading: false,
+        errorMessage: '',
+        errorRetry: null,
+        dirtyMap: {},
+        columns: Array.isArray(opts.columns) ? opts.columns : null,
+        onSave: typeof opts.onSave === 'function' ? opts.onSave : null,
+        onExport: typeof opts.onExport === 'function' ? opts.onExport : null,
+        onQueryChange: typeof opts.onQueryChange === 'function' ? opts.onQueryChange : null,
+        canEditCell: typeof opts.canEditCell === 'function' ? opts.canEditCell : null
+      };
+
+      function persistPrefs_() {
+        writePrefs_(tableId, {
+          pageSize: state.pageSize,
+          sortBy: state.sortBy,
+          sortDir: state.sortDir,
+          viewMode: state.viewMode
+        });
+      }
+
+      function getDirtyList_() {
+        return Object.keys(state.dirtyMap).map(function (k) { return state.dirtyMap[k]; });
+      }
+
+      function markDirty_(recordId, teamCode, payload) {
+        var key = recordId + '::' + teamCode;
+        state.dirtyMap[key] = {
+          recordId: recordId,
+          teamCode: teamCode,
+          value: payload
+        };
+        render_();
+      }
+
+      function isRowDirty_(recordId) {
+        var prefix = recordId + '::';
+        var keys = Object.keys(state.dirtyMap);
+        for (var i = 0; i < keys.length; i++) {
+          if (keys[i].indexOf(prefix) === 0) return true;
+        }
+        return false;
+      }
+
+      function getFilteredRows_() {
+        var list = state.rows.slice();
+        var q = String(state.search || '').trim().toLowerCase();
+
+        if (!state.serverSide) {
+          if (q) {
+            list = list.filter(function (row) {
+              var hay = [
+                row.record_id,
+                row.nip,
+                row.nama,
+                row.unit_kerja,
+                row.lksdm
+              ].join(' ').toLowerCase();
+              return hay.indexOf(q) !== -1;
+            });
+          }
+
+          var filterKeys = Object.keys(state.filters);
+          for (var i = 0; i < filterKeys.length; i++) {
+            var fk = filterKeys[i];
+            var fv = state.filters[fk];
+            if (fv) {
+              list = list.filter(function (row) {
+                return String(row[fk] || '').toUpperCase() === String(fv).toUpperCase();
+              });
+            }
+          }
+
+          var sortBy = state.sortBy;
+          var mult = state.sortDir === 'desc' ? -1 : 1;
+          list.sort(function (a, b) {
+            var va = String((a && a[sortBy]) || '');
+            var vb = String((b && b[sortBy]) || '');
+            if (va < vb) return -1 * mult;
+            if (va > vb) return 1 * mult;
+            return 0;
+          });
+        }
+        return list;
+      }
+
+      function emitQueryChange_() {
+        if (state.serverSide && state.onQueryChange) {
+          state.onQueryChange({
+            search: state.search,
+            filters: Object.assign({}, state.filters),
+            sortBy: state.sortBy,
+            sortDir: state.sortDir,
+            page: state.page,
+            pageSize: state.pageSize
+          });
+        }
+      }
+
+      function triggerExport_() {
+        var filtered = getFilteredRows_();
+        var cols = defaultExportColumns_();
+        var csv = buildCsvContent(filtered, cols);
+        if (state.onExport) {
+          state.onExport({ csv: csv, rows: filtered, columns: cols });
+          return csv;
+        }
+        if (global.Blob && global.URL && typeof global.URL.createObjectURL === 'function' && doc_()) {
+          try {
+            var blob = new global.Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+            var url = global.URL.createObjectURL(blob);
+            var link = doc_().createElement('a');
+            link.href = url;
+            link.download = tableId + '-export.csv';
+            link.click();
+            global.URL.revokeObjectURL(url);
+          } catch (e) {
+            // Abaikan error unduh otomatis di lingkungan non-browser.
+          }
+        }
+        if (global.MukesraToast && typeof global.MukesraToast.success === 'function') {
+          global.MukesraToast.success('Export CSV siap (' + filtered.length + ' baris).');
+        }
+        return csv;
+      }
+
+      function triggerSave_() {
+        var changes = getDirtyList_();
+        if (!changes.length) {
+          return Promise.resolve(false);
+        }
+        var proceed = function () {
+          var savePromise = state.onSave ? Promise.resolve(state.onSave(changes)) : Promise.resolve(true);
+          return savePromise.then(function () {
+            state.dirtyMap = {};
+            render_();
+            if (global.MukesraToast && typeof global.MukesraToast.success === 'function') {
+              global.MukesraToast.success(changes.length + ' perubahan berhasil disimpan.');
+            }
+            return true;
+          }).catch(function (err) {
+            if (global.MukesraToast && typeof global.MukesraToast.error === 'function') {
+              global.MukesraToast.error((err && err.message) ? err.message : 'Gagal menyimpan perubahan.');
+            }
+            return false;
+          });
+        };
+
+        if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+          return global.MukesraModal.confirm({
+            title: 'Konfirmasi Simpan Perubahan',
+            message: 'Anda akan menyimpan ' + changes.length + ' perubahan verifikasi yang belum disimpan. Lanjutkan?',
+            confirmLabel: 'Simpan Perubahan',
+            cancelLabel: 'Batal'
+          }).then(function (res) {
+            return (res && res.confirmed) ? proceed() : false;
+          });
+        }
+        return proceed();
+      }
+
+      function makeTeamControl_(row, teamCode) {
+        var verif = (row.verifications && row.verifications[teamCode]) || {};
+        var isFinal = String(row.record_status || '').toUpperCase() === 'FINAL';
+        var isPeriodClosed = MUTABLE_PERIOD_STATUSES.indexOf(String(state.periodStatus || 'AKTIF').toUpperCase()) === -1;
+        var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
+
+        if (global.MukesraForm && typeof global.MukesraForm.createVerificationCellControl === 'function') {
+          return global.MukesraForm.createVerificationCellControl({
+            teamCode: teamCode,
+            isChecked: Boolean(verif.isChecked),
+            fulfillmentMethod: verif.fulfillmentMethod || '',
+            evidenceRef: verif.evidenceRef || '',
+            needsRevision: Boolean(verif.needsRevision),
+            notes: verif.notes || '',
+            readOnly: !editable,
+            isFinal: isFinal,
+            isPeriodClosed: isPeriodClosed,
+            onChange: function (updated) {
+              if (!row.verifications) row.verifications = {};
+              row.verifications[teamCode] = updated;
+              markDirty_(row.record_id, teamCode, updated);
+            },
+            onRequestNote: function (ctx) {
+              if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+                global.MukesraModal.confirm({
+                  title: 'Catatan Verifikasi ' + teamCode,
+                  message: 'Record ' + row.record_id + ' (' + row.nama + ')',
+                  requireReason: true,
+                  minReasonLength: 3,
+                  reasonLabel: 'Catatan / Kendala Perbaikan',
+                  initialReason: ctx.notes || '',
+                  confirmLabel: 'Simpan Catatan'
+                }).then(function (res) {
+                  if (res && res.confirmed) {
+                    ctx.applyNote(res.reason, true);
+                  }
+                });
+              }
+            }
+          });
+        }
+
+        var fallback = doc_().createElement('span');
+        fallback.className = statusBadgeClass_(verif.isChecked ? 'TERVERIFIKASI' : 'BELUM_DIVERIFIKASI');
+        fallback.textContent = verif.isChecked ? 'Selesai' : 'Belum';
+        return fallback;
+      }
+
+      function renderDetailView_(shell, row) {
+        var d = doc_();
+        var wrap = d.createElement('div');
+        wrap.className = 'ui-detail-view';
+
+        var topBar = d.createElement('div');
+        topBar.className = 'ui-table-header';
+        var backBtn = d.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        backBtn.textContent = '\u2190 Kembali ke Tabel Master';
+        backBtn.addEventListener('click', function () {
+          state.viewMode = 'master';
+          state.selectedRecordId = null;
+          persistPrefs_();
+          render_();
+        });
+        topBar.appendChild(backBtn);
+
+        var statusBadge = d.createElement('span');
+        statusBadge.className = statusBadgeClass_(row.derived_status);
+        statusBadge.textContent = row.derived_status || 'BELUM_DIVERIFIKASI';
+        topBar.appendChild(statusBadge);
+        wrap.appendChild(topBar);
+
+        var idCard = d.createElement('div');
+        idCard.className = 'ui-detail-identity-card';
+        var idTitle = d.createElement('h4');
+        idTitle.className = 'ui-card__title';
+        idTitle.textContent = row.nama + ' (' + row.record_id + ')';
+        idCard.appendChild(idTitle);
+
+        var idGrid = d.createElement('div');
+        idGrid.className = 'ui-detail-identity-grid';
+        var pairs = [
+          ['NIP', row.nip, true],
+          ['No. HP', row.no_hp || '-', true],
+          ['Unit Kerja', row.unit_kerja || '-', false],
+          ['Kode LKSDM', row.lksdm || '-', true],
+          ['TMT', row.tmt_pensiun || row.tmt_mutasi || '-', false],
+          ['Status Record', row.record_status || 'BERJALAN', false]
+        ];
+        for (var i = 0; i < pairs.length; i++) {
+          var item = d.createElement('div');
+          var lbl = d.createElement('div');
+          lbl.className = 'ui-detail-item__label';
+          lbl.textContent = pairs[i][0];
+          var val = d.createElement('div');
+          val.className = pairs[i][2] ? 'ui-detail-item__value font-mono' : 'ui-detail-item__value';
+          val.textContent = String(pairs[i][1]);
+          item.appendChild(lbl);
+          item.appendChild(val);
+          idGrid.appendChild(item);
+        }
+        idCard.appendChild(idGrid);
+        wrap.appendChild(idCard);
+
+        var teamsGrid = d.createElement('div');
+        teamsGrid.className = 'ui-detail-teams-grid';
+        for (var t = 0; t < VERIFIER_TEAMS.length; t++) {
+          var team = VERIFIER_TEAMS[t];
+          var card = d.createElement('div');
+          card.className = 'ui-detail-team-card';
+          card.setAttribute('data-team-card', team.code);
+
+          var hdr = d.createElement('div');
+          hdr.className = 'ui-detail-team-card__header';
+          var title = d.createElement('h5');
+          title.className = 'ui-detail-team-card__title';
+          title.textContent = team.label;
+          hdr.appendChild(title);
+
+          var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, team.code, row, state.periodStatus, state.canEditCell);
+          var badge = d.createElement('span');
+          badge.className = editable ? 'status-badge status-badge--terverifikasi' : 'status-badge status-badge--belum-diverifikasi';
+          badge.textContent = editable ? 'Dapat Diedit' : 'Read-only';
+          hdr.appendChild(badge);
+          card.appendChild(hdr);
+
+          card.appendChild(makeTeamControl_(row, team.code));
+
+          var verifNote = row.verifications && row.verifications[team.code] && row.verifications[team.code].notes;
+          if (verifNote) {
+            var noteEl = d.createElement('div');
+            noteEl.className = 'ui-field__hint';
+            noteEl.textContent = 'Catatan: ' + verifNote;
+            card.appendChild(noteEl);
+          }
+          teamsGrid.appendChild(card);
+        }
+        wrap.appendChild(teamsGrid);
+        shell.appendChild(wrap);
+      }
+
+      function render_() {
+        var d = doc_();
+        if (!d) return;
+        clearEl_(containerEl);
+
+        var shell = d.createElement('div');
+        shell.className = 'ui-table-shell';
+        shell.setAttribute('data-table-id', tableId);
+
+        // Banner Proteksi Periode (Fitur #16)
+        var isPeriodClosed = MUTABLE_PERIOD_STATUSES.indexOf(String(state.periodStatus || 'AKTIF').toUpperCase()) === -1;
+        if (isPeriodClosed) {
+          var banner = d.createElement('div');
+          banner.className = 'ui-banner ui-banner--warning ui-table-protection-banner';
+          banner.setAttribute('role', 'status');
+          banner.textContent = 'Periode ' + (state.periodLabel || '') + ' berstatus '
+            + String(state.periodStatus).toUpperCase() + ' (Read-only). Perubahan verifikasi dikunci.';
+          shell.appendChild(banner);
+        }
+
+        // Header + Export + Toggle Mode (Fitur #9 & #10)
+        var hdr = d.createElement('div');
+        hdr.className = 'ui-table-header';
+        var titleWrap = d.createElement('div');
+        var h3 = d.createElement('h3');
+        h3.className = 'ui-table-title';
+        h3.textContent = state.title;
+        titleWrap.appendChild(h3);
+        if (state.subtitle) {
+          var sub = d.createElement('p');
+          sub.className = 'ui-table-subtitle';
+          sub.textContent = state.subtitle;
+          titleWrap.appendChild(sub);
+        }
+        hdr.appendChild(titleWrap);
+
+        var actions = d.createElement('div');
+        actions.className = 'ui-table-actions';
+
+        var exportBtn = d.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        exportBtn.textContent = 'Export CSV';
+        exportBtn.addEventListener('click', triggerExport_);
+        actions.appendChild(exportBtn);
+
+        var modeBtn = d.createElement('button');
+        modeBtn.type = 'button';
+        modeBtn.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+        modeBtn.textContent = state.viewMode === 'detail' ? 'Mode Tabel Master' : 'Mode Detail Pegawai';
+        modeBtn.addEventListener('click', function () {
+          if (state.viewMode === 'detail') {
+            state.viewMode = 'master';
+          } else {
+            var filtered = getFilteredRows_();
+            if (filtered.length > 0) {
+              state.selectedRecordId = state.selectedRecordId || filtered[0].record_id;
+            }
+            state.viewMode = 'detail';
+          }
+          persistPrefs_();
+          render_();
+        });
+        actions.appendChild(modeBtn);
+        hdr.appendChild(actions);
+        shell.appendChild(hdr);
+
+        // Bar Indikator Unsaved Changes (Fitur #11 & #12)
+        var dirtyList = getDirtyList_();
+        if (dirtyList.length > 0) {
+          var dirtyBar = d.createElement('div');
+          dirtyBar.className = 'ui-table-dirty-bar';
+          dirtyBar.setAttribute('role', 'status');
+
+          var dirtyText = d.createElement('span');
+          dirtyText.textContent = dirtyList.length + ' perubahan belum disimpan';
+          dirtyBar.appendChild(dirtyText);
+
+          var dirtyActions = d.createElement('div');
+          dirtyActions.className = 'ui-table-actions';
+
+          var saveBtn = d.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+          saveBtn.textContent = 'Simpan Perubahan';
+          saveBtn.addEventListener('click', triggerSave_);
+          dirtyActions.appendChild(saveBtn);
+
+          var discardBtn = d.createElement('button');
+          discardBtn.type = 'button';
+          discardBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+          discardBtn.textContent = 'Batalkan';
+          discardBtn.addEventListener('click', function () {
+            state.dirtyMap = {};
+            render_();
+          });
+          dirtyActions.appendChild(discardBtn);
+
+          dirtyBar.appendChild(dirtyActions);
+          shell.appendChild(dirtyBar);
+        }
+
+        // Loading / Error States
+        if (state.loading) {
+          var loadBox = d.createElement('div');
+          if (global.MukesraLoading && typeof global.MukesraLoading.renderSkeleton === 'function') {
+            global.MukesraLoading.renderSkeleton(loadBox, { rows: 4 });
+          } else {
+            loadBox.className = 'ui-field__hint';
+            loadBox.textContent = 'Memuat data tabel...';
+          }
+          shell.appendChild(loadBox);
+          containerEl.appendChild(shell);
+          return;
+        }
+
+        if (state.errorMessage) {
+          var errBox = d.createElement('div');
+          if (global.MukesraLoading && typeof global.MukesraLoading.renderErrorState === 'function') {
+            global.MukesraLoading.renderErrorState(errBox, {
+              message: state.errorMessage,
+              onRetry: state.errorRetry
+            });
+          } else {
+            errBox.className = 'ui-banner ui-banner--danger';
+            errBox.textContent = state.errorMessage;
+          }
+          shell.appendChild(errBox);
+          containerEl.appendChild(shell);
+          return;
+        }
+
+        var filtered = getFilteredRows_();
+
+        // Mode Detail Pegawai
+        if (state.viewMode === 'detail') {
+          var targetRow = null;
+          for (var rIdx = 0; rIdx < filtered.length; rIdx++) {
+            if (filtered[rIdx].record_id === state.selectedRecordId) {
+              targetRow = filtered[rIdx];
+              break;
+            }
+          }
+          if (!targetRow && filtered.length > 0) {
+            targetRow = filtered[0];
+            state.selectedRecordId = targetRow.record_id;
+          }
+          if (targetRow) {
+            renderDetailView_(shell, targetRow);
+            containerEl.appendChild(shell);
+            return;
+          }
+        }
+
+        // Toolbar Search & Filter (Fitur #4 & #5)
+        var toolbar = d.createElement('div');
+        toolbar.className = 'ui-table-toolbar';
+
+        var searchWrap = d.createElement('div');
+        searchWrap.className = 'ui-field ui-table-toolbar__search';
+        var searchLbl = d.createElement('label');
+        searchLbl.className = 'ui-label';
+        searchLbl.textContent = 'Cari NIP / Nama';
+        var searchInput = d.createElement('input');
+        searchInput.type = 'search';
+        searchInput.className = 'ui-input';
+        searchInput.placeholder = 'Ketik NIP 18 digit, nama, atau unit...';
+        searchInput.value = state.search;
+        searchInput.setAttribute('aria-label', 'Cari NIP atau Nama');
+        searchInput.addEventListener('input', function () {
+          state.search = searchInput.value;
+          state.page = 1;
+          emitQueryChange_();
+          render_();
+        });
+        searchWrap.appendChild(searchLbl);
+        searchWrap.appendChild(searchInput);
+        toolbar.appendChild(searchWrap);
+
+        for (var f = 0; f < state.filterDefs.length; f++) {
+          (function (def) {
+            var fWrap = d.createElement('div');
+            fWrap.className = 'ui-field ui-table-toolbar__filter';
+            var fLbl = d.createElement('label');
+            fLbl.className = 'ui-label';
+            fLbl.textContent = def.label;
+            var fSel = d.createElement('select');
+            fSel.className = 'ui-select';
+            fSel.setAttribute('aria-label', 'Filter ' + def.label);
+            for (var o = 0; o < def.options.length; o++) {
+              var optEl = d.createElement('option');
+              optEl.value = def.options[o].value;
+              optEl.textContent = def.options[o].label;
+              fSel.appendChild(optEl);
+            }
+            fSel.value = state.filters[def.key] || '';
+            fSel.addEventListener('change', function () {
+              state.filters[def.key] = fSel.value;
+              state.page = 1;
+              emitQueryChange_();
+              render_();
+            });
+            fWrap.appendChild(fLbl);
+            fWrap.appendChild(fSel);
+            toolbar.appendChild(fWrap);
+          })(state.filterDefs[f]);
+        }
+
+        var sizeWrap = d.createElement('div');
+        sizeWrap.className = 'ui-field ui-table-toolbar__filter';
+        var sizeLbl = d.createElement('label');
+        sizeLbl.className = 'ui-label';
+        sizeLbl.textContent = 'Baris / Halaman';
+        var sizeSel = d.createElement('select');
+        sizeSel.className = 'ui-select';
+        sizeSel.setAttribute('aria-label', 'Jumlah baris per halaman');
+        for (var ps = 0; ps < PAGE_SIZES.length; ps++) {
+          var psOpt = d.createElement('option');
+          psOpt.value = String(PAGE_SIZES[ps]);
+          psOpt.textContent = String(PAGE_SIZES[ps]);
+          sizeSel.appendChild(psOpt);
+        }
+        sizeSel.value = String(state.pageSize);
+        sizeSel.addEventListener('change', function () {
+          state.pageSize = Number(sizeSel.value) || 10;
+          state.page = 1;
+          persistPrefs_();
+          emitQueryChange_();
+          render_();
+        });
+        sizeWrap.appendChild(sizeLbl);
+        sizeWrap.appendChild(sizeSel);
+        toolbar.appendChild(sizeWrap);
+
+        shell.appendChild(toolbar);
+
+        // Pagination Calculation (Fitur #7)
+        var totalItems = state.serverSide ? state.serverTotalItems : filtered.length;
+        var totalPages = state.serverSide
+          ? (state.serverTotalPages || 1)
+          : Math.max(1, Math.ceil(totalItems / state.pageSize));
+        if (state.page > totalPages) state.page = totalPages;
+        if (state.page < 1) state.page = 1;
+
+        var startIdx = (state.page - 1) * state.pageSize;
+        var pageRows = state.serverSide ? filtered : filtered.slice(startIdx, startIdx + state.pageSize);
+
+        // Viewport Table (Fitur #1, #2, #3, #6, #8, #14)
+        var viewport = d.createElement('div');
+        viewport.className = 'ui-table-viewport';
+        viewport.setAttribute('tabindex', '0');
+        viewport.setAttribute('aria-label', state.title);
+
+        if (!pageRows.length) {
+          var emptyBox = d.createElement('div');
+          if (global.MukesraLoading && typeof global.MukesraLoading.renderEmptyState === 'function') {
+            global.MukesraLoading.renderEmptyState(emptyBox, {
+              title: 'Tidak Ada Data',
+              message: 'Belum ada data pegawai yang cocok dengan pencarian atau filter aktif.'
+            });
+          } else {
+            emptyBox.className = 'ui-card__body text-muted';
+            emptyBox.textContent = 'Tidak ada data pegawai yang cocok dengan filter.';
+          }
+          viewport.appendChild(emptyBox);
+          shell.appendChild(viewport);
+        } else {
+          var table = d.createElement('table');
+          table.className = 'ui-table';
+
+          var thead = d.createElement('thead');
+          var hr = d.createElement('tr');
+
+          function addHeader_(label, optsH) {
+            var th = d.createElement('th');
+            th.setAttribute('scope', 'col');
+            if (optsH && optsH.className) th.className = optsH.className;
+            if (optsH && optsH.sortKey) {
+              var isSorted = state.sortBy === optsH.sortKey;
+              th.setAttribute('aria-sort', isSorted ? (state.sortDir === 'desc' ? 'descending' : 'ascending') : 'none');
+              var btn = d.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ui-table-sort-btn';
+              var arrow = isSorted ? (state.sortDir === 'desc' ? ' \u2193' : ' \u2191') : ' \u2195';
+              btn.textContent = label + arrow;
+              btn.addEventListener('click', function () {
+                if (state.sortBy === optsH.sortKey) {
+                  state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+                } else {
+                  state.sortBy = optsH.sortKey;
+                  state.sortDir = 'asc';
+                }
+                persistPrefs_();
+                emitQueryChange_();
+                render_();
+              });
+              th.appendChild(btn);
+            } else {
+              th.textContent = label;
+            }
+            hr.appendChild(th);
+          }
+
+          addHeader_('No', { className: 'ui-table__col--sticky-no' });
+          addHeader_('NIP', { className: 'ui-table__col--sticky-nip', sortKey: 'nip' });
+          addHeader_('Nama', { className: 'ui-table__col--sticky-nama', sortKey: 'nama' });
+          addHeader_('Unit Kerja', { sortKey: 'unit_kerja' });
+          addHeader_('LKSDM', { sortKey: 'lksdm' });
+          addHeader_('Status Turunan', { sortKey: 'derived_status' });
+          addHeader_('Status Record', { sortKey: 'record_status' });
+
+          for (var tcIdx = 0; tcIdx < VERIFIER_TEAMS.length; tcIdx++) {
+            addHeader_(VERIFIER_TEAMS[tcIdx].label);
+          }
+          addHeader_('Aksi');
+          thead.appendChild(hr);
+          table.appendChild(thead);
+
+          var tbody = d.createElement('tbody');
+          for (var r = 0; r < pageRows.length; r++) {
+            (function (row, idx) {
+              var tr = d.createElement('tr');
+              if (isRowDirty_(row.record_id)) {
+                tr.className = 'ui-table-row--dirty';
+              }
+
+              var tdNo = d.createElement('td');
+              tdNo.className = 'ui-table__col--sticky-no';
+              tdNo.textContent = String(startIdx + idx + 1);
+              tr.appendChild(tdNo);
+
+              var tdNip = d.createElement('td');
+              tdNip.className = 'ui-table__col--sticky-nip font-mono';
+              tdNip.textContent = String(row.nip || '');
+              tr.appendChild(tdNip);
+
+              var tdNama = d.createElement('td');
+              tdNama.className = 'ui-table__col--sticky-nama';
+              tdNama.textContent = String(row.nama || '');
+              tr.appendChild(tdNama);
+
+              var tdUnit = d.createElement('td');
+              tdUnit.className = 'ui-table-cell--readonly';
+              tdUnit.textContent = String(row.unit_kerja || '-');
+              tr.appendChild(tdUnit);
+
+              var tdLksdm = d.createElement('td');
+              tdLksdm.className = 'ui-table-cell--readonly font-mono';
+              tdLksdm.textContent = String(row.lksdm || '-');
+              tr.appendChild(tdLksdm);
+
+              var tdDerived = d.createElement('td');
+              var bDerived = d.createElement('span');
+              bDerived.className = statusBadgeClass_(row.derived_status);
+              bDerived.textContent = row.derived_status || 'BELUM_DIVERIFIKASI';
+              tdDerived.appendChild(bDerived);
+              tr.appendChild(tdDerived);
+
+              var tdRecStatus = d.createElement('td');
+              var bRec = d.createElement('span');
+              bRec.className = statusBadgeClass_(row.record_status);
+              bRec.textContent = row.record_status || 'BERJALAN';
+              tdRecStatus.appendChild(bRec);
+              tr.appendChild(tdRecStatus);
+
+              for (var t = 0; t < VERIFIER_TEAMS.length; t++) {
+                var teamCode = VERIFIER_TEAMS[t].code;
+                var tdTeam = d.createElement('td');
+                var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
+                if (!editable) {
+                  tdTeam.className = 'ui-table-cell--readonly';
+                }
+                tdTeam.appendChild(makeTeamControl_(row, teamCode));
+                tr.appendChild(tdTeam);
+              }
+
+              var tdAction = d.createElement('td');
+              var detailBtn = d.createElement('button');
+              detailBtn.type = 'button';
+              detailBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+              detailBtn.textContent = 'Detail Pegawai';
+              detailBtn.addEventListener('click', function () {
+                state.selectedRecordId = row.record_id;
+                state.viewMode = 'detail';
+                persistPrefs_();
+                render_();
+              });
+              tdAction.appendChild(detailBtn);
+              tr.appendChild(tdAction);
+
+              tbody.appendChild(tr);
+            })(pageRows[r], r);
+          }
+          table.appendChild(tbody);
+          viewport.appendChild(table);
+          shell.appendChild(viewport);
+        }
+
+        // Footer Pagination
+        var pager = d.createElement('div');
+        pager.className = 'ui-table-pagination';
+        var info = d.createElement('span');
+        info.textContent = 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + totalItems + ' data)';
+        pager.appendChild(info);
+
+        var controls = d.createElement('div');
+        controls.className = 'ui-table-pagination__controls';
+        var prevBtn = d.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        prevBtn.textContent = 'Sebelumnya';
+        prevBtn.disabled = state.page <= 1;
+        prevBtn.addEventListener('click', function () {
+          if (state.page > 1) {
+            state.page -= 1;
+            emitQueryChange_();
+            render_();
+          }
+        });
+        var nextBtn = d.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        nextBtn.textContent = 'Berikutnya';
+        nextBtn.disabled = state.page >= totalPages;
+        nextBtn.addEventListener('click', function () {
+          if (state.page < totalPages) {
+            state.page += 1;
+            emitQueryChange_();
+            render_();
+          }
+        });
+        controls.appendChild(prevBtn);
+        controls.appendChild(nextBtn);
+        pager.appendChild(controls);
+        shell.appendChild(pager);
+
+        containerEl.appendChild(shell);
+      }
+
+      render_();
+
+      return Object.freeze({
+        render: render_,
+        setData: function (rows, paginationMeta) {
+          state.rows = Array.isArray(rows) ? rows.slice() : [];
+          state.loading = false;
+          state.errorMessage = '';
+          if (paginationMeta) {
+            state.serverTotalItems = paginationMeta.totalItems || state.rows.length;
+            state.serverTotalPages = paginationMeta.totalPages || 1;
+            state.page = paginationMeta.page || state.page;
+          }
+          render_();
+        },
+        setLoading: function (isLoading) {
+          state.loading = Boolean(isLoading);
+          if (state.loading) state.errorMessage = '';
+          render_();
+        },
+        setError: function (message, onRetry) {
+          state.loading = false;
+          state.errorMessage = message || 'Terjadi kesalahan saat memuat data.';
+          state.errorRetry = typeof onRetry === 'function' ? onRetry : null;
+          render_();
+        },
+        setRoleContext: function (ctx) {
+          var c = ctx || {};
+          state.roleCode = c.roleCode || '';
+          state.userTeamCode = c.teamCode || '';
+          render_();
+        },
+        setPeriodContext: function (periodSummary) {
+          state.periodStatus = (periodSummary && periodSummary.periodStatus) || 'AKTIF';
+          state.periodLabel = (periodSummary && periodSummary.label) || '';
+          render_();
+        },
+        setSearch: function (text) {
+          state.search = String(text || '');
+          state.page = 1;
+          render_();
+        },
+        setFilter: function (key, value) {
+          state.filters[key] = value || '';
+          state.page = 1;
+          render_();
+        },
+        setSort: function (sortBy, sortDir) {
+          state.sortBy = sortBy || state.sortBy;
+          state.sortDir = sortDir === 'desc' ? 'desc' : 'asc';
+          persistPrefs_();
+          render_();
+        },
+        setPageSize: function (size) {
+          if (PAGE_SIZES.indexOf(Number(size)) !== -1) {
+            state.pageSize = Number(size);
+            state.page = 1;
+            persistPrefs_();
+            render_();
+          }
+        },
+        setViewMode: function (mode, recordId) {
+          state.viewMode = mode === 'detail' ? 'detail' : 'master';
+          if (recordId) state.selectedRecordId = recordId;
+          persistPrefs_();
+          render_();
+        },
+        markDirty: markDirty_,
+        getDirtyChanges: getDirtyList_,
+        clearDirty: function () { state.dirtyMap = {}; render_(); },
+        saveChanges: triggerSave_,
+        exportCsv: triggerExport_,
+        getState: function () {
+          return {
+            tableId: tableId,
+            search: state.search,
+            filters: Object.assign({}, state.filters),
+            sortBy: state.sortBy,
+            sortDir: state.sortDir,
+            page: state.page,
+            pageSize: state.pageSize,
+            viewMode: state.viewMode,
+            selectedRecordId: state.selectedRecordId,
+            dirtyCount: getDirtyList_().length,
+            filteredCount: getFilteredRows_().length,
+            roleCode: state.roleCode,
+            userTeamCode: state.userTeamCode,
+            periodStatus: state.periodStatus
+          };
+        }
+      });
+    }
+
+    global.MukesraTable = Object.freeze({
+      VERIFIER_TEAMS: VERIFIER_TEAMS,
+      PAGE_SIZES: PAGE_SIZES,
+      buildCsvContent: buildCsvContent,
+      getSampleMasterDataset: getSampleMasterDataset,
+      create: create
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

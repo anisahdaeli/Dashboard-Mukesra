@@ -126,10 +126,10 @@
        data-server-timestamp="<?= serverTimestamp ?>">
 
     <div id="app-shell">
-      <aside id="app-sidebar" aria-label="Navigasi Utama"></aside>
+      <aside id="app-sidebar" aria-label="Navigasi Utama"><?!= includeOptional('Component_Sidebar') ?></aside>
 
       <div id="app-workspace">
-        <header id="app-header"></header>
+        <header id="app-header"><?!= includeOptional('Component_Navbar') ?></header>
 
         <main id="app-main" tabindex="-1">
           <?!= includeOptional('Page_Login') ?>
@@ -160,6 +160,12 @@
     <div id="app-modal-container" aria-live="polite"></div>
     <div id="app-toast-container" aria-live="polite" aria-atomic="true"></div>
     <div id="app-loading-overlay" hidden aria-hidden="true"></div>
+
+    <?!= includeOptional('Component_Modal') ?>
+    <?!= includeOptional('Component_Form') ?>
+    <?!= includeOptional('Component_Table') ?>
+    <?!= includeOptional('Component_Loading') ?>
+    <?!= includeOptional('Component_Toast') ?>
   </div>
 
   <script>

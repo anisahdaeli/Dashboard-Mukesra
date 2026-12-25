@@ -1,0 +1,339 @@
+<style id="styles-responsive">
+  /* =========================================================================
+   * Styles_Responsive.html — Loading, Skeleton, State Cards, Toast, & Breakpoints
+   * Modul 4.5: Seluruh warna wajib merujuk var(--...) di Styles_Theme.html
+   * ========================================================================= */
+
+  /* Cegah horizontal overflow tingkat halaman */
+  html,
+  body,
+  #app-root,
+  #app-shell,
+  #app-workspace {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* Global Loading Overlay */
+  #app-loading-overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    background-color: var(--color-overlay);
+    z-index: var(--z-loading);
+  }
+
+  .ui-loading-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 13rem;
+    padding: var(--space-5) var(--space-6);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .ui-loading-text {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
+  /* Skeleton Loader */
+  .ui-skeleton-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) 0;
+  }
+
+  .ui-skeleton-line {
+    height: 1rem;
+    width: 100%;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-border-subtle);
+    animation: ui-pulse 1.4s ease-in-out infinite;
+  }
+
+  .ui-skeleton-line--title {
+    height: 1.5rem;
+    width: 45%;
+  }
+
+  @keyframes ui-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  /* Empty & Error State Cards */
+  .ui-state-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-6);
+    text-align: center;
+    background-color: var(--color-surface-alt);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-state-card--error {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    border-style: solid;
+  }
+
+  .ui-state-card__title {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
+  .ui-state-card--error .ui-state-card__title {
+    color: var(--color-danger-text);
+  }
+
+  .ui-state-card__message {
+    margin: 0;
+    max-width: 34rem;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  /* Toast Stack */
+  #app-toast-container {
+    position: fixed;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(24rem, calc(100vw - 2rem));
+    z-index: var(--z-toast);
+    pointer-events: none;
+  }
+
+  .ui-toast {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-secondary);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    pointer-events: auto;
+  }
+
+  .ui-toast--success {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    border-left-color: var(--color-success);
+    color: var(--color-success-text);
+  }
+
+  .ui-toast--warning {
+    background-color: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    border-left-color: var(--color-warning);
+    color: var(--color-warning-text);
+  }
+
+  .ui-toast--error {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    border-left-color: var(--color-danger);
+    color: var(--color-danger-text);
+  }
+
+  .ui-toast--info {
+    background-color: var(--color-info-bg);
+    border-color: var(--color-info-border);
+    border-left-color: var(--color-accent);
+    color: var(--color-info-text);
+  }
+
+  .ui-toast__content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ui-toast__title {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    margin-bottom: 2px;
+  }
+
+  .ui-toast__message {
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .ui-toast__close {
+    flex-shrink: 0;
+    padding: 0;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: var(--font-size-lg);
+    line-height: 1;
+    cursor: pointer;
+    color: inherit;
+    background-color: transparent;
+    border: 0;
+  }
+
+  /* Breakpoint Tablet (<= 1023px) */
+  @media (max-width: 1023px) {
+    #app-sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: var(--sidebar-width);
+      min-width: var(--sidebar-width);
+      transform: translateX(-100%);
+      box-shadow: var(--shadow-lg);
+    }
+
+    #app-sidebar.app-sidebar--collapsed {
+      width: var(--sidebar-width);
+      min-width: var(--sidebar-width);
+    }
+
+    #app-sidebar.app-sidebar--collapsed .sidebar-brand__identity,
+    #app-sidebar.app-sidebar--collapsed .sidebar-group__label,
+    #app-sidebar.app-sidebar--collapsed .sidebar-link__label,
+    #app-sidebar.app-sidebar--collapsed .sidebar-link__pill,
+    #app-sidebar.app-sidebar--collapsed .sidebar-footer__version {
+      display: initial;
+    }
+
+    #app-sidebar.app-sidebar--collapsed .sidebar-link {
+      justify-content: flex-start;
+    }
+
+    #app-sidebar.app-sidebar--mobile-open {
+      transform: translateX(0);
+    }
+
+    .sidebar-backdrop:not([hidden]) {
+      display: block;
+    }
+
+    #sidebar-collapse-btn {
+      display: none;
+    }
+
+    .sidebar-mobile-close {
+      display: inline-flex;
+    }
+
+    .navbar-menu-toggle {
+      display: inline-flex;
+    }
+
+    .navbar-root {
+      padding: var(--space-2) var(--space-4);
+    }
+
+    #app-main {
+      padding: var(--space-4);
+    }
+
+    .ui-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ui-detail-identity-grid,
+    .ui-detail-teams-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* Breakpoint Mobile (<= 767px) */
+  @media (max-width: 767px) {
+    .navbar-root {
+      padding: var(--space-2) var(--space-3);
+      gap: var(--space-2);
+    }
+
+    .navbar-center {
+      order: 3;
+      width: 100%;
+    }
+
+    .navbar-user {
+      display: none;
+    }
+
+    #app-main {
+      padding: var(--space-3);
+    }
+
+    .ui-kpi-grid,
+    .ui-form-grid,
+    .ui-detail-identity-grid,
+    .ui-detail-teams-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .ui-card__body,
+    .ui-card__header,
+    .ui-card__footer,
+    .ui-modal__body,
+    .ui-modal__header,
+    .ui-modal__footer {
+      padding-left: var(--space-3);
+      padding-right: var(--space-3);
+    }
+
+    .ui-modal {
+      max-height: 94vh;
+    }
+
+    #app-toast-container {
+      right: var(--space-2);
+      left: var(--space-2);
+      bottom: var(--space-2);
+      width: auto;
+    }
+  }
+
+  /* Layar sangat sempit (< 640px): lepaskan kolom sticky kiri agar tabel tetap dapat di-scroll */
+  @media (max-width: 639px) {
+    .ui-table__col--sticky-no,
+    .ui-table__col--sticky-nip,
+    .ui-table__col--sticky-nama {
+      position: static;
+      left: auto;
+      border-right: 1px solid var(--color-border-subtle);
+    }
+
+    .ui-table thead th.ui-table__col--sticky-no,
+    .ui-table thead th.ui-table__col--sticky-nip,
+    .ui-table thead th.ui-table__col--sticky-nama {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-sticky);
+    }
+  }
+</style>

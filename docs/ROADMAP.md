@@ -79,11 +79,11 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **4.1** | Theme & color palette terpusat | `Styles_Theme.html`, `Styles_Base.html` | Seluruh token di `UI_GUIDELINES.md`; tidak ada hex hardcode di file lain |
-| **4.2** | Sidebar & navbar dinamis | `Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html` | Menu tampil sesuai role; indikator periode aktif di header |
-| **4.3** | Button, card, modal, & form | `Component_Modal.html`, `Component_Form.html`, `Styles_Components.html` | Komponen reusable teruji di semua halaman uji |
-| **4.4** | Spreadsheet table component | `Component_Table.html`, `Styles_Table.html` | 16 fitur wajib tabel (freeze header/NIP/Nama, search, filter, sort, pagination, unsaved indicator) |
-| **4.5** | Responsive layout, loading, & toast | `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html` | Loading/empty/error state & toast notifikasi konsisten |
+| **4.1** | Theme & color palette terpusat **`[COMPLETED]`** | `Styles_Theme.html`, `Styles_Base.html` | Seluruh token di `UI_GUIDELINES.md`; tidak ada hex hardcode di file lain (`TC-UI-4.1-01`–`05` `PASS`) |
+| **4.2** | Sidebar & navbar dinamis **`[COMPLETED]`** | `Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html` | Menu tampil sesuai role; indikator periode aktif di header (`TC-UI-4.2-01`–`03` `PASS`) |
+| **4.3** | Button, card, modal, & form **`[COMPLETED]`** | `Component_Modal.html`, `Component_Form.html`, `Styles_Components.html` | Komponen reusable teruji di semua halaman uji (`TC-UI-4.3-01`–`03` `PASS`) |
+| **4.4** | Spreadsheet table component **`[COMPLETED]`** | `Component_Table.html`, `Styles_Table.html` | 16 fitur wajib tabel (`TC-UI-4.4-01`–`03` `PASS`) |
+| **4.5** | Responsive layout, loading, & toast **`[COMPLETED]`** | `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html` | Loading/empty/error state & toast notifikasi konsisten (`TC-UI-4.5-01`–`03` `PASS`) |
 
 ### Fase 5 — Master Data Management (6 Modul)
 **Tujuan**: Membangun pengelolaan data Pegawai, Pensiun, Mutasi, dan KP. **Agent Utama**: `06`. **Status Blocker**: Modul `5.1`–`5.4` & `5.6` bebas blocker; hanya **Modul `5.5` (KP)** menunggu konfirmasi mentor `OPEN-02`.

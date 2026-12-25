@@ -1,0 +1,363 @@
+<div id="ui-modal-backdrop" class="ui-modal-backdrop" role="presentation" hidden>
+  <div id="ui-modal-dialog"
+       class="ui-modal ui-modal--md"
+       role="dialog"
+       aria-modal="true"
+       aria-labelledby="ui-modal-title"
+       aria-describedby="ui-modal-description"
+       tabindex="-1">
+    <div class="ui-modal__header">
+      <h3 id="ui-modal-title" class="ui-modal__title">Konfirmasi</h3>
+      <button type="button"
+              id="ui-modal-close"
+              class="ui-modal__close"
+              aria-label="Tutup dialog">&times;</button>
+    </div>
+    <div class="ui-modal__body">
+      <p id="ui-modal-description" class="ui-modal__description"></p>
+      <div id="ui-modal-custom-body"></div>
+      <div id="ui-modal-reason-wrap" class="ui-field" hidden>
+        <label id="ui-modal-reason-label" for="ui-modal-reason-input" class="ui-label">
+          Alasan / Catatan
+          <span class="ui-label__required" aria-hidden="true">*</span>
+        </label>
+        <textarea id="ui-modal-reason-input"
+                  class="ui-textarea"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Tuliskan alasan atau catatan..."></textarea>
+        <div id="ui-modal-reason-error" class="ui-field__error" role="alert" hidden></div>
+      </div>
+    </div>
+    <div class="ui-modal__footer">
+      <button type="button" id="ui-modal-cancel" class="ui-btn ui-btn--outline">Batal</button>
+      <button type="button" id="ui-modal-confirm" class="ui-btn ui-btn--primary">Konfirmasi</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /**
+   * Komponen Modal / Dialog reusable (aksesibel, focus trap, Escape, konfirmasi beralasan).
+   * Fase 4 — UI/UX Design System · Modul 4.3 (Button, Card, Modal, dan Form)
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      open: false,
+      requireReason: false,
+      minReasonLength: 3,
+      closeOnBackdrop: true,
+      resolver: null,
+      lastFocused: null,
+      onConfirm: null,
+      onCancel: null
+    };
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function clearChildren_(el) {
+      while (el && el.firstChild) {
+        el.removeChild(el.firstChild);
+      }
+    }
+
+    function getFocusableElements_() {
+      var dialog = byId('ui-modal-dialog');
+      if (!dialog || typeof dialog.querySelectorAll !== 'function') {
+        return [];
+      }
+      var list = dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      var result = [];
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!el.disabled && !el.hidden) {
+          result.push(el);
+        }
+      }
+      return result;
+    }
+
+    function finalizeClose_(result) {
+      if (!state.open) {
+        return;
+      }
+      var backdrop = byId('ui-modal-backdrop');
+      var customBody = byId('ui-modal-custom-body');
+      var reasonWrap = byId('ui-modal-reason-wrap');
+      var reasonError = byId('ui-modal-reason-error');
+      var reasonInput = byId('ui-modal-reason-input');
+
+      state.open = false;
+      if (backdrop) {
+        backdrop.hidden = true;
+      }
+      if (reasonWrap) {
+        reasonWrap.hidden = true;
+      }
+      if (reasonError) {
+        reasonError.textContent = '';
+        reasonError.hidden = true;
+      }
+      if (reasonInput) {
+        reasonInput.value = '';
+      }
+      clearChildren_(customBody);
+
+      var resolver = state.resolver;
+      var lastFocused = state.lastFocused;
+      var onCancel = state.onCancel;
+      state.resolver = null;
+      state.lastFocused = null;
+      state.onConfirm = null;
+      state.onCancel = null;
+
+      if (lastFocused && typeof lastFocused.focus === 'function') {
+        try {
+          lastFocused.focus();
+        } catch (e) {
+          // Abaikan jika elemen pemicu sudah dilepas dari DOM.
+        }
+      }
+
+      if ((!result || !result.confirmed) && typeof onCancel === 'function') {
+        onCancel(result);
+      }
+      if (typeof resolver === 'function') {
+        resolver(result);
+      }
+    }
+
+    function handleConfirmClick_() {
+      if (!state.open) {
+        return;
+      }
+      var reasonInput = byId('ui-modal-reason-input');
+      var reasonError = byId('ui-modal-reason-error');
+      var reason = reasonInput ? String(reasonInput.value || '').trim() : '';
+
+      if (state.requireReason && reason.length < state.minReasonLength) {
+        if (reasonError) {
+          reasonError.textContent = 'Alasan wajib diisi minimal ' + state.minReasonLength + ' karakter.';
+          reasonError.hidden = false;
+        }
+        if (reasonInput && typeof reasonInput.focus === 'function') {
+          reasonInput.focus();
+        }
+        return;
+      }
+
+      var onConfirm = state.onConfirm;
+      var payload = { confirmed: true, reason: reason };
+      if (typeof onConfirm === 'function') {
+        var keepOpen = onConfirm(payload) === false;
+        if (keepOpen) {
+          return;
+        }
+      }
+      finalizeClose_(payload);
+    }
+
+    function handleKeydown_(event) {
+      if (!state.open || !event) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+        finalizeClose_({ confirmed: false, reason: '' });
+        return;
+      }
+      if (event.key === 'Tab') {
+        var focusable = getFocusableElements_();
+        if (!focusable.length) {
+          return;
+        }
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        var active = global.document ? global.document.activeElement : null;
+        if (event.shiftKey && active === first) {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          if (typeof last.focus === 'function') last.focus();
+        } else if (!event.shiftKey && active === last) {
+          if (typeof event.preventDefault === 'function') event.preventDefault();
+          if (typeof first.focus === 'function') first.focus();
+        }
+      }
+    }
+
+    function open(options) {
+      init();
+      var opts = options || {};
+      var backdrop = byId('ui-modal-backdrop');
+      var dialog = byId('ui-modal-dialog');
+      var titleEl = byId('ui-modal-title');
+      var descEl = byId('ui-modal-description');
+      var customBody = byId('ui-modal-custom-body');
+      var reasonWrap = byId('ui-modal-reason-wrap');
+      var reasonLabel = byId('ui-modal-reason-label');
+      var reasonInput = byId('ui-modal-reason-input');
+      var reasonError = byId('ui-modal-reason-error');
+      var cancelBtn = byId('ui-modal-cancel');
+      var confirmBtn = byId('ui-modal-confirm');
+
+      if (state.open) {
+        finalizeClose_({ confirmed: false, reason: '' });
+      }
+
+      state.lastFocused = global.document ? global.document.activeElement : null;
+      state.open = true;
+      state.requireReason = Boolean(opts.requireReason);
+      state.minReasonLength = (typeof opts.minReasonLength === 'number' && opts.minReasonLength >= 1)
+        ? opts.minReasonLength
+        : 3;
+      state.closeOnBackdrop = opts.closeOnBackdrop !== false;
+      state.onConfirm = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+      state.onCancel = typeof opts.onCancel === 'function' ? opts.onCancel : null;
+
+      if (dialog) {
+        var size = opts.size === 'sm' || opts.size === 'lg' ? opts.size : 'md';
+        dialog.className = 'ui-modal ui-modal--' + size;
+      }
+      if (titleEl) {
+        titleEl.textContent = opts.title || 'Konfirmasi';
+      }
+      if (descEl) {
+        descEl.textContent = opts.message || '';
+        descEl.hidden = !opts.message;
+      }
+      clearChildren_(customBody);
+      if (customBody && opts.bodyNode) {
+        customBody.appendChild(opts.bodyNode);
+      }
+
+      if (reasonWrap) {
+        reasonWrap.hidden = !state.requireReason;
+      }
+      if (reasonLabel && opts.reasonLabel) {
+        reasonLabel.textContent = opts.reasonLabel;
+      }
+      if (reasonInput) {
+        reasonInput.value = opts.initialReason || '';
+        reasonInput.placeholder = opts.reasonPlaceholder || 'Tuliskan alasan atau catatan...';
+      }
+      if (reasonError) {
+        reasonError.textContent = '';
+        reasonError.hidden = true;
+      }
+
+      if (cancelBtn) {
+        cancelBtn.hidden = opts.hideCancel === true;
+        cancelBtn.textContent = opts.cancelLabel || 'Batal';
+      }
+      if (confirmBtn) {
+        var variant = opts.confirmVariant || 'primary';
+        confirmBtn.className = 'ui-btn ui-btn--' + variant;
+        confirmBtn.textContent = opts.confirmLabel || 'Konfirmasi';
+        confirmBtn.disabled = false;
+      }
+
+      if (backdrop) {
+        backdrop.hidden = false;
+      }
+
+      if (state.requireReason && reasonInput && typeof reasonInput.focus === 'function') {
+        reasonInput.focus();
+      } else if (confirmBtn && typeof confirmBtn.focus === 'function') {
+        confirmBtn.focus();
+      } else if (dialog && typeof dialog.focus === 'function') {
+        dialog.focus();
+      }
+
+      return new Promise(function (resolve) {
+        state.resolver = resolve;
+      });
+    }
+
+    function confirm(options) {
+      var opts = options || {};
+      return open({
+        title: opts.title || 'Konfirmasi Tindakan',
+        message: opts.message || 'Apakah Anda yakin ingin melanjutkan?',
+        size: opts.size || 'sm',
+        confirmLabel: opts.confirmLabel || 'Ya, Lanjutkan',
+        cancelLabel: opts.cancelLabel || 'Batal',
+        confirmVariant: opts.confirmVariant || 'primary',
+        requireReason: Boolean(opts.requireReason),
+        minReasonLength: opts.minReasonLength || 3,
+        reasonLabel: opts.reasonLabel,
+        reasonPlaceholder: opts.reasonPlaceholder,
+        initialReason: opts.initialReason,
+        bodyNode: opts.bodyNode,
+        onConfirm: opts.onConfirm,
+        onCancel: opts.onCancel
+      });
+    }
+
+    function alert(options) {
+      var opts = (typeof options === 'string') ? { message: options } : (options || {});
+      return open({
+        title: opts.title || 'Informasi',
+        message: opts.message || '',
+        size: opts.size || 'sm',
+        confirmLabel: opts.confirmLabel || 'Tutup',
+        confirmVariant: opts.confirmVariant || 'primary',
+        hideCancel: true
+      });
+    }
+
+    function close(result) {
+      finalizeClose_(result || { confirmed: false, reason: '' });
+    }
+
+    function init() {
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+
+      var closeBtn = byId('ui-modal-close');
+      var cancelBtn = byId('ui-modal-cancel');
+      var confirmBtn = byId('ui-modal-confirm');
+      var backdrop = byId('ui-modal-backdrop');
+
+      if (closeBtn) {
+        closeBtn.addEventListener('click', function () {
+          finalizeClose_({ confirmed: false, reason: '' });
+        });
+      }
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', function () {
+          finalizeClose_({ confirmed: false, reason: '' });
+        });
+      }
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', handleConfirmClick_);
+      }
+      if (backdrop) {
+        backdrop.addEventListener('click', function (event) {
+          if (state.closeOnBackdrop && event && event.target === backdrop) {
+            finalizeClose_({ confirmed: false, reason: '' });
+          }
+        });
+      }
+      if (global.document && typeof global.document.addEventListener === 'function') {
+        global.document.addEventListener('keydown', handleKeydown_);
+      }
+    }
+
+    global.MukesraModal = Object.freeze({
+      init: init,
+      open: open,
+      confirm: confirm,
+      alert: alert,
+      close: close,
+      isOpen: function () { return state.open; }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

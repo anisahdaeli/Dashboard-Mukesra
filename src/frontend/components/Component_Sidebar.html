@@ -1,0 +1,419 @@
+<div id="sidebar-backdrop" class="sidebar-backdrop" hidden aria-hidden="true"></div>
+<div id="sidebar-root" class="sidebar-inner">
+  <div class="sidebar-brand">
+    <div class="sidebar-brand__identity">
+      <span class="sidebar-brand__mark" aria-hidden="true">DM</span>
+      <div class="sidebar-brand__text">
+        <span class="sidebar-brand__title">DAMUS BRIN</span>
+        <span class="sidebar-brand__subtitle">Dashboard Mukesra</span>
+      </div>
+    </div>
+    <button type="button"
+            id="sidebar-collapse-btn"
+            class="sidebar-icon-btn"
+            aria-label="Ciutkan atau bentangkan sidebar"
+            aria-expanded="true"
+            title="Ciutkan sidebar">&laquo;</button>
+    <button type="button"
+            id="sidebar-mobile-close-btn"
+            class="sidebar-icon-btn sidebar-mobile-close"
+            aria-label="Tutup menu navigasi">&times;</button>
+  </div>
+
+  <nav id="sidebar-nav" class="sidebar-nav" aria-label="Menu Aplikasi">
+    <div id="sidebar-menu-groups"></div>
+  </nav>
+
+  <div id="sidebar-footer" class="sidebar-footer">
+    <span id="sidebar-role-badge" class="sidebar-footer__role">Belum Masuk</span>
+    <span id="sidebar-version-label" class="sidebar-footer__version">Versi aplikasi</span>
+  </div>
+</div>
+
+<script>
+  /**
+   * Komponen Sidebar dinamis berbasis allowedMenus RBAC untuk Dashboard Mukesra BRIN.
+   * Fase 4 — UI/UX Design System · Modul 4.2 (Sidebar dan Navbar)
+   */
+  (function (global) {
+    'use strict';
+
+    var COLLAPSE_STORAGE_KEY = 'mukesra.sidebarCollapsed';
+    var GROUP_ORDER = [
+      'UTAMA',
+      'PEMBERHENTIAN',
+      'MUTASI',
+      'KP',
+      'VERIFIKASI',
+      'DATA',
+      'ANALISIS',
+      'PENGATURAN'
+    ];
+    var GROUP_LABELS = {
+      UTAMA: 'Utama',
+      PEMBERHENTIAN: 'Pemberhentian',
+      MUTASI: 'Mutasi',
+      KP: 'Kenaikan Pangkat',
+      VERIFIKASI: 'Verifikasi',
+      DATA: 'Data & Import',
+      ANALISIS: 'Analisis & Histori',
+      PENGATURAN: 'Pengaturan'
+    };
+    var MENU_CODES = {
+      dashboard: 'DB',
+      pensiun: 'PS',
+      mutasi: 'MT',
+      'mutasi-input': 'IM',
+      kp: 'KP',
+      'kp-input': 'IK',
+      verification: 'VF',
+      import: 'UP',
+      reports: 'LP',
+      periods: 'PR',
+      notifications: 'NT',
+      'settings-users': 'US',
+      'settings-rbac': 'RB',
+      'settings-periods': 'SP',
+      'settings-status': 'ST',
+      'settings-audit': 'AL'
+    };
+
+    var state = {
+      initialized: false,
+      menus: [],
+      activePage: 'dashboard',
+      collapsed: false,
+      mobileOpen: false,
+      unreadCount: 0,
+      navigateHandler: null
+    };
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function readCollapsedPref_() {
+      try {
+        if (global.localStorage) {
+          return global.localStorage.getItem(COLLAPSE_STORAGE_KEY) === 'true';
+        }
+      } catch (e) {
+        // Abaikan bila localStorage tidak tersedia.
+      }
+      return false;
+    }
+
+    function writeCollapsedPref_(collapsed) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(COLLAPSE_STORAGE_KEY, collapsed ? 'true' : 'false');
+        }
+      } catch (e) {
+        // Abaikan bila localStorage diblokir.
+      }
+    }
+
+    function clearChildren_(el) {
+      while (el && el.firstChild) {
+        el.removeChild(el.firstChild);
+      }
+    }
+
+    function updateActiveClasses_() {
+      var container = byId('sidebar-menu-groups');
+      if (!container || typeof container.querySelectorAll !== 'function') {
+        return;
+      }
+      var buttons = container.querySelectorAll('.sidebar-link');
+      for (var i = 0; i < buttons.length; i++) {
+        var btn = buttons[i];
+        var page = btn.getAttribute('data-page') || btn.getAttribute('data-menu-id') || '';
+        var isActive = page === state.activePage;
+        if (isActive) {
+          if (btn.classList && typeof btn.classList.add === 'function') {
+            btn.classList.add('sidebar-link--active');
+          } else {
+            btn.className = 'sidebar-link sidebar-link--active';
+          }
+          btn.setAttribute('aria-current', 'page');
+        } else {
+          if (btn.classList && typeof btn.classList.remove === 'function') {
+            btn.classList.remove('sidebar-link--active');
+          } else {
+            btn.className = 'sidebar-link';
+          }
+          if (typeof btn.removeAttribute === 'function') {
+            btn.removeAttribute('aria-current');
+          } else {
+            btn.setAttribute('aria-current', '');
+          }
+        }
+      }
+    }
+
+    function renderMenus_() {
+      var container = byId('sidebar-menu-groups');
+      if (!container || !global.document) {
+        return;
+      }
+      clearChildren_(container);
+
+      var sorted = state.menus.slice().sort(function (a, b) {
+        return (a.sortOrder || 0) - (b.sortOrder || 0);
+      });
+
+      var grouped = {};
+      var extraGroups = [];
+      for (var i = 0; i < sorted.length; i++) {
+        var item = sorted[i];
+        if (!item || !item.menuId) {
+          continue;
+        }
+        var g = String(item.group || 'UTAMA').toUpperCase();
+        if (!grouped[g]) {
+          grouped[g] = [];
+          if (GROUP_ORDER.indexOf(g) === -1) {
+            extraGroups.push(g);
+          }
+        }
+        grouped[g].push(item);
+      }
+
+      var orderedGroups = GROUP_ORDER.concat(extraGroups);
+      for (var gIdx = 0; gIdx < orderedGroups.length; gIdx++) {
+        var groupKey = orderedGroups[gIdx];
+        var items = grouped[groupKey];
+        if (!items || !items.length) {
+          continue;
+        }
+
+        var groupEl = global.document.createElement('div');
+        groupEl.className = 'sidebar-group';
+        groupEl.setAttribute('data-group', groupKey);
+
+        var heading = global.document.createElement('div');
+        heading.className = 'sidebar-group__label';
+        heading.textContent = GROUP_LABELS[groupKey] || groupKey;
+        groupEl.appendChild(heading);
+
+        for (var j = 0; j < items.length; j++) {
+          var menu = items[j];
+          var pageId = menu.page || menu.menuId;
+          var btn = global.document.createElement('button');
+          btn.type = 'button';
+          btn.className = pageId === state.activePage
+            ? 'sidebar-link sidebar-link--active'
+            : 'sidebar-link';
+          btn.setAttribute('data-menu-id', menu.menuId);
+          btn.setAttribute('data-page', pageId);
+          btn.setAttribute('title', menu.label || menu.menuId);
+          if (pageId === state.activePage) {
+            btn.setAttribute('aria-current', 'page');
+          }
+
+          var codeEl = global.document.createElement('span');
+          codeEl.className = 'sidebar-link__code';
+          codeEl.setAttribute('aria-hidden', 'true');
+          codeEl.textContent = MENU_CODES[menu.menuId] || String(menu.label || menu.menuId).slice(0, 2).toUpperCase();
+          btn.appendChild(codeEl);
+
+          var labelEl = global.document.createElement('span');
+          labelEl.className = 'sidebar-link__label';
+          labelEl.textContent = menu.label || menu.menuId;
+          btn.appendChild(labelEl);
+
+          if (menu.isProvisional && menu.openDecision) {
+            var pillEl = global.document.createElement('span');
+            pillEl.className = 'sidebar-link__pill';
+            pillEl.textContent = menu.openDecision;
+            btn.appendChild(pillEl);
+          }
+
+          if (menu.menuId === 'notifications' && state.unreadCount > 0) {
+            var countEl = global.document.createElement('span');
+            countEl.className = 'sidebar-link__count';
+            countEl.textContent = state.unreadCount > 99 ? '99+' : String(state.unreadCount);
+            btn.appendChild(countEl);
+          }
+
+          (function (targetPage, targetMenu) {
+            btn.addEventListener('click', function () {
+              closeMobile();
+              if (typeof state.navigateHandler === 'function') {
+                state.navigateHandler(targetPage, targetMenu);
+              }
+            });
+          })(pageId, menu);
+
+          groupEl.appendChild(btn);
+        }
+
+        container.appendChild(groupEl);
+      }
+    }
+
+    function applyCollapsedState_() {
+      var aside = byId('app-sidebar');
+      var collapseBtn = byId('sidebar-collapse-btn');
+      if (aside) {
+        if (aside.classList && typeof aside.classList.toggle === 'function') {
+          aside.classList.toggle('app-sidebar--collapsed', state.collapsed);
+        } else {
+          aside.setAttribute('data-collapsed', state.collapsed ? 'true' : 'false');
+        }
+      }
+      if (collapseBtn) {
+        collapseBtn.setAttribute('aria-expanded', state.collapsed ? 'false' : 'true');
+        collapseBtn.setAttribute('title', state.collapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar');
+        collapseBtn.textContent = state.collapsed ? '\u00BB' : '\u00AB';
+      }
+    }
+
+    function applyMobileState_() {
+      var aside = byId('app-sidebar');
+      var backdrop = byId('sidebar-backdrop');
+      var toggle = byId('navbar-menu-toggle');
+      if (aside) {
+        if (aside.classList && typeof aside.classList.toggle === 'function') {
+          aside.classList.toggle('app-sidebar--mobile-open', state.mobileOpen);
+        } else {
+          aside.setAttribute('data-mobile-open', state.mobileOpen ? 'true' : 'false');
+        }
+      }
+      if (backdrop) {
+        backdrop.hidden = !state.mobileOpen;
+      }
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', state.mobileOpen ? 'true' : 'false');
+      }
+    }
+
+    function setMenus(allowedMenus, activePage) {
+      state.menus = Array.isArray(allowedMenus) ? allowedMenus.slice() : [];
+      if (typeof activePage === 'string' && activePage) {
+        state.activePage = activePage;
+      }
+      renderMenus_();
+    }
+
+    function setActivePage(pageId) {
+      if (typeof pageId === 'string' && pageId) {
+        state.activePage = pageId;
+        updateActiveClasses_();
+      }
+    }
+
+    function setCollapsed(collapsed) {
+      state.collapsed = Boolean(collapsed);
+      writeCollapsedPref_(state.collapsed);
+      applyCollapsedState_();
+    }
+
+    function toggleCollapsed() {
+      setCollapsed(!state.collapsed);
+      return state.collapsed;
+    }
+
+    function openMobile() {
+      state.mobileOpen = true;
+      applyMobileState_();
+    }
+
+    function closeMobile() {
+      state.mobileOpen = false;
+      applyMobileState_();
+    }
+
+    function toggleMobile() {
+      state.mobileOpen = !state.mobileOpen;
+      applyMobileState_();
+      return state.mobileOpen;
+    }
+
+    function setRoleInfo(role, user, appVersion) {
+      var roleEl = byId('sidebar-role-badge');
+      var versionEl = byId('sidebar-version-label');
+      if (roleEl) {
+        if (role && (role.roleName || role.roleCode)) {
+          var suffix = (user && user.teamCode) ? (' · ' + user.teamCode) : '';
+          roleEl.textContent = (role.roleName || role.roleCode) + suffix;
+        } else {
+          roleEl.textContent = 'Belum Masuk';
+        }
+      }
+      if (versionEl && typeof appVersion === 'string' && appVersion) {
+        versionEl.textContent = 'Versi ' + appVersion;
+      }
+    }
+
+    function setUnreadCount(count) {
+      var num = Number(count);
+      state.unreadCount = (Number.isFinite(num) && num > 0) ? Math.floor(num) : 0;
+      renderMenus_();
+    }
+
+    function onNavigate(handler) {
+      state.navigateHandler = typeof handler === 'function' ? handler : null;
+    }
+
+    function init(options) {
+      var opts = options || {};
+      if (typeof opts.onNavigate === 'function') {
+        state.navigateHandler = opts.onNavigate;
+      }
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+      state.collapsed = readCollapsedPref_();
+      applyCollapsedState_();
+      applyMobileState_();
+
+      var collapseBtn = byId('sidebar-collapse-btn');
+      if (collapseBtn) {
+        collapseBtn.addEventListener('click', function () {
+          toggleCollapsed();
+        });
+      }
+
+      var closeBtn = byId('sidebar-mobile-close-btn');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', function () {
+          closeMobile();
+        });
+      }
+
+      var backdrop = byId('sidebar-backdrop');
+      if (backdrop) {
+        backdrop.addEventListener('click', function () {
+          closeMobile();
+        });
+      }
+
+      if (global.document && typeof global.document.addEventListener === 'function') {
+        global.document.addEventListener('keydown', function (event) {
+          if (event && event.key === 'Escape' && state.mobileOpen) {
+            closeMobile();
+          }
+        });
+      }
+    }
+
+    global.MukesraSidebar = Object.freeze({
+      init: init,
+      setMenus: setMenus,
+      setActivePage: setActivePage,
+      getActivePage: function () { return state.activePage; },
+      setCollapsed: setCollapsed,
+      toggleCollapsed: toggleCollapsed,
+      isCollapsed: function () { return state.collapsed; },
+      openMobile: openMobile,
+      closeMobile: closeMobile,
+      toggleMobile: toggleMobile,
+      isMobileOpen: function () { return state.mobileOpen; },
+      setRoleInfo: setRoleInfo,
+      setUnreadCount: setUnreadCount,
+      onNavigate: onNavigate
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

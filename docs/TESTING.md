@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; **Fase 4 (`IN_PROGRESS`):** `4.1` (`COMPLETED`); modul `4.2`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; **Fase 4 (`COMPLETED`):** `4.1`–`4.5`; modul `5.1`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -324,3 +324,45 @@ Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan Powe
 | `TC-UI-4.1-03` | Audit anti-hex seluruh repository `src/` (`ADR-006`) (`C1`) | **`PASS`**: seluruh file `.html` dan `.gs` di bawah `src/` dipindai; hanya `Styles_Theme.html` yang memuat literal warna hex (`0` pelanggaran di file lain) | `PASS` |
 | `TC-UI-4.1-04` | Integrasi render `Code.gs` `doGet()` + `includeOptional()`, keunikan DOM `id`, regresi 14 suite, & build flatten (`D1`–`D2`) | **`PASS`**: `Styles_Theme` dimuat sebelum `Styles_Base`, `Styles_Login`, dan `entry-shell-fallback` (`0` scriptlet tersisa, `0` duplikat HTML `id`). Regresi **`14` suite: `168/168 PASS`** (`0 fail, 0 skipped`, 648,99 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 18 file .gs, 9 file .html` (`28` file di `D:\MUKESRA\dist`) | `PASS` |
 | `TC-UI-4.1-05` | Manual test visual & computed CSS di browser Web App DEV (halaman Login & Manajemen Pengguna) | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error merah di Console) | `PASS` |
+
+---
+
+## 20. Log Pengujian Aktual — Fase 4 Modul 4.2 (`Sidebar & Navbar Dinamis`)
+
+Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`**:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-UI-4.2-01` | Validasi CSS `Styles_Layout.html` (wrapper `<style id="styles-layout">`, kurung seimbang, `0` hex, token valid) | **`PASS`** (`Test_UI_Navigation_Layout.mock.test.js` `4.2-A1`) | `PASS` |
+| `TC-UI-4.2-02` | Filter menu RBAC (`SUPER_ADMIN` `16`, `ADMIN` `15`, `TIM_MUKESRA` `14`, `VERIFIKATOR_BMNP` `8`, badge `OPEN-02`, `aria-current="page"`), collapse `localStorage`, drawer `Escape`/backdrop, Navbar periode (`AKTIF`/`ARSIP`/`null`), unread badge, logout, & guard `MukesraRouter` | **`4/4 PASS`** (`4.2-B1`, `4.2-B2`, `4.2-C1`, `4.2-D1`) | `PASS` |
+| `TC-UI-4.2-03` | Manual test visual Sidebar, Navbar, indikator periode, & navigasi lintas role di Web App DEV | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh uji coba di browser lulus) | `PASS` |
+
+---
+
+## 21. Log Pengujian Aktual — Fase 4 Modul 4.3 (`Button, Card, Modal, & Form`)
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-UI-4.3-01` | Validasi CSS `Styles_Components.html` (`0` hex, kurung seimbang, token valid) | **`PASS`** (`Test_UI_Components_Modal_Form.mock.test.js` `4.3-A1`) | `PASS` |
+| `TC-UI-4.3-02` | Modal (`requireReason`, `Escape`, focus restore), Form validator (`NIP` 18 digit, email, safe URL, loading button), & kontrol verifikasi `OPEN-01` (`INVALID_STATUS_COMBINATION` guard + lock `FINAL`) | **`3/3 PASS`** (`4.3-B1`, `4.3-C1`, `4.3-C2`) | `PASS` |
+| `TC-UI-4.3-03` | Manual test interaksi Modal, Toast, & Form di browser Web App DEV | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh uji coba di browser lulus) | `PASS` |
+
+---
+
+## 22. Log Pengujian Aktual — Fase 4 Modul 4.4 (`Spreadsheet Table Component`)
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-UI-4.4-01` | Validasi CSS `Styles_Table.html` (sticky header & kolom `No`/`NIP`/`Nama`, `0` hex, token valid) | **`PASS`** (`Test_UI_Spreadsheet_Table.mock.test.js` `4.4-A1`) | `PASS` |
+| `TC-UI-4.4-02` | 16 fitur wajib tabel: sticky identity/header, `NIP` mono, search, filter, sort, pagination `10/25/50/100` + `localStorage` prefs, RBAC kolom (`VERIFIKATOR_BMNP` hanya edit `BMNP`), proteksi `ARSIP`/`FINAL`, *Mode Detail Pegawai* (6 kartu tim), export CSV teks NIP/No HP/LKSDM, dirty bar + konfirmasi Modal + Toast, loading/error/empty | **`4/4 PASS`** (`4.4-B1`–`4.4-B4`) | `PASS` |
+| `TC-UI-4.4-03` | Manual test scroll horizontal/vertikal, freeze kolom, Mode Detail Pegawai, & Export CSV di browser Web App DEV | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh uji coba di browser lulus) | `PASS` |
+
+---
+
+## 23. Log Pengujian Aktual — Fase 4 Modul 4.5 (`Responsive Layout, Loading, & Toast`) & Regresi Penuh Fase 4
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-UI-4.5-01` | Audit seluruh `Styles_*.html` (`0` hex di luar `Styles_Theme.html`, token valid, breakpoint `1023px`/`767px`/`639px`, `overflow-x: clip`) & uji `Component_Loading` + `Component_Toast` | **`2/2 PASS`** (`Test_UI_Responsive_States_App.mock.test.js` `4.5-A1`, `4.5-B1`) | `PASS` |
+| `TC-UI-4.5-02` | E2E Fase 4 terintegrasi 18 `.gs` backend (login → `VERIFIKATOR_BMNP` 8 menu & blokir `settings-users` → `ADMIN` 15 menu & `Manajemen Pengguna` 20 user → kembali Dashboard) + regresi penuh **18 suite** + flatten `dist/` | **`PASS`**: **`185/185 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); anti-hex `src/` & `0` duplikat DOM `id` `PASS`; flatten default & `-IncludeTests` **`1 manifest (appsscript.json), 18 file .gs, 22 file .html` (`41` file)** | `PASS` |
+| `TC-UI-4.5-03` | Manual test responsif Desktop/Tablet/Mobile & Loading/Toast di Web App DEV | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh uji coba di browser lulus) | `PASS` |

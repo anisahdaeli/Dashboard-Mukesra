@@ -1,0 +1,273 @@
+<style id="styles-table">
+  /* =========================================================================
+   * Styles_Table.html — Spreadsheet Table Component (16 Fitur Wajib)
+   * Modul 4.4: Seluruh warna wajib merujuk var(--...) di Styles_Theme.html
+   * ========================================================================= */
+
+  .ui-table-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: var(--space-4);
+    min-width: 0;
+  }
+
+  .ui-table-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .ui-table-title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
+  .ui-table-subtitle {
+    margin: 2px 0 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .ui-table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ui-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .ui-table-toolbar__search {
+    flex: 1 1 14rem;
+    min-width: 12rem;
+  }
+
+  .ui-table-toolbar__filter {
+    flex: 0 1 11rem;
+    min-width: 9rem;
+  }
+
+  .ui-table-dirty-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-warning-text);
+    background-color: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .ui-table-viewport {
+    position: relative;
+    width: 100%;
+    max-height: 68vh;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    scroll-behavior: smooth;
+  }
+
+  .ui-table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
+  }
+
+  .ui-table th,
+  .ui-table td {
+    padding: var(--space-2) var(--space-3);
+    text-align: left;
+    vertical-align: top;
+    border-right: 1px solid var(--color-border-subtle);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background-color: var(--color-surface);
+  }
+
+  .ui-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+    color: var(--color-primary);
+    background-color: var(--color-surface-alt);
+    border-bottom: 2px solid var(--color-border-strong);
+  }
+
+  /* Freeze Kolom Identitas: No, NIP, Nama */
+  .ui-table__col--sticky-no {
+    position: sticky;
+    left: 0;
+    width: 3.5rem;
+    min-width: 3.5rem;
+    max-width: 3.5rem;
+    z-index: calc(var(--z-sticky) - 2);
+  }
+
+  .ui-table__col--sticky-nip {
+    position: sticky;
+    left: 3.5rem;
+    width: 12.25rem;
+    min-width: 12.25rem;
+    max-width: 12.25rem;
+    z-index: calc(var(--z-sticky) - 2);
+  }
+
+  .ui-table__col--sticky-nama {
+    position: sticky;
+    left: 15.75rem;
+    width: 13.5rem;
+    min-width: 13.5rem;
+    max-width: 13.5rem;
+    z-index: calc(var(--z-sticky) - 2);
+    border-right: 2px solid var(--color-border-strong);
+  }
+
+  .ui-table thead th.ui-table__col--sticky-no,
+  .ui-table thead th.ui-table__col--sticky-nip,
+  .ui-table thead th.ui-table__col--sticky-nama {
+    z-index: calc(var(--z-sticky) + 2);
+    background-color: var(--color-primary-subtle);
+  }
+
+  .ui-table tbody tr:hover td {
+    background-color: var(--color-surface-hover);
+  }
+
+  .ui-table tbody tr.ui-table-row--dirty td {
+    background-color: var(--color-warning-bg);
+  }
+
+  .ui-table-cell--readonly {
+    color: var(--color-text-muted);
+    background-color: var(--color-surface-alt);
+  }
+
+  .ui-table-sort-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0;
+    font: inherit;
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    color: inherit;
+    background-color: transparent;
+    border: 0;
+  }
+
+  .ui-table-sort-btn:hover {
+    color: var(--color-secondary);
+  }
+
+  .ui-table-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .ui-table-pagination__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Mode Detail Pegawai (tanpa scroll horizontal) */
+  .ui-detail-view {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .ui-detail-identity-card {
+    padding: var(--space-4);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .ui-detail-identity-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+
+  .ui-detail-item__label {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .ui-detail-item__value {
+    margin-top: 2px;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text);
+    word-break: break-word;
+  }
+
+  .ui-detail-teams-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .ui-detail-team-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .ui-detail-team-card__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .ui-detail-team-card__title {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-primary);
+  }
+</style>

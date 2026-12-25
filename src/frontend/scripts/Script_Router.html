@@ -1,0 +1,334 @@
+<script>
+  /**
+   * Router SPA klien berbasis RBAC untuk Dashboard Mukesra BRIN.
+   * Fase 4 — UI/UX Design System · Modul 4.2 (Sidebar dan Navbar)
+   *
+   * Catatan keamanan: guard menu/halaman di klien hanya untuk UX; otorisasi akhir
+   * tetap ditegakkan backend melalui App_Router.gs & RBAC_Guard.gs.
+   */
+  (function (global) {
+    'use strict';
+
+    var ROUTE_META = {
+      dashboard: { title: 'Dashboard Utama', groupLabel: 'Utama', phaseLabel: 'Fase 4 / Fase 9' },
+      pensiun: { title: 'Master Pensiun', groupLabel: 'Pemberhentian', phaseLabel: 'Fase 5 · Modul 5.2' },
+      mutasi: { title: 'Master Mutasi', groupLabel: 'Mutasi', phaseLabel: 'Fase 5 · Modul 5.3' },
+      'mutasi-input': { title: 'Input Mutasi', groupLabel: 'Mutasi', phaseLabel: 'Fase 5 · Modul 5.4' },
+      kp: { title: 'Master KP', groupLabel: 'Kenaikan Pangkat', phaseLabel: 'Fase 5 · Modul 5.5', openDecision: 'OPEN-02' },
+      'kp-input': { title: 'Input KP', groupLabel: 'Kenaikan Pangkat', phaseLabel: 'Fase 5 · Modul 5.5', openDecision: 'OPEN-02' },
+      verification: { title: 'Verifikasi Dokumen', groupLabel: 'Verifikasi', phaseLabel: 'Fase 7 · Modul 7.2' },
+      import: { title: 'Import Data', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.1' },
+      reports: { title: 'Laporan & Analisis', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 9 · Modul 9.5' },
+      periods: { title: 'Riwayat Periode', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 8 · Modul 8.1' },
+      notifications: { title: 'Notifikasi', groupLabel: 'Utama', phaseLabel: 'Fase 10 · Modul 10.1' },
+      'settings-users': { title: 'Manajemen Pengguna', groupLabel: 'Pengaturan', phaseLabel: 'Fase 3 · Modul 3.4' },
+      'settings-rbac': { title: 'Hak Akses (RBAC)', groupLabel: 'Pengaturan', phaseLabel: 'Fase 3 · Modul 3.3' },
+      'settings-periods': { title: 'Pengaturan Periode', groupLabel: 'Pengaturan', phaseLabel: 'Fase 8 · Modul 8.2' },
+      'settings-status': { title: 'Referensi Status', groupLabel: 'Pengaturan', phaseLabel: 'Fase 2 · Referensi' },
+      'settings-audit': { title: 'Audit Log', groupLabel: 'Pengaturan', phaseLabel: 'Fase 10 · Modul 10.2' }
+    };
+
+    var state = {
+      initialized: false,
+      currentPage: 'dashboard',
+      customRoutes: {},
+      listeners: []
+    };
+
+    function byId(id) {
+      return global.document ? global.document.getElementById(id) : null;
+    }
+
+    function getEntryPanel_() {
+      return global.document && typeof global.document.querySelector === 'function'
+        ? global.document.querySelector('#app-main > .entry-panel')
+        : null;
+    }
+
+    function setHidden_(el, hidden) {
+      if (el) {
+        el.hidden = Boolean(hidden);
+      }
+    }
+
+    function getRouteMeta(pageId) {
+      var key = normalizePageId_(pageId);
+      if (Object.prototype.hasOwnProperty.call(ROUTE_META, key)) {
+        return ROUTE_META[key];
+      }
+      return { title: key, groupLabel: 'Utama', phaseLabel: '' };
+    }
+
+    function normalizePageId_(pageId) {
+      var raw = (typeof pageId === 'string') ? pageId.trim().toLowerCase() : '';
+      return /^[a-z0-9-]+$/.test(raw) ? raw : 'dashboard';
+    }
+
+    function findMenuByPage_(pageId) {
+      var auth = global.MukesraAuth;
+      if (!auth || typeof auth.getAllowedMenus !== 'function') {
+        return null;
+      }
+      var list = auth.getAllowedMenus();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && (list[i].page === pageId || list[i].menuId === pageId)) {
+          return list[i];
+        }
+      }
+      return null;
+    }
+
+    function canAccessPage(pageId) {
+      var auth = global.MukesraAuth;
+      if (!auth || typeof auth.isAuthenticated !== 'function' || !auth.isAuthenticated()) {
+        return false;
+      }
+      var target = normalizePageId_(pageId);
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.canAccessMenu === 'function') {
+        return rbac.canAccessMenu(target);
+      }
+      return Boolean(findMenuByPage_(target));
+    }
+
+    function ensureModuleViewContainer_() {
+      var existing = byId('router-module-view');
+      if (existing) {
+        return existing;
+      }
+      var main = byId('app-main');
+      if (!main || !global.document || typeof global.document.createElement !== 'function') {
+        return null;
+      }
+      var section = global.document.createElement('section');
+      section.id = 'router-module-view';
+      section.className = 'router-module-view';
+      section.hidden = true;
+      main.appendChild(section);
+      return section;
+    }
+
+    function renderPlannedModuleView_(pageId, menuItem) {
+      var container = ensureModuleViewContainer_();
+      if (!container || !global.document) {
+        return;
+      }
+      while (container.firstChild) {
+        container.removeChild(container.firstChild);
+      }
+
+      var meta = getRouteMeta(pageId);
+      var role = (global.MukesraAuth && typeof global.MukesraAuth.getCurrentRole === 'function')
+        ? global.MukesraAuth.getCurrentRole()
+        : null;
+
+      var card = global.document.createElement('div');
+      card.className = 'ui-card';
+
+      var header = global.document.createElement('div');
+      header.className = 'ui-card__header';
+      var titleWrap = global.document.createElement('div');
+      var h3 = global.document.createElement('h3');
+      h3.className = 'ui-card__title';
+      h3.textContent = meta.title;
+      var sub = global.document.createElement('p');
+      sub.className = 'ui-card__subtitle';
+      sub.textContent = meta.groupLabel + (meta.phaseLabel ? (' · Jadwal implementasi: ' + meta.phaseLabel) : '');
+      titleWrap.appendChild(h3);
+      titleWrap.appendChild(sub);
+      header.appendChild(titleWrap);
+
+      var badge = global.document.createElement('span');
+      badge.className = meta.openDecision
+        ? 'status-badge status-badge--warning'
+        : 'status-badge status-badge--dalam-proses';
+      badge.textContent = meta.openDecision ? ('Menunggu ' + meta.openDecision) : 'Kerangka Navigasi Aktif';
+      header.appendChild(badge);
+      card.appendChild(header);
+
+      var body = global.document.createElement('div');
+      body.className = 'ui-card__body';
+
+      var info = global.document.createElement('p');
+      info.textContent = 'Akses menu "' + meta.title + '" terverifikasi untuk role '
+        + (role ? (role.roleName || role.roleCode) : '-')
+        + '. Halaman bisnis modul ini akan dipasang pada fase berikutnya sesuai ROADMAP.md.';
+      body.appendChild(info);
+
+      if (meta.openDecision) {
+        var warnBanner = global.document.createElement('div');
+        warnBanner.className = 'ui-banner ui-banner--warning';
+        warnBanner.textContent = 'Modul Master KP masih berstatus sementara menunggu konfirmasi mentor ('
+          + meta.openDecision + ') mengenai struktur kolom dan kewajiban 6 tim verifikator.';
+        body.appendChild(warnBanner);
+      }
+
+      if (menuItem && menuItem.isProvisional) {
+        var note = global.document.createElement('p');
+        note.className = 'text-muted';
+        note.textContent = 'Status katalog menu: Provisional.';
+        body.appendChild(note);
+      }
+
+      var actions = global.document.createElement('div');
+      actions.className = 'ui-card__footer';
+      var backBtn = global.document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'ui-btn ui-btn--outline';
+      backBtn.textContent = 'Kembali ke Dashboard Utama';
+      backBtn.addEventListener('click', function () {
+        navigate('dashboard');
+      });
+      actions.appendChild(backBtn);
+
+      card.appendChild(body);
+      card.appendChild(actions);
+      container.appendChild(card);
+      container.hidden = false;
+    }
+
+    function notifyListeners_(pageId, params) {
+      for (var i = 0; i < state.listeners.length; i++) {
+        try {
+          state.listeners[i](pageId, params || {});
+        } catch (e) {
+          // Listener gagal tidak boleh memblokir navigasi.
+        }
+      }
+    }
+
+    function syncChrome_(pageId) {
+      var meta = getRouteMeta(pageId);
+      if (global.MukesraSidebar && typeof global.MukesraSidebar.setActivePage === 'function') {
+        global.MukesraSidebar.setActivePage(pageId);
+      }
+      if (global.MukesraNavbar && typeof global.MukesraNavbar.setPageMeta === 'function') {
+        global.MukesraNavbar.setPageMeta({
+          pageId: pageId,
+          title: meta.title,
+          groupLabel: meta.groupLabel
+        });
+      }
+    }
+
+    function pushHistory_(pageId, options) {
+      if (options && options.replace) {
+        return;
+      }
+      if (global.google && global.google.script && global.google.script.history
+          && typeof global.google.script.history.push === 'function') {
+        try {
+          global.google.script.history.push(null, { page: pageId }, '');
+        } catch (e) {
+          // Abaikan jika history API tidak tersedia di lingkungan sandbox/preview.
+        }
+      }
+    }
+
+    function navigate(pageId, params, options) {
+      var opts = options || {};
+      var target = normalizePageId_(pageId);
+      var auth = global.MukesraAuth;
+
+      if (!auth || typeof auth.isAuthenticated !== 'function' || !auth.isAuthenticated()) {
+        return { allowed: false, code: 'AUTH_UNAUTHENTICATED', redirectedTo: 'login' };
+      }
+
+      if (!canAccessPage(target)) {
+        if (!opts.silent && global.MukesraToast && typeof global.MukesraToast.warning === 'function') {
+          global.MukesraToast.warning('Anda tidak memiliki izin untuk membuka menu "' + getRouteMeta(target).title + '".');
+        }
+        if (target !== 'dashboard' && canAccessPage('dashboard')) {
+          var fallback = navigate('dashboard', {}, { silent: true, replace: true });
+          return {
+            allowed: false,
+            code: 'RBAC_FORBIDDEN',
+            requestedPage: target,
+            redirectedTo: fallback.allowed ? 'dashboard' : null
+          };
+        }
+        return { allowed: false, code: 'RBAC_FORBIDDEN', requestedPage: target, redirectedTo: null };
+      }
+
+      state.currentPage = target;
+      var entryPanel = getEntryPanel_();
+      var dashboardWorkspace = byId('dashboard-workspace');
+      var usersSection = byId('rbac-users-section');
+      var moduleView = byId('router-module-view');
+
+      if (target === 'dashboard') {
+        setHidden_(usersSection, true);
+        setHidden_(moduleView, true);
+        setHidden_(dashboardWorkspace, false);
+        setHidden_(entryPanel, false);
+      } else if (target === 'settings-users') {
+        setHidden_(dashboardWorkspace, true);
+        setHidden_(moduleView, true);
+        setHidden_(entryPanel, true);
+        if (global.MukesraRBAC && typeof global.MukesraRBAC.openUsersView === 'function') {
+          global.MukesraRBAC.openUsersView();
+        }
+      } else if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)) {
+        setHidden_(dashboardWorkspace, true);
+        setHidden_(usersSection, true);
+        setHidden_(entryPanel, true);
+        var customContainer = ensureModuleViewContainer_();
+        setHidden_(customContainer, false);
+        state.customRoutes[target].render(customContainer, params || {});
+      } else {
+        setHidden_(dashboardWorkspace, true);
+        setHidden_(usersSection, true);
+        setHidden_(entryPanel, true);
+        renderPlannedModuleView_(target, findMenuByPage_(target));
+      }
+
+      syncChrome_(target);
+      pushHistory_(target, opts);
+      notifyListeners_(target, params);
+      return { allowed: true, code: 'OK', page: target };
+    }
+
+    function registerRoute(pageId, handlerConfig) {
+      var key = normalizePageId_(pageId);
+      if (!handlerConfig || typeof handlerConfig.render !== 'function') {
+        throw new Error('registerRoute membutuhkan fungsi render.');
+      }
+      state.customRoutes[key] = handlerConfig;
+    }
+
+    function onRouteChange(listener) {
+      if (typeof listener !== 'function') {
+        return function () {};
+      }
+      state.listeners.push(listener);
+      return function unsubscribe() {
+        var idx = state.listeners.indexOf(listener);
+        if (idx !== -1) {
+          state.listeners.splice(idx, 1);
+        }
+      };
+    }
+
+    function init() {
+      if (state.initialized) {
+        return;
+      }
+      state.initialized = true;
+      if (global.MukesraSidebar && typeof global.MukesraSidebar.onNavigate === 'function') {
+        global.MukesraSidebar.onNavigate(function (pageId) {
+          navigate(pageId);
+        });
+      }
+    }
+
+    global.MukesraRouter = Object.freeze({
+      init: init,
+      registerRoute: registerRoute,
+      canAccessPage: canAccessPage,
+      navigate: navigate,
+      getCurrentPage: function () { return state.currentPage; },
+      getRouteMeta: getRouteMeta,
+      onRouteChange: onRouteChange
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

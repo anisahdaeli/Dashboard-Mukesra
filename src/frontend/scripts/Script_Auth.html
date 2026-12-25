@@ -11,7 +11,7 @@
     'use strict';
 
     var STORAGE_KEY = 'mukesra.sessionToken';
-    var state = { user: null, role: null, permissions: [], allowedMenus: [], busy: false, initialized: false };
+    var state = { user: null, role: null, permissions: [], allowedMenus: [], activePeriod: null, busy: false, initialized: false };
     var listeners = [];
 
     function byId(id) {
@@ -116,7 +116,8 @@
         try {
           listeners[i](state.user, state.role, {
             permissions: state.permissions.slice(),
-            allowedMenus: state.allowedMenus.slice()
+            allowedMenus: state.allowedMenus.slice(),
+            activePeriod: state.activePeriod
           });
         } catch (e) {
           // Listener yang gagal tidak boleh mengganggu alur autentikasi.
@@ -153,6 +154,7 @@
       state.role = null;
       state.permissions = [];
       state.allowedMenus = [];
+      state.activePeriod = null;
     }
 
     function showLogin(message) {
@@ -172,6 +174,7 @@
       state.role = data.role || null;
       state.permissions = Array.isArray(data.permissions) ? data.permissions.slice() : [];
       state.allowedMenus = Array.isArray(data.allowedMenus) ? data.allowedMenus.slice() : [];
+      state.activePeriod = data.activePeriod || null;
       setHidden(byId('auth-login-section'), true);
       setHidden(getAppPanel(), false);
       setHidden(byId('auth-session-bar'), false);
@@ -395,6 +398,7 @@
       getCurrentRole: function () { return state.role; },
       getPermissions: function () { return state.permissions.slice(); },
       getAllowedMenus: function () { return state.allowedMenus.slice(); },
+      getActivePeriod: function () { return state.activePeriod; },
       isAuthenticated: function () { return Boolean(state.user); },
       onAuthChange: onAuthChange
     });

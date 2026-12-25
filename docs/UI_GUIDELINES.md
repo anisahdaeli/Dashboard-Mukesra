@@ -120,3 +120,19 @@ Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Peg
 - Desktop lebar (≥1280px prioritas tabel master), tablet (sidebar collapsible), mobile (kartu ringkas & *Mode Detail Pegawai*).
 - State wajib: *Loading*, *Empty*, dan *Error* dengan aksi coba lagi.
 - Aksesibilitas: Kontras warna WCAG AA, ukuran font ≥14px, `aria-label` pada tombol ikon, dan navigasi keyboard (`Tab`, `Enter`, `Escape`).
+
+---
+
+## 9. Inventaris API Komponen Global Fase 4 (Untuk Fase 5–10)
+
+| Global Object | File Sumber | Method Utama |
+| --- | --- | --- |
+| `window.MukesraSidebar` | `Component_Sidebar.html` | `init`, `setMenus`, `setActivePage`, `toggleCollapsed`, `openMobile`, `closeMobile`, `setRoleInfo`, `setUnreadCount`, `onNavigate` |
+| `window.MukesraNavbar` | `Component_Navbar.html` | `init`, `setUser`, `setPageMeta`, `setActivePeriod`, `setPeriodOptions`, `setUnreadNotifications`, `onPeriodChange`, `onLogout` |
+| `window.MukesraRouter` | `Script_Router.html` | `init`, `registerRoute`, `canAccessPage`, `navigate`, `getCurrentPage`, `getRouteMeta`, `onRouteChange` |
+| `window.MukesraModal` | `Component_Modal.html` | `init`, `open`, `confirm` *(mendukung `requireReason`)*, `alert`, `close`, `isOpen` |
+| `window.MukesraForm` | `Component_Form.html` | `createField`, `setFieldError`, `setFieldSuccess`, `clearFieldState`, `validateValue`, `validateForm`, `serializeForm`, `resetForm`, `setButtonLoading`, `createVerificationCellControl` *(`OPEN-01`)* |
+| `window.MukesraTable` | `Component_Table.html` | `VERIFIER_TEAMS`, `PAGE_SIZES`, `buildCsvContent`, `getSampleMasterDataset`, `create` *(16 fitur wajib + Mode Detail Pegawai)* |
+| `window.MukesraLoading` | `Component_Loading.html` | `show`, `hide`, `reset`, `withLoading`, `renderSkeleton`, `renderEmptyState`, `renderErrorState` |
+| `window.MukesraToast` | `Component_Toast.html` | `show`, `success`, `warning`, `error`, `info`, `dismiss`, `clearAll`, `getActiveCount` |
+| `window.MukesraApp` | `Script_App.html` | `init`, `getPreviewTable`, `getBootstrap` |

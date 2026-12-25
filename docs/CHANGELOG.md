@@ -6,6 +6,17 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 4 Modul 4.2–4.5 & Penutupan Fase 4: UI/UX Design System (2026-12-25)
+- Mengonfirmasi kelulusan seluruh pengujian manual browser **`TC-UI-4.2-03` s.d. `TC-UI-4.5-03`** di Web App DEV.
+- Menaikkan **Modul 4.2–4.5** dan seluruh **Fase 4 — UI/UX Design System (`5/5`)** menjadi **`COMPLETED`** (total **`23/60`** modul `COMPLETED`) beserta commit checkpoint Git lokal.
+
+### Added — Fase 4 Modul 4.2–4.5: UI/UX Design System Lengkap (2026-12-25)
+- **4.2 (Sidebar, Navbar, Layout, & Router)**: Menambahkan `Styles_Layout.html`, `Component_Sidebar.html` (`window.MukesraSidebar`), `Component_Navbar.html` (`window.MukesraNavbar`), `Script_Router.html` (`window.MukesraRouter`), serta pembaruan aditif `Script_Auth.html` (`activePeriod` + `getActivePeriod()`).
+- **4.3 (Button, Card, Modal, & Form)**: Menambahkan `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), dan `Component_Form.html` (`window.MukesraForm` termasuk validasi `NIP`/URL/email & kontrol verifikasi `OPEN-01`).
+- **4.4 (Spreadsheet Table)**: Menambahkan `Styles_Table.html` dan `Component_Table.html` (`window.MukesraTable` dengan 16 fitur wajib, *Mode Detail Pegawai* 6 kartu tim, RBAC kolom, proteksi `ARSIP`/`FINAL`, dan CSV Plain Text NIP/No HP/LKSDM).
+- **4.5 (Responsive, Loading, Toast, & App Wiring)**: Menambahkan `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), dan wiring `Index.html`.
+- Menambahkan 4 suite uji mock (`Test_UI_Navigation_Layout`, `Test_UI_Components_Modal_Form`, `Test_UI_Spreadsheet_Table`, `Test_UI_Responsive_States_App`); regresi penuh 18 suite **`185/185 PASS`** (`0 fail`); audit anti-hex `src/` & `0` duplikat DOM `id` `PASS`; flatten **`1 manifest, 18 .gs, 22 .html` (`41` file)**. Status Modul 4.2–4.5: **`IMPLEMENTED`** (`TC-UI-4.2-03`–`4.5-03` `NOT RUN`).
+
 ### Completed — Fase 4 Modul 4.1: Theme & Color Palette Terpusat (`TC-UI-4.1-05`) (2026-12-25)
 - Mengonfirmasi kelulusan verifikasi visual & DevTools Console di Web App DEV **`TC-UI-4.1-05`** (`allTokensPass: true`, `allStylesLoaded: true`, `bodyFontPass: true`, kontras & navigasi keyboard jelas, `0` error merah di Console).
 - Menaikkan **Modul 4.1** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`19/60`** modul `COMPLETED`) beserta commit checkpoint Git lokal.
