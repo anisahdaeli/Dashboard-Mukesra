@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 3 — Authentication & Authorization (`COMPLETED`, `5/5`) · Fase 0–3 `COMPLETED`
-- **Current Module**: **Modul 3.5 — Pembatasan akses menu, data, & kolom (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`18/60` modul `COMPLETED`**; Fase 0–3 `COMPLETED`; siap memulai Fase 4 — Modul 4.1)
+- **Current Phase**: Fase 4 — UI/UX Design System (`IN_PROGRESS`, `1/5 COMPLETED`) · Fase 0–3 `COMPLETED`
+- **Current Module**: **Modul 4.1 — Theme dan color palette (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`19/60` modul `COMPLETED`**; Fase 0–3 `COMPLETED`; siap melanjutkan Fase 4 Modul 4.2–4.5)
 - **Last Update**: 25 Desember 2026
 
 ---
@@ -23,7 +23,7 @@
 
 ---
 
-## Phase Progress (18/60 Modul `COMPLETED` · 14/56 Modul Implementasi)
+## Phase Progress (19/60 Modul `COMPLETED` · 15/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
@@ -31,7 +31,7 @@
 | **1** | Core Application | **4/4** | **`COMPLETED`** | Selesai (`1.1–1.4 COMPLETED`; `56/56` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 2 |
 | **2** | Database Foundation | **5/5 `COMPLETED`** | **`COMPLETED`** | Selesai (`2.1–2.5 COMPLETED`; `104/104` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 3 |
 | **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
-| **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
+| **4** | UI/UX Design System | **1/5 `COMPLETED`** | `IN_PROGRESS` | `4.1 COMPLETED`; lanjut `4.2`–`4.5` |
 | **5** | Master Data Management | 0/6 | `NOT_STARTED` | `5.1`–`5.4` & `5.6` siap; **`5.5` KP menunggu `OPEN-02`** |
 | **6** | Import & Reconciliation | 0/5 | `NOT_STARTED` | Core & Mutasi siap; izin Import Pensiun Mukesra menunggu `OPEN-06-IMPORT` |
 | **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
@@ -70,11 +70,14 @@
 - `3.4` — Manajemen pengguna (`COMPLETED` — `src/frontend/pages/Page_Users.html`, `src/frontend/scripts/Script_RBAC.html`, `tests/unit/Test_User_Management.mock.test.js`; pembaruan aditif `RBAC_Service.gs`, `Script_Auth.html`, & `Index.html`; `5/5` kategori uji `PASS`: `8/8` mock, regresi `152/152`, flatten `17 .gs, 7 .html`, Live GAS DEV `TC-RBAC-3.4-05A` & `05B` `PASS`, 12 kriteria DoD terpenuhi)
 - `3.5` — Pembatasan akses menu, data, & kolom (`COMPLETED` — `src/backend/authorization/RBAC_Guard.gs` & `tests/unit/Test_RBAC_Guard.mock.test.js`; `5/5` kategori uji `PASS`: `8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`, Live GAS DEV `TC-RBAC-3.5-05` `5/5 PASS` + regresi Web App DEV bersih, `0` error Console; 12 kriteria DoD terpenuhi)
 
+### Fase 4 — UI/UX Design System (`IN_PROGRESS`)
+- `4.1` — Theme & color palette terpusat (`COMPLETED` — `src/frontend/styles/Styles_Theme.html`, `src/frontend/styles/Styles_Base.html`, `tests/unit/Test_Styles_Theme_Base.mock.test.js`; `5/5` kategori uji `PASS`: `8/8` mock/static/a11y/anti-hex, regresi `168/168`, flatten `18 .gs, 9 .html`, Manual Test visual Web App DEV `TC-UI-4.1-05` `PASS`, `0` error Console; 12 kriteria DoD terpenuhi)
+
 ---
 
 ## Pending Modules
 
-- **42 modul belum dimulai**: Fase 4 (`4.1`) s.d. Fase 11 (`11.8`).
+- **41 modul belum dimulai**: Fase 4 (`4.2`) s.d. Fase 11 (`11.8`).
 
 ---
 
@@ -94,6 +97,7 @@
 - **Modul 3.3**: **`4/4` kategori uji `PASS`** — `TC-RBAC-3.3-01` statis/isolasi, `TC-RBAC-3.3-02` **`9/9 PASS`** (`Test_RBAC.mock.test.js`, 17 file `.gs`), `TC-RBAC-3.3-03` regresi **`144/144 PASS`** + flatten `17 .gs, 5 .html`, dan **`TC-RBAC-3.3-04` `PASS`** (Live GAS DEV dikonfirmasi pengguna, 342 baris `ROLE_PERMISSIONS` ter-seed). Lihat [TESTING.md](TESTING.md).
 - **Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01` statis/isolasi, `TC-RBAC-3.4-02` **`8/8 PASS`** (`Test_User_Management.mock.test.js`), `TC-RBAC-3.4-03` regresi **`152/152 PASS`** + flatten `17 .gs, 7 .html`, `TC-RBAC-3.4-04` kontrak API `PASS`, dan **`TC-RBAC-3.4-05` `PASS`** (`05A` & `05B` Live GAS DEV dikonfirmasi pengguna 25 Des 2026). Lihat [TESTING.md](TESTING.md).
 - **Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01`–`04` `PASS` (`8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`) dan **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
+- **Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib `UI_GUIDELINES.md`, kontras WCAG AA 20 pasangan `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()`/`0` duplikat DOM `id`, regresi 14 suite **`168/168 PASS`**, flatten `1 manifest, 18 .gs, 9 .html` = `28` file) dan **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, visual kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -120,4 +124,4 @@
 
 ## Next Action
 
-**Fase 3 — Authentication & Authorization (`5/5`) COMPLETED** (`18/60` modul `COMPLETED`). Lanjut ke **Fase 4 — UI/UX Design System, Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)**.
+**Modul 4.1 COMPLETED** (`19/60` modul `COMPLETED`). Lanjutkan **Fase 4 — Modul 4.2 s.d. 4.5** (`Component_Sidebar`, `Component_Navbar`, `Styles_Layout`, `Script_Router`, `Component_Modal`, `Component_Form`, `Styles_Components`, `Component_Table`, `Styles_Table`, `Styles_Responsive`, `Component_Loading`, `Component_Toast`, `Script_App`).

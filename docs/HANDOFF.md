@@ -20,13 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 3 — Authentication & Authorization (`COMPLETED`, `5/5`) · Fase 0–3 `COMPLETED`
-- **Modul Selesai (`18/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`).
-- **Modul Sedang Berjalan (`0/60`)**: Tidak ada (siap memulai Fase 4 — Modul 4.1).
-- **Modul Belum Dikerjakan (`42/60` — `NOT_STARTED`)**: Fase 4 (`4.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Modul 3.5 — Pembatasan akses menu, data, & kolom (`COMPLETED`)** — `5/5` kategori uji `PASS` (`8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`, Live GAS DEV `TC-RBAC-3.5-05` `5/5 PASS` + regresi Web App DEV bersih, `0` error Console).
-- **Next Module**: **Fase 4 — UI/UX Design System, Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)**.
-- **Git**: Branch `main`, kode & pengujian s.d. Modul `3.5` sudah ter-commit di `6364d86`; checkpoint dokumentasi penutupan Fase 3 di-commit pada sesi ini.
+- **Current Phase**: Fase 4 — UI/UX Design System (`IN_PROGRESS`, `1/5 COMPLETED`) · Fase 0–3 `COMPLETED`
+- **Modul Selesai (`19/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`).
+- **Modul Sedang Berjalan (`0/60`)**: Tidak ada (siap melanjutkan Modul 4.2–4.5).
+- **Modul Belum Dikerjakan (`41/60` — `NOT_STARTED`)**: Fase 4 (`4.2`) s.d. Fase 11 (`11.8`).
+- **Last Completed Module**: **Modul 4.1 — Theme & color palette terpusat (`COMPLETED`)** — `5/5` kategori uji `PASS` (`8/8` mock/static/a11y/anti-hex, regresi `168/168`, flatten `18 .gs, 9 .html`, Manual Test visual Web App DEV `TC-UI-4.1-05` `PASS`, `0` error Console).
+- **Next Module**: **Fase 4 — Modul 4.2 (`Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html`)**.
+- **Git**: Branch `main`, commit checkpoint Modul `4.1` dibuat pada sesi ini.
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -98,13 +98,19 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `src/backend/authorization/RBAC_Service.gs` — `ensureRolePermissionsSeeded()` (batch idempoten di bawah `withDbScriptLock`), `invalidateRbacCache()`, `getRolesCatalog()`, `getRolePermissionsMatrix()` (cache referensi `DB_Repository` + otoritas sheet + toggle `OPEN-06-IMPORT`), `evaluateRoleAccess()` (fail-closed + `RBAC_COLUMN_FORBIDDEN` lintas tim), `getEffectivePermissionsForRole()`, `getAllowedMenusForRole()`, `canAccessPage()`, `canManageTargetUserRole()` (`ADMIN` tak boleh kelola `SUPER_ADMIN`), dan `registerRbacRoutes()` (`checkAccess`, `getRolePermissions` khusus `SUPER_ADMIN`). Tanpa `SpreadsheetApp`/`DriveApp`/`CacheService`/`LockService` langsung; tanpa `authorizeApiRequest` (Modul 3.5).
   - **Diubah (aditif)**: `src/backend/core/App_Router.gs` (+3 baris: panggil `registerRbacRoutes()`), `src/backend/auth/Auth_Service.gs` (+7/-2 baris: isi `permissions` & `allowedMenus` pada `buildSessionResponseData_()`).
   - `tests/unit/Test_RBAC.mock.test.js` — `9` sub-uji unit & integrasi 17 file `.gs` (Grup A–E).
-  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
   - **Penutupan Modul 3.4 — `TC-RBAC-3.4-05` (25 Desember 2026)**: Pengujian Live GAS DEV `05A` (eksekusi pertama tanpa hambatan; re-run `08:31:43` `3/7` karena duplikat `smoke.user34` eksisting) dan `05B` (langkah 1–7, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.4 dinaikkan menjadi **`COMPLETED`** (`17/60`, `TC-RBAC-03` → `PASS`).
 - **Dibuat pada Modul 3.5 (25 Desember 2026)**:
   - `src/backend/authorization/RBAC_Guard.gs` — Hook global `authorizeApiRequest()` (terhubung otomatis ke `App_Router.gs` tanpa mengedit file lama) dengan 6 lapis pemeriksaan `PERMISSIONS.md` Bagian 7 (`AUTH_UNAUTHENTICATED`/`AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), peta kebijakan `API_CONTRACT.md` (dinamis `IMPORT_MUTASI` vs `IMPORT_PENSIUN` & `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, serta helper `assertAuthorizedRequest`, `validateColumnAccess`, `assertMutablePeriodAndRecord`, `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`. Tanpa akses langsung Sheets/Drive/Cache/Lock.
   - `tests/unit/Test_RBAC_Guard.mock.test.js` — `8` sub-uji unit & integrasi seluruh `18` file `.gs` backend (Grup A–D).
-  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
-  - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`).
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
+  - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`, commit `2fc4faf`).
+- **Dibuat pada Modul 4.1 (25 Desember 2026)**:
+  - `src/frontend/styles/Styles_Theme.html` — `<style id="styles-theme">` berisi `:root` sebagai *Single Source of Truth* seluruh warna hex (`ADR-006`): 12 token wajib `docs/UI_GUIDELINES.md` Bagian 2 + state interaktif brand, neutral surface/text/border/overlay, 5 paket warna semantic status badge (`success`/`warning`/`danger`/`info`/`neutral` WCAG AA `≥ 4.5:1`), skala tipografi (`--font-size-sm` 14px, `--font-size-base` 15px, `--font-family-mono`), dimensi layout, spacing, radius, shadows, focus ring, transisi, dan z-index.
+  - `src/frontend/styles/Styles_Base.html` — `<style id="styles-base">` **tanpa satu pun kode warna hex**: reset `box-sizing`, `[hidden]`, tipografi dasar (`h1`–`h6`, `p`, `a`, `code`/`pre`/`.font-mono`), normalisasi elemen form/tabel, aksesibilitas (`:focus-visible`, `.sr-only`/`.visually-hidden`, `prefers-reduced-motion: reduce`), utilitas teks semantik, dan `.status-badge` + modifier status turunan (`terverifikasi`, `dalam-proses`, `perlu-perbaikan`/`warning`, `danger`, `belum-diverifikasi`).
+  - `tests/unit/Test_Styles_Theme_Base.mock.test.js` — `8` uji unit/statis/aksesibilitas/anti-hex/integrasi `doGet()` (`A1`–`A3`, `B1`–`B2`, `C1`, `D1`–`D2`).
+  - **Tidak diubah**: `Index.html` (baris 7–8 sudah menyertakan `includeOptional('Styles_Theme')` & `includeOptional('Styles_Base')`), seluruh file `.gs` dan `.html` Fase 1–3.
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
   - **Penutupan Modul 3.3 — `TC-RBAC-3.3-04` (24 Desember 2026)**: Seluruh pengujian Live GAS DEV dikonfirmasi **`PASS`** (342 baris `ROLE_PERMISSIONS` ter-seed di `DB_MUKESRA_DEV`); Modul 3.3 dinaikkan menjadi **`COMPLETED`** (`16/60`).
 - **Dibuat/Diubah pada Modul 3.4 (24 Desember 2026)**:
   - `src/backend/authorization/RBAC_Service.gs` (diperluas) — `listManagedUsers()`, `createManagedUser()`, `updateManagedUser()`, `toggleManagedUserStatus()` beserta pendaftaran route `getUserList`, `createUser`, `updateUser`, `toggleUserStatus` di `registerRbacRoutes()` (`allowedRoles: [SUPER_ADMIN, ADMIN]`). Termasuk guard `canManageTargetUserRole` (`ADMIN` tak boleh buat/ubah/nonaktifkan `SUPER_ADMIN`), cegah ubah role/nonaktifkan diri sendiri, optimistic locking (`VERSION_CONFLICT`), auto-map `teamCode`, & audit `USER_CHANGE` tanpa password/hash/salt. Tanpa akses langsung Sheets/Drive/Cache/Lock.
@@ -113,13 +119,19 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `src/frontend/scripts/Script_Auth.html` (aditif) — Simpan & ekspos `permissions` dan `allowedMenus` (`getPermissions()`, `getAllowedMenus()`, argumen ke-3 opsional pada `onAuthChange`).
   - `src/frontend/Index.html` (aditif) — Tambah `includeOptional('Page_Users')` & `includeOptional('Script_RBAC')`.
   - `tests/unit/Test_User_Management.mock.test.js` — `8` sub-uji unit & integrasi (Grup A–E, backend 17 `.gs` + frontend DOM tiruan).
-  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
   - **Penutupan Modul 3.4 — `TC-RBAC-3.4-05` (25 Desember 2026)**: Pengujian Live GAS DEV `05A` (eksekusi pertama tanpa hambatan; re-run `08:31:43` `3/7` karena duplikat `smoke.user34` eksisting) dan `05B` (langkah 1–7, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.4 dinaikkan menjadi **`COMPLETED`** (`17/60`, `TC-RBAC-03` → `PASS`).
 - **Dibuat pada Modul 3.5 (25 Desember 2026)**:
   - `src/backend/authorization/RBAC_Guard.gs` — Hook global `authorizeApiRequest()` (terhubung otomatis ke `App_Router.gs` tanpa mengedit file lama) dengan 6 lapis pemeriksaan `PERMISSIONS.md` Bagian 7 (`AUTH_UNAUTHENTICATED`/`AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), peta kebijakan `API_CONTRACT.md` (dinamis `IMPORT_MUTASI` vs `IMPORT_PENSIUN` & `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, serta helper `assertAuthorizedRequest`, `validateColumnAccess`, `assertMutablePeriodAndRecord`, `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`. Tanpa akses langsung Sheets/Drive/Cache/Lock.
   - `tests/unit/Test_RBAC_Guard.mock.test.js` — `8` sub-uji unit & integrasi seluruh `18` file `.gs` backend (Grup A–D).
-  - Dokumentasi diperbarui: `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
-  - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`).
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
+  - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`, commit `2fc4faf`).
+- **Dibuat pada Modul 4.1 (25 Desember 2026)**:
+  - `src/frontend/styles/Styles_Theme.html` — `<style id="styles-theme">` berisi `:root` sebagai *Single Source of Truth* seluruh warna hex (`ADR-006`): 12 token wajib `docs/UI_GUIDELINES.md` Bagian 2 + state interaktif brand, neutral surface/text/border/overlay, 5 paket warna semantic status badge (`success`/`warning`/`danger`/`info`/`neutral` WCAG AA `≥ 4.5:1`), skala tipografi (`--font-size-sm` 14px, `--font-size-base` 15px, `--font-family-mono`), dimensi layout, spacing, radius, shadows, focus ring, transisi, dan z-index.
+  - `src/frontend/styles/Styles_Base.html` — `<style id="styles-base">` **tanpa satu pun kode warna hex**: reset `box-sizing`, `[hidden]`, tipografi dasar (`h1`–`h6`, `p`, `a`, `code`/`pre`/`.font-mono`), normalisasi elemen form/tabel, aksesibilitas (`:focus-visible`, `.sr-only`/`.visually-hidden`, `prefers-reduced-motion: reduce`), utilitas teks semantik, dan `.status-badge` + modifier status turunan (`terverifikasi`, `dalam-proses`, `perlu-perbaikan`/`warning`, `danger`, `belum-diverifikasi`).
+  - `tests/unit/Test_Styles_Theme_Base.mock.test.js` — `8` uji unit/statis/aksesibilitas/anti-hex/integrasi `doGet()` (`A1`–`A3`, `B1`–`B2`, `C1`, `D1`–`D2`).
+  - **Tidak diubah**: `Index.html` (baris 7–8 sudah menyertakan `includeOptional('Styles_Theme')` & `includeOptional('Styles_Base')`), seluruh file `.gs` dan `.html` Fase 1–3.
+  - **Penutupan Modul 4.1 — `TC-UI-4.1-05` (25 Desember 2026)**: Seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error Console; Modul 4.1 dinaikkan menjadi **`COMPLETED`** (`19/60`).
   - **Tidak diubah**: seluruh `DB_*`, `Auth_Identity.gs`, `Auth_Session.gs`, `Auth_Service.gs`, `RBAC_Permissions.gs`, `App_Router.gs`, `Code.gs`, `Script_API.html`, dan 11 file test lama.
 - **Tidak diubah**: 3 file sumber asli (`DATA NOMINATIF TAHUN 2027.xlsx`, `Rencana Pengembangan Dashboard Mukesra-01.pdf`, `Panduan Eksekusi Pengembangan Dashboard-02.pdf`).
 
@@ -179,7 +191,8 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - `authorizeApiRequest()`, `assertAuthorizedRequest()`, `validateColumnAccess()`, `assertMutablePeriodAndRecord()`, `guardMenuAndPageAccess()`, `getRecordEditPermissionsMetadata()`.
 - **Testing Result Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01`–`05` `PASS`.
 - **Testing Result Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01` statis/isolasi, `TC-RBAC-3.5-02` **`8/8 PASS`** (`Test_RBAC_Guard.mock.test.js`, 18 `.gs`), `TC-RBAC-3.5-03` regresi **`160/160 PASS`** + flatten `1 manifest, 18 .gs, 7 .html` (`26` file), `TC-RBAC-3.5-04` perbaikan alias `reason` pada `REOPEN` `PASS`, **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
-- **Ringkasan Pengujian Kumulatif (Fase 1, Fase 2, & Fase 3)**: `13` suite mock lokal = **`160/160 PASS`** (Node.js `v26.15.1`); Live GAS DEV Modul `1.2`–`3.5` = **`PASS`**.
+- **Testing Result Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib, 20 pasangan kontras WCAG AA `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()` & `0` duplikat DOM `id`), regresi 14 suite **`168/168 PASS`** (Node.js `v26.15.1`), flatten default & `-IncludeTests` **`1 manifest, 18 .gs, 9 .html` (`28` file)**; **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, tampilan kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
+- **Ringkasan Pengujian Kumulatif (Fase 1, Fase 2, Fase 3, & Fase 4.1)**: `14` suite mock lokal = **`168/168 PASS`** (Node.js `v26.15.1`); Live GAS DEV Modul `1.2`–`4.1` = **`PASS`**.
 - **Ringkasan Pengujian Kumulatif (lama, s.d. Modul 3.1)**: `9` suite unit/integrasi JS mock lokal = **`117/117 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); seluruh Smoke Test Live GAS DEV Modul `1.2`–`3.1` = **`PASS`** (`DB_MUKESRA_DEV` nyata, 17 sheet + `20` akun dummy DEV + baseline migrasi `v1.0.0`, akses Restricted/`MYSELF`).
 - **Pengujian yang Belum Dilakukan (`NOT_TESTED`)**: `TC-AUTH-3.2-05` (Live GAS DEV Modul 3.2 termasuk tampilan UI nyata di browser), seluruh modul `3.3`–`11.8`, serta skenario end-to-end matriks Bagian 3 `docs/TESTING.md` (`TC-AUTH-01`/`02` sudah teruji di unit mock & live identity smoke test namun menunggu alur sesi/login Modul 3.2; `TC-RBAC-*`, `TC-MST-*`, `TC-IMP-*`, `TC-VER-*`, `TC-DOC-*`, `TC-PRD-*`, `TC-AUD-*`, `TC-PERF-01`).
 
@@ -187,7 +200,7 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 - **Bug / Masalah Kode Terbuka**: **Tidak ada (`0`)** pada Fase 0, Fase 1, Fase 2, dan Modul 3.1.
 - **Pekerjaan yang Belum Selesai**:
-  - `42` modul implementasi belum dimulai (Fase 4 `4.1` s.d. Fase 11 `11.8`).
+  - `41` modul implementasi belum dimulai (Fase 4 `4.2` s.d. Fase 11 `11.8`).
   - **Catatan keamanan untuk fase hardening/deployment (pra-existing, bukan dari 3.2)**: fungsi global `.gs` tanpa akhiran `_` (mis. `dbFindAll`, `identifyUser`, `seedDummyUsers`) dapat dipanggil langsung oleh klien lewat `google.script.run`, melewati gateway & RBAC. Wajib ditinjau (mis. akhiran `_`/namespace) sebelum produksi (Fase 11); akses Web App DEV saat ini `MYSELF`.
 - **Risiko & Catatan Operasional**:
   - Windows `clasp`: selalu jalankan `cd D:\MUKESRA` (casing asli NTFS) agar terhindar dari *false-positive* symlink error.
@@ -209,6 +222,6 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: **Fase 3 (`5/5`) COMPLETED** (`18/60` modul `COMPLETED`, `160/160` regresi lokal, Live GAS DEV `PASS`). Selanjutnya: mulai **Fase 4 — UI/UX Design System, Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)**.
-- **Prompt Singkat untuk Sesi Baru (Fase 4 Modul 4.1)**:
-  > Lanjutkan Dashboard Mukesra BRIN berdasarkan dokumentasi proyek terbaru. Fase 4, Modul 4.1 — Theme & color palette terpusat (`src/frontend/styles/Styles_Theme.html`, `Styles_Base.html`). Baca `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, serta `Index.html`. Kerjakan modul 4.1 saja, uji anti-hex di luar `Styles_Theme.html` + flatten + regresi 13 suite, lalu perbarui dokumentasi.
+- **Next Action**: **Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)** berstatus **`IMPLEMENTED`** (`168/168` regresi lokal, `28` file siap di `D:\MUKESRA\dist`). Laksanakan **`TC-UI-4.1-05`** di browser Web App DEV (setelah `clasp push` atas persetujuan pengguna) untuk menaikkan 4.1 ke **`COMPLETED`**, lalu lanjut ke **Fase 4 — Modul 4.2 (`Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html`)**.
+- **Prompt Singkat untuk Sesi Baru (Penutupan 4.1 / Mulai 4.2)**:
+  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Jika `TC-UI-4.1-05` sudah PASS, naikkan Modul 4.1 ke `COMPLETED` lalu kerjakan Fase 4 Modul 4.2 (Sidebar & navbar dinamis: `Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html`). Jangan hardcode hex di luar `Styles_Theme.html`.

@@ -1,0 +1,118 @@
+<style id="styles-theme">
+  /* =========================================================================
+   * Styles_Theme.html — Single Source of Truth Design Tokens (ADR-006)
+   * Modul 4.1: Theme & Color Palette Terpusat (docs/UI_GUIDELINES.md)
+   *
+   * ATURAN EMAS:
+   * Seluruh kode warna hex (#...) pada aplikasi WAJIB hanya berada di file ini.
+   * File CSS/HTML komponen atau halaman lain wajib menggunakan var(--...).
+   * ========================================================================= */
+
+  :root {
+    /* 1. Token Wajib Design System (docs/UI_GUIDELINES.md Bagian 2) */
+    --color-primary: #17365D;
+    --color-secondary: #2563EB;
+    --color-accent: #0891B2;
+    --color-success: #16A34A;
+    --color-warning: #D97706;
+    --color-danger: #DC2626;
+    --color-background: #F1F5F9;
+    --color-surface: #FFFFFF;
+    --color-text: #1E293B;
+    --border-radius: 10px;
+    --sidebar-width: 260px;
+    --font-family: "Inter", Arial, sans-serif;
+
+    /* 2. State Interaktif Brand */
+    --color-primary-hover: #102744;
+    --color-primary-active: #0B1B30;
+    --color-primary-subtle: #E8EEF6;
+    --color-secondary-hover: #1D4ED8;
+    --color-secondary-subtle: #EFF6FF;
+    --color-accent-hover: #0E7490;
+    --color-accent-subtle: #ECFEFF;
+
+    /* 3. Netral: Surface, Text, Border, Overlay */
+    --color-surface-alt: #F8FAFC;
+    --color-surface-hover: #F1F5F9;
+    --color-text-muted: #475569;
+    --color-text-subtle: #64748B;
+    --color-text-inverse: #FFFFFF;
+    --color-border: #CBD5E1;
+    --color-border-strong: #94A3B8;
+    --color-border-subtle: #E2E8F0;
+    --color-overlay: rgba(15, 23, 42, 0.5);
+
+    /* 4. Semantic Feedback & Derived Status Badge Tokens (WCAG AA >= 4.5:1) */
+    --color-success-text: #166534;
+    --color-success-bg: #F0FDF4;
+    --color-success-border: #86EFAC;
+
+    --color-warning-text: #92400E;
+    --color-warning-bg: #FFFBEB;
+    --color-warning-border: #FCD34D;
+
+    --color-danger-text: #991B1B;
+    --color-danger-bg: #FEF2F2;
+    --color-danger-border: #FCA5A5;
+
+    --color-info-text: #155E75;
+    --color-info-bg: #ECFEFF;
+    --color-info-border: #67E8F9;
+
+    --color-neutral-text: #334155;
+    --color-neutral-bg: #F8FAFC;
+    --color-neutral-border: #CBD5E1;
+
+    /* 5. Skala Tipografi (UI_GUIDELINES.md: body/UI standar >= 14px) */
+    --font-family-mono: "Consolas", "Courier New", monospace;
+    --font-size-xs: 0.75rem;
+    --font-size-sm: 0.875rem;
+    --font-size-base: 0.9375rem;
+    --font-size-md: 1rem;
+    --font-size-lg: 1.125rem;
+    --font-size-xl: 1.25rem;
+    --font-size-2xl: 1.5rem;
+    --line-height-tight: 1.3;
+    --line-height-normal: 1.5;
+    --font-weight-normal: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
+
+    /* 6. Dimensi Tata Letak & Radius */
+    --header-height: 64px;
+    --content-max-width: 90rem;
+    --radius-sm: 6px;
+    --radius-md: var(--border-radius);
+    --radius-lg: 14px;
+    --radius-pill: 9999px;
+
+    /* 7. Skala Jarak (Spacing) */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+
+    /* 8. Bayangan (Elevation) */
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.14);
+
+    /* 9. Aksesibilitas Fokus, Transisi, & Lapisan (Z-Index) */
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+    --focus-ring-color: var(--color-secondary);
+    --transition-fast: 150ms ease;
+    --transition-normal: 220ms ease;
+    --z-sticky: 20;
+    --z-header: 40;
+    --z-sidebar: 50;
+    --z-modal: 100;
+    --z-toast: 110;
+    --z-loading: 120;
+  }
+</style>

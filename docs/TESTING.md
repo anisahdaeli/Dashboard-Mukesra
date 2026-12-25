@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; modul `4.1`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; **Fase 4 (`IN_PROGRESS`):** `4.1` (`COMPLETED`); modul `4.2`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -310,3 +310,17 @@ Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan Powe
 | `TC-RBAC-3.5-05` | Manual test Live GAS DEV (`runSmokeTestModul35()` + regresi Web App DEV) | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh 5 cek `pass: true` + regresi Web App DEV bersih dengan `0` error Console) | `PASS` |
 
 > **Catatan**: Verifikasi level RBAC guard `TC-RBAC-01` dan `TC-RBAC-02` telah lulus pada mock lokal dan Live GAS DEV `TC-RBAC-3.5-05` (`runSmokeTestModul35()`); integrasi endpoint bisnis akhir (`submitVerification`/`finalizeRecord`) tetap menunggu Fase 7 sehingga kedua ID skenario end-to-end pada matriks Bagian 3 tetap `NOT_TESTED`.
+
+---
+
+## 19. Log Pengujian Aktual — Fase 4 Modul 4.1 (`Theme & Color Palette Terpusat`)
+
+Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Deskripsi | Hasil Aktual | Status |
+| --- | --- | --- | :---: |
+| `TC-UI-4.1-01` | Validasi token wajib, skala pendukung, & kontras WCAG AA di `Styles_Theme.html` (`Test_Styles_Theme_Base.mock.test.js` `A1`–`A3`) | **`3/3 PASS`**: wrapper `<style id="styles-theme">` & kurung kurawal seimbang; seluruh 12 token wajib `UI_GUIDELINES.md` Bagian 2 cocok persis (`#17365D`, `#2563EB`, `#0891B2`, `#16A34A`, `#D97706`, `#DC2626`, `#F1F5F9`, `#FFFFFF`, `#1E293B`, `10px`, `260px`, `"Inter", Arial, sans-serif`); token pendukung lengkap (`--font-size-sm` 14px, `--font-size-base` 15px ≥ 14px); seluruh 20 pasangan warna foreground/background lulus kontras WCAG 2.1 AA (`≥ 4.5:1`) | `PASS` |
+| `TC-UI-4.1-02` | Validasi reset, tipografi, aksesibilitas, badge status, & referensi silang token di `Styles_Base.html` (`B1`–`B2`) | **`2/2 PASS`**: wrapper `<style id="styles-base">`, kurung kurawal seimbang, `0` kode warna hex, `box-sizing: border-box`, `[hidden]`, `:focus-visible`, `prefers-reduced-motion: reduce`, `.sr-only`, `.font-mono`, 5 modifier `.status-badge--*`, serta `0` variabel `var(--...)` tak terdefinisi di `Styles_Base.html`, `Styles_Login.html`, `Page_Users.html`, dan `Index.html` | `PASS` |
+| `TC-UI-4.1-03` | Audit anti-hex seluruh repository `src/` (`ADR-006`) (`C1`) | **`PASS`**: seluruh file `.html` dan `.gs` di bawah `src/` dipindai; hanya `Styles_Theme.html` yang memuat literal warna hex (`0` pelanggaran di file lain) | `PASS` |
+| `TC-UI-4.1-04` | Integrasi render `Code.gs` `doGet()` + `includeOptional()`, keunikan DOM `id`, regresi 14 suite, & build flatten (`D1`–`D2`) | **`PASS`**: `Styles_Theme` dimuat sebelum `Styles_Base`, `Styles_Login`, dan `entry-shell-fallback` (`0` scriptlet tersisa, `0` duplikat HTML `id`). Regresi **`14` suite: `168/168 PASS`** (`0 fail, 0 skipped`, 648,99 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 18 file .gs, 9 file .html` (`28` file di `D:\MUKESRA\dist`) | `PASS` |
+| `TC-UI-4.1-05` | Manual test visual & computed CSS di browser Web App DEV (halaman Login & Manajemen Pengguna) | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, tampilan kontras & rapi di Login dan Manajemen Pengguna, navigasi keyboard jelas, `0` error merah di Console) | `PASS` |

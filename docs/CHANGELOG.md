@@ -6,6 +6,16 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 4 Modul 4.1: Theme & Color Palette Terpusat (`TC-UI-4.1-05`) (2026-12-25)
+- Mengonfirmasi kelulusan verifikasi visual & DevTools Console di Web App DEV **`TC-UI-4.1-05`** (`allTokensPass: true`, `allStylesLoaded: true`, `bodyFontPass: true`, kontras & navigasi keyboard jelas, `0` error merah di Console).
+- Menaikkan **Modul 4.1** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`19/60`** modul `COMPLETED`) beserta commit checkpoint Git lokal.
+
+### Added — Fase 4 Modul 4.1: Theme & Color Palette Terpusat (2026-12-25)
+- Menambahkan `src/frontend/styles/Styles_Theme.html` (`<style id="styles-theme">`, *Single Source of Truth* seluruh warna hex sesuai `ADR-006`: 12 token wajib `docs/UI_GUIDELINES.md` Bagian 2 + token brand interaktif, netral, 5 paket status badge WCAG AA `≥ 4.5:1`, tipografi `≥ 14px`, spacing, radius, shadows, focus ring, transisi, & z-index).
+- Menambahkan `src/frontend/styles/Styles_Base.html` (`<style id="styles-base">`, `0` kode warna hex: reset `box-sizing`, `[hidden]`, tipografi dasar, normalisasi form/tabel, `:focus-visible`, `.sr-only`, `prefers-reduced-motion: reduce`, utilitas teks semantik, & `.status-badge--*`). Tanpa mengubah `Index.html` atau file `.gs`/`.html` lama.
+- Menambahkan `tests/unit/Test_Styles_Theme_Base.mock.test.js` (`8/8 PASS`: validasi token wajib, kontras WCAG AA 20 pasangan `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()` & `0` duplikat DOM `id`); regresi 14 suite **`168/168 PASS`**; flatten `1 manifest, 18 .gs, 9 .html` (`28` file).
+- Status Modul 4.1: **`IMPLEMENTED`** (`TC-UI-4.1-05` visual Web App DEV `NOT RUN`).
+
 ### Completed — Fase 3 Modul 3.5 & Penutupan Fase 3: Smoke Test Live GAS DEV (`TC-RBAC-3.5-05`) (2026-12-25)
 - Mengonfirmasi kelulusan Live GAS DEV **`TC-RBAC-3.5-05`** (seluruh 5 cek `runSmokeTestModul35()` `pass: true` + regresi Web App DEV bersih dengan `0` error Console).
 - Menaikkan **Modul 3.5** dan seluruh **Fase 3 — Authentication & Authorization (`5/5`)** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`18/60`** modul `COMPLETED`).
