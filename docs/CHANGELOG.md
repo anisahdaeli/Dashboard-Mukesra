@@ -6,6 +6,10 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 3 Modul 3.5 & Penutupan Fase 3: Smoke Test Live GAS DEV (`TC-RBAC-3.5-05`) (2026-12-25)
+- Mengonfirmasi kelulusan Live GAS DEV **`TC-RBAC-3.5-05`** (seluruh 5 cek `runSmokeTestModul35()` `pass: true` + regresi Web App DEV bersih dengan `0` error Console).
+- Menaikkan **Modul 3.5** dan seluruh **Fase 3 — Authentication & Authorization (`5/5`)** menjadi **`COMPLETED`** (`5/5` kategori uji `PASS`, total **`18/60`** modul `COMPLETED`).
+
 ### Added — Fase 3 Modul 3.5: Pembatasan Akses Menu, Data, & Kolom (2026-12-25)
 - Menambahkan `src/backend/authorization/RBAC_Guard.gs` (hook global `authorizeApiRequest()` fail-closed 6 lapis sesuai `PERMISSIONS.md` Bagian 7: sesi, user aktif, role/action, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`, dynamic `IMPORT_MUTASI`/`PENSIUN` & `SK_DOCUMENTS`/`DOCUMENTS`, alias `reason` untuk `REOPEN`, helper `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`, `assertMutablePeriodAndRecord`, `assertAuthorizedRequest`). Tanpa mengubah file `.gs`/`.html` lama.
 - Menambahkan `tests/unit/Test_RBAC_Guard.mock.test.js` (`8/8 PASS`); regresi 13 suite **`160/160 PASS`**; flatten `1 manifest, 18 .gs, 7 .html` (`26` file).

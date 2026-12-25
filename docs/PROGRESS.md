@@ -1,13 +1,13 @@
-# PROJECT PROGRESS — Dashboard Mukesra BRIN
+﻿# PROJECT PROGRESS — Dashboard Mukesra BRIN
 
 ## Project Information
 
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 3 — Authentication & Authorization (`IN_PROGRESS`, `4/5 COMPLETED`, `1/5 IMPLEMENTED`)
-- **Current Module**: **Modul 3.5 — Pembatasan akses menu, data, & kolom (`IMPLEMENTED`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`17/60` modul `COMPLETED`, `1/60` `IMPLEMENTED`**; menunggu Manual Test Live GAS DEV `TC-RBAC-3.5-05` untuk menutup **Fase 3 (`5/5`)**)
+- **Current Phase**: Fase 3 — Authentication & Authorization (`COMPLETED`, `5/5`) · Fase 0–3 `COMPLETED`
+- **Current Module**: **Modul 3.5 — Pembatasan akses menu, data, & kolom (`COMPLETED`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`18/60` modul `COMPLETED`**; Fase 0–3 `COMPLETED`; siap memulai Fase 4 — Modul 4.1)
 - **Last Update**: 25 Desember 2026
 
 ---
@@ -23,14 +23,14 @@
 
 ---
 
-## Phase Progress (17/60 Modul `COMPLETED` · 13/56 Modul Implementasi)
+## Phase Progress (18/60 Modul `COMPLETED` · 14/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
 | **0** | Project Initialization | **4/4** | **`COMPLETED`** | Selesai (`v0.2.0-docs`) |
 | **1** | Core Application | **4/4** | **`COMPLETED`** | Selesai (`1.1–1.4 COMPLETED`; `56/56` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 2 |
 | **2** | Database Foundation | **5/5 `COMPLETED`** | **`COMPLETED`** | Selesai (`2.1–2.5 COMPLETED`; `104/104` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 3 |
-| **3** | Authentication & Authorization | **4/5 `COMPLETED`** (`3.5 IMPLEMENTED`) | `IN_PROGRESS` | `3.1`–`3.4 COMPLETED`; `3.5` lulus uji lokal (`160/160`), menunggu Manual Test `TC-RBAC-3.5-05` |
+| **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
 | **4** | UI/UX Design System | 0/5 | `NOT_STARTED` | **Siap (bebas blocker)** |
 | **5** | Master Data Management | 0/6 | `NOT_STARTED` | `5.1`–`5.4` & `5.6` siap; **`5.5` KP menunggu `OPEN-02`** |
 | **6** | Import & Reconciliation | 0/5 | `NOT_STARTED` | Core & Mutasi siap; izin Import Pensiun Mukesra menunggu `OPEN-06-IMPORT` |
@@ -63,20 +63,18 @@
 - `2.4` — ID unik, locking, dan version checking (`COMPLETED` — `src/backend/database/DB_Lock.gs`, helper optimistic version & `dbReadColumnValues` di `src/backend/database/DB_Repository.gs`, & `tests/unit/Test_DB_Lock.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `15/15 PASS` mock JS, regresi `95/95 PASS` & flatten `11 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.4-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, baris dummy `MASTER_PEGAWAI` & `Temp_SmokeTest_24.gs` dibersihkan, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 - `2.5` — Database migration dan validasi skema (`COMPLETED` — `src/backend/database/DB_Migration.gs` & `tests/unit/Test_DB_Migration.mock.test.js`; `4/4` kategori uji `PASS`: statis/batch-only, `9/9 PASS` mock JS, regresi `104/104 PASS` & flatten `12 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-DB-2.5-04A`–`04B` `6/6 PASS` pada `DB_MUKESRA_DEV` nyata, `Temp_SmokeTest_25.gs` dihapus, Restricted/`MYSELF`, 12 kriteria DoD terpenuhi)
 
-### Fase 3 — Authentication & Authorization (`IN_PROGRESS`)
+### Fase 3 — Authentication & Authorization (`COMPLETED`)
 - `3.1` — Identifikasi akun pengguna (`COMPLETED` — `src/backend/auth/Auth_Identity.gs` & `tests/unit/Test_Auth_Identity.mock.test.js`; `4/4` kategori uji `PASS`: statis/isolasi `0` referensi terlarang, `13/13 PASS` unit+integrasi JS mock, regresi `117/117 PASS` & flatten `13 .gs, 2 .html`, dan Smoke Test Live GAS DEV `TC-AUTH-3.1-04A`–`04B` `7/7 PASS` pada `DB_MUKESRA_DEV` nyata, 12 kriteria DoD terpenuhi)
 - `3.2` — Login dan validasi akses (`COMPLETED` — `src/backend/auth/Auth_Session.gs`, `Auth_Service.gs`, `src/frontend/pages/Page_Login.html`, `scripts/Script_Auth.html` [Opsi B `localStorage` + sync lintas tab + fallback `sessionStorage`], `styles/Styles_Login.html`, `tests/unit/Test_Auth_Service.mock.test.js`; edit aditif `App_Router.gs` & `Index.html`; `5/5` kategori uji `PASS`: `18/18` mock, regresi `135/135`, Live GAS DEV `05A` `7/7 PASS` & `05B` lintas tab `PASS`, 12 kriteria DoD terpenuhi)
 - `3.3` — Role-Based Access Control (`COMPLETED` — `src/backend/authorization/RBAC_Permissions.gs`, `RBAC_Service.gs`, `tests/unit/Test_RBAC.mock.test.js`; edit aditif `App_Router.gs` & `Auth_Service.gs`; `4/4` kategori uji `PASS`: `9/9` mock, regresi `144/144`, flatten `17 .gs, 5 .html`, Live GAS DEV `TC-RBAC-3.3-04` `PASS` dengan 342 baris `ROLE_PERMISSIONS` ter-seed, 12 kriteria DoD terpenuhi)
 - `3.4` — Manajemen pengguna (`COMPLETED` — `src/frontend/pages/Page_Users.html`, `src/frontend/scripts/Script_RBAC.html`, `tests/unit/Test_User_Management.mock.test.js`; pembaruan aditif `RBAC_Service.gs`, `Script_Auth.html`, & `Index.html`; `5/5` kategori uji `PASS`: `8/8` mock, regresi `152/152`, flatten `17 .gs, 7 .html`, Live GAS DEV `TC-RBAC-3.4-05A` & `05B` `PASS`, 12 kriteria DoD terpenuhi)
-
-- `3.5` — Pembatasan akses menu, data, & kolom (`IMPLEMENTED` — `src/backend/authorization/RBAC_Guard.gs` & `tests/unit/Test_RBAC_Guard.mock.test.js`; `TC-RBAC-3.5-01`–`04` `PASS`: `8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`; menunggu Manual Test `TC-RBAC-3.5-05`)
+- `3.5` — Pembatasan akses menu, data, & kolom (`COMPLETED` — `src/backend/authorization/RBAC_Guard.gs` & `tests/unit/Test_RBAC_Guard.mock.test.js`; `5/5` kategori uji `PASS`: `8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`, Live GAS DEV `TC-RBAC-3.5-05` `5/5 PASS` + regresi Web App DEV bersih, `0` error Console; 12 kriteria DoD terpenuhi)
 
 ---
 
 ## Pending Modules
 
 - **42 modul belum dimulai**: Fase 4 (`4.1`) s.d. Fase 11 (`11.8`).
-- **1 modul `IMPLEMENTED` menunggu verifikasi Live GAS DEV**: `3.5` (`TC-RBAC-3.5-05`).
 
 ---
 
@@ -94,7 +92,8 @@
 - **Modul 3.1**: **`4/4` kategori uji `PASS`** — `TC-AUTH-3.1-01` statis/isolasi (`0` referensi terlarang), `TC-AUTH-3.1-02` **`13/13 PASS`** unit+integrasi JS mock di `tests/unit/Test_Auth_Identity.mock.test.js` (Node.js `v26.15.1`), `TC-AUTH-3.1-03` regresi **`117/117 PASS`** + flatten `13 .gs, 2 .html`, dan **`TC-AUTH-3.1-04` (`04A`–`04B`) `PASS`** Smoke Test Live GAS DEV pada `DB_MUKESRA_DEV` nyata (`runSmokeTestModul31()` `7/7 PASS`, `Router siap`, Restricted/`MYSELF`). Lihat [TESTING.md](TESTING.md).
 - **Modul 3.2**: **`5/5` kategori uji `PASS`** — `TC-AUTH-3.2-01` statis/isolasi, `TC-AUTH-3.2-02` **`18/18 PASS`** (`Test_Auth_Service.mock.test.js`), `TC-AUTH-3.2-03` regresi **`135/135 PASS`** + flatten `15 .gs, 5 .html`, `TC-AUTH-3.2-04` regresi Router `PASS`, **`TC-AUTH-3.2-05A` `7/7 PASS`** (`DB_MUKESRA_DEV` nyata), dan **`TC-AUTH-3.2-05B` `PASS`** (uji UI Web App DEV + buka tab baru & sync logout lintas tab via `localStorage` Opsi B). Lihat [TESTING.md](TESTING.md).
 - **Modul 3.3**: **`4/4` kategori uji `PASS`** — `TC-RBAC-3.3-01` statis/isolasi, `TC-RBAC-3.3-02` **`9/9 PASS`** (`Test_RBAC.mock.test.js`, 17 file `.gs`), `TC-RBAC-3.3-03` regresi **`144/144 PASS`** + flatten `17 .gs, 5 .html`, dan **`TC-RBAC-3.3-04` `PASS`** (Live GAS DEV dikonfirmasi pengguna, 342 baris `ROLE_PERMISSIONS` ter-seed). Lihat [TESTING.md](TESTING.md).
-- **Modul 3.5**: **`4/5` kategori uji `PASS`, `1` `NOT RUN`** — `TC-RBAC-3.5-01` statis/isolasi, `TC-RBAC-3.5-02` **`8/8 PASS`** (`Test_RBAC_Guard.mock.test.js`, 18 file `.gs`), `TC-RBAC-3.5-03` regresi **`160/160 PASS`** + flatten `18 .gs, 7 .html`, `TC-RBAC-3.5-04` perbaikan alias `reason` pada `REOPEN` `PASS`, dan **`TC-RBAC-3.5-05` `NOT RUN`** (Manual Test Live GAS DEV). Lihat [TESTING.md](TESTING.md).
+- **Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01` statis/isolasi, `TC-RBAC-3.4-02` **`8/8 PASS`** (`Test_User_Management.mock.test.js`), `TC-RBAC-3.4-03` regresi **`152/152 PASS`** + flatten `17 .gs, 7 .html`, `TC-RBAC-3.4-04` kontrak API `PASS`, dan **`TC-RBAC-3.4-05` `PASS`** (`05A` & `05B` Live GAS DEV dikonfirmasi pengguna 25 Des 2026). Lihat [TESTING.md](TESTING.md).
+- **Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01`–`04` `PASS` (`8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`) dan **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -121,4 +120,4 @@
 
 ## Next Action
 
-Jalankan Manual Test Live GAS DEV **`TC-RBAC-3.5-05`** (`clasp push` 26 file atas persetujuan Anda + `runSmokeTestModul35()` idempoten) untuk menaikkan **Modul 3.5** dan menutup seluruh **Fase 3 (`5/5 COMPLETED`)**, lalu lanjut ke **Fase 4 — UI/UX Design System, Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)**.
+**Fase 3 — Authentication & Authorization (`5/5`) COMPLETED** (`18/60` modul `COMPLETED`). Lanjut ke **Fase 4 — UI/UX Design System, Modul 4.1 (`Styles_Theme.html`, `Styles_Base.html`)**.

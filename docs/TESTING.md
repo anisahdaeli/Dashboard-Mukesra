@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`IN_PROGRESS`):** `3.1`–`3.4` (`COMPLETED`); `3.5` (`IMPLEMENTED` — `TC-RBAC-3.5-01`–`04` `PASS`, `TC-RBAC-3.5-05` Live GAS DEV `NOT RUN`); modul `4.1`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; modul `4.1`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -307,6 +307,6 @@ Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan Powe
 | `TC-RBAC-3.5-02` | Unit & integration test mock lokal `tests/unit/Test_RBAC_Guard.mock.test.js` (Grup A–D, 18 file `.gs`) | **`8/8 PASS`** (`0 fail, 0 skipped`, 358 ms): 6 lapis pemeriksaan (`AUTH_UNAUTHENTICATED`, `AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), seluruh 12 route eksisting kompatibel, `TC-RBAC-01` & `TC-RBAC-02` (lintas tim `BPK`, `verificationId` tim lain, `bpk_*`, kolom master/admin, `OPEN-06-IMPORT`, `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, helper `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`, `assertMutablePeriodAndRecord`, `assertAuthorizedRequest` | `PASS` |
 | `TC-RBAC-3.5-03` | Regresi 12 suite sebelumnya & build flatten `deployment/flatten-for-clasp.ps1` | `node --test` 13 suite: **`160/160 PASS`** (`152` + `8`, `0 fail, 0 skipped`, 683 ms). Flatten default & `-IncludeTests`: `ExitCode=0`, tepat `1 manifest (appsscript.json), 18 file .gs, 7 file .html` (`26` file) | `PASS` |
 | `TC-RBAC-3.5-04` | Regresi integrasi alias API `reopenRecord`/`reopenPeriod` (perbaikan 1 kali iterasi) | Pada uji awal C1–C2, `reason` tertolak `RBAC_COLUMN_FORBIDDEN` karena whitelist `RBAC_Permissions.gs` memakai `reopen_reason`. Diperbaiki di `RBAC_Guard.gs` (alias `reason` diizinkan khusus `normAction === 'REOPEN'` saat whitelist memuat `reopen_reason`) → `8/8` & `160/160 PASS` | `PASS` |
-| `TC-RBAC-3.5-05` | Manual test Live GAS DEV (`runSmokeTestModul35()` + regresi Web App DEV) | Menunggu persetujuan push & pelaksanaan manual oleh pengguna (lihat panduan di laporan akhir) | `NOT RUN` |
+| `TC-RBAC-3.5-05` | Manual test Live GAS DEV (`runSmokeTestModul35()` + regresi Web App DEV) | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh 5 cek `pass: true` + regresi Web App DEV bersih dengan `0` error Console) | `PASS` |
 
-> **Catatan**: `TC-RBAC-01` dan `TC-RBAC-02` pada matriks Bagian 3 tetap `NOT_TESTED` sampai smoke test Live GAS DEV `TC-RBAC-3.5-05` (dan endpoint bisnis terkait Fase 5/7) dikonfirmasi pengguna.
+> **Catatan**: Verifikasi level RBAC guard `TC-RBAC-01` dan `TC-RBAC-02` telah lulus pada mock lokal dan Live GAS DEV `TC-RBAC-3.5-05` (`runSmokeTestModul35()`); integrasi endpoint bisnis akhir (`submitVerification`/`finalizeRecord`) tetap menunggu Fase 7 sehingga kedua ID skenario end-to-end pada matriks Bagian 3 tetap `NOT_TESTED`.
