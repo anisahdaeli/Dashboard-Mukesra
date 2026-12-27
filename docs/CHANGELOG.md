@@ -6,6 +6,23 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Completed — Fase 5 Modul 5.1–5.6: Master Data Management (`TC-MST-5.1-03`–`5.6-03` Run #2) (2026-12-27)
+- Mengonfirmasi kelulusan Manual Re-Test Run #2 di Web App DEV pasca-bugfix serialisasi `Date` Sheets: `Master Pensiun`, `Master Mutasi`, `Master KP` (provisional `OPEN-02`), dan `Detail Pegawai 360°` (NIP `197001011995031000`) seluruhnya **`PASS`**, serta verifikasi RBAC backend `bmnp.verif1` pada Console iframe `userHtmlFrame` **`5/5 PASS` (`RBAC_FORBIDDEN`)**.
+- Menaikkan **Modul 5.1–5.6** dan seluruh **Fase 5 — Master Data Management (`6/6`, dengan `5.5` tetap tercatat provisional `OPEN-02`)** menjadi **`COMPLETED`** (total **`29/60`** modul `COMPLETED`) beserta commit checkpoint Git lokal.
+
+### Fixed — Fase 5 Bugfix Serialisasi `Date` Google Sheets & Unhandled Promise Rejection (2026-12-26)
+- **Root Cause (`Respons server tidak valid.`)**: `DB_Schema.gs` tidak mengonversi objek `Date` native yang dikembalikan Google Sheets `getValues()` untuk kolom `DATE`/`TIMESTAMP` (`tmt_pensiun`, `tmt_mutasi`, `tmt_kp`, `tmt_golongan`, `created_at`, dll.), sehingga `google.script.run` diam-diam mengembalikan `null`.
+- **`src/backend/database/DB_Schema.gs`**: Menambahkan `formatDbDateValue_(value, dateOnly)` (cross-realm safe, format ISO-8601 WIB) dan menerapkannya pada `serializeRecordToRow()` & `deserializeRowToRecord()` untuk kolom `DATE`/`TIMESTAMP` tanpa mengubah `getDbPlainTextColumns()`.
+- **`src/backend/core/App_Response.gs` & `src/backend/core/App_Router.gs`**: Menambahkan defense-in-depth `sanitizeForGasRpc(value, depth)` pada keluaran akhir `dispatchApiRequest()` agar seluruh respons RPC bebas `Date`/`undefined`/`NaN`/`function`.
+- **`src/frontend/scripts/Script_MasterData.html`**: Menambahkan `ignoreHandledRejection_()` pada pemanggilan fire-and-forget route/event/retry untuk menghilangkan `Uncaught (in promise) MukesraApiError` di Console.
+- **Pengujian**: Menambahkan regression test `C3` (`Test_DB_Schema_Config.mock.test.js`) dan `5.1-5.6-E1` (`Test_Master_Process_Services.mock.test.js`) yang mensimulasikan auto-parse `Date` Google Sheets dan penegakan `RBAC_FORBIDDEN` untuk `bmnp.verif1`. Regresi **21 suite: `197/197 PASS`** (`0 fail`); rebuild `dist/` **`51` file** (`1 manifest, 22 .gs, 28 .html`). Status Modul `5.1`–`5.6`: tetap **`IMPLEMENTED`** menunggu Manual Re-Test Run #2 pasca-`clasp push`.
+
+### Added — Fase 5 Modul 5.1–5.6: Master Data Management (2026-12-25)
+- **Backend (`src/backend/master-data/`)**: Menambahkan `Master_Pegawai.gs` (`5.1` & `5.6` `getPegawaiDetail` 360°), `Master_Pensiun.gs` (`5.2` + helper bersama anti-duplikasi & pembuatan 6 baris `VERIFICATION_RECORDS`), `Master_Mutasi.gs` (`5.3`–`5.4` auto-fill NIP), dan `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis). Tanpa mengubah skema 17 sheet `DB_Schema.gs`.
+- **Frontend**: Menambahkan `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html`, dan `Script_MasterForms.html` (bebas hex, anti-XSS `textContent`, anti-double-submit, konfirmasi modal).
+- **Hook Aditif**: `App_Router.gs`, `Component_Table.html` (selaraskan `BAGIAN_GAJI` & hoist `readTeamVerif_`), `Script_Router.html`, `Index.html`, `Script_App.html`.
+- **Pengujian**: Menambahkan 3 suite test (`Test_Master_Pegawai`, `Test_Master_Process_Services`, `Test_Master_Frontend_E2E`); regresi penuh 21 suite **`195/195 PASS`** (`0 fail`); flatten **`1 manifest, 22 .gs, 28 .html` (`51` file)**. Status Modul `5.1`–`5.6`: **`IMPLEMENTED`** (`TC-MST-5.1-03`–`5.6-03` `NOT RUN`).
+
 ### Completed — Fase 4 Modul 4.2–4.5 & Penutupan Fase 4: UI/UX Design System (2026-12-25)
 - Mengonfirmasi kelulusan seluruh pengujian manual browser **`TC-UI-4.2-03` s.d. `TC-UI-4.5-03`** di Web App DEV.
 - Menaikkan **Modul 4.2–4.5** dan seluruh **Fase 4 — UI/UX Design System (`5/5`)** menjadi **`COMPLETED`** (total **`23/60`** modul `COMPLETED`) beserta commit checkpoint Git lokal.

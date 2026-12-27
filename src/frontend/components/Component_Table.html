@@ -20,7 +20,7 @@
       Object.freeze({ code: 'BPK', label: 'BPK' }),
       Object.freeze({ code: 'PUSDATIN', label: 'Pusdatin' }),
       Object.freeze({ code: 'BKPUK', label: 'BKPUK' }),
-      Object.freeze({ code: 'GAJI', label: 'Bagian Gaji' })
+      Object.freeze({ code: 'BAGIAN_GAJI', label: 'Bagian Gaji' })
     ]);
 
     var PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
@@ -149,7 +149,7 @@
             BPK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
             PUSDATIN: { isChecked: false, fulfillmentMethod: 'LINK', evidenceRef: '', needsRevision: true, notes: 'Menunggu konfirmasi akun email dinas' },
             BKPUK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
-            GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
+            BAGIAN_GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
           }
         },
         {
@@ -169,7 +169,7 @@
             BPK: { isChecked: true, fulfillmentMethod: 'SIMPEG', evidenceRef: 'https://example.test/bpk-2', needsRevision: false, notes: 'OK' },
             PUSDATIN: { isChecked: true, fulfillmentMethod: 'SIMPEG', evidenceRef: 'https://example.test/pus-2', needsRevision: false, notes: 'OK' },
             BKPUK: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00003', needsRevision: false, notes: 'OK' },
-            GAJI: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00004', needsRevision: false, notes: 'OK' }
+            BAGIAN_GAJI: { isChecked: true, fulfillmentMethod: 'UNGGAH', evidenceRef: 'DOC-202701-00004', needsRevision: false, notes: 'OK' }
           }
         },
         {
@@ -189,7 +189,7 @@
             BPK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
             PUSDATIN: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
             BKPUK: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' },
-            GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
+            BAGIAN_GAJI: { isChecked: false, fulfillmentMethod: '', evidenceRef: '', needsRevision: false, notes: '' }
           }
         }
       ];
@@ -215,6 +215,13 @@
       return false;
     }
 
+    function readTeamVerif_(row, teamCode) {
+      if (!row || !row.verifications) return {};
+      return row.verifications[teamCode]
+        || (teamCode === 'BAGIAN_GAJI' ? row.verifications.GAJI : null)
+        || {};
+    }
+
     function defaultExportColumns_() {
       var cols = [
         { key: 'record_id', label: 'Record ID' },
@@ -233,7 +240,7 @@
             key: tc + '_checked',
             label: tc + ' Status',
             exportValue: function (row) {
-              var v = row && row.verifications && row.verifications[tc];
+              var v = readTeamVerif_(row, tc);
               return v && v.isChecked ? 'TRUE' : 'FALSE';
             }
           });
@@ -241,7 +248,7 @@
             key: tc + '_method',
             label: tc + ' Metode',
             exportValue: function (row) {
-              var v = row && row.verifications && row.verifications[tc];
+              var v = readTeamVerif_(row, tc);
               return (v && v.fulfillmentMethod) || '';
             }
           });
@@ -441,7 +448,7 @@
       }
 
       function makeTeamControl_(row, teamCode) {
-        var verif = (row.verifications && row.verifications[teamCode]) || {};
+        var verif = readTeamVerif_(row, teamCode);
         var isFinal = String(row.record_status || '').toUpperCase() === 'FINAL';
         var isPeriodClosed = MUTABLE_PERIOD_STATUSES.indexOf(String(state.periodStatus || 'AKTIF').toUpperCase()) === -1;
         var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
@@ -569,7 +576,7 @@
 
           card.appendChild(makeTeamControl_(row, team.code));
 
-          var verifNote = row.verifications && row.verifications[team.code] && row.verifications[team.code].notes;
+          var verifNote = readTeamVerif_(row, team.code).notes;
           if (verifNote) {
             var noteEl = d.createElement('div');
             noteEl.className = 'ui-field__hint';

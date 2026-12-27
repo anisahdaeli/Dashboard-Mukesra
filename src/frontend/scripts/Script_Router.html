@@ -53,6 +53,16 @@
 
     function getRouteMeta(pageId) {
       var key = normalizePageId_(pageId);
+      if (Object.prototype.hasOwnProperty.call(state.customRoutes, key)) {
+        var cfg = state.customRoutes[key];
+        var base = Object.prototype.hasOwnProperty.call(ROUTE_META, key) ? ROUTE_META[key] : {};
+        return {
+          title: cfg.title || base.title || key,
+          groupLabel: cfg.groupLabel || base.groupLabel || 'Utama',
+          phaseLabel: cfg.phaseLabel || base.phaseLabel || '',
+          openDecision: cfg.openDecision || base.openDecision || null
+        };
+      }
       if (Object.prototype.hasOwnProperty.call(ROUTE_META, key)) {
         return ROUTE_META[key];
       }
@@ -84,6 +94,10 @@
         return false;
       }
       var target = normalizePageId_(pageId);
+      if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)
+        && typeof state.customRoutes[target].canAccess === 'function') {
+        return Boolean(state.customRoutes[target].canAccess());
+      }
       var rbac = global.MukesraRBAC;
       if (rbac && typeof rbac.canAccessMenu === 'function') {
         return rbac.canAccessMenu(target);

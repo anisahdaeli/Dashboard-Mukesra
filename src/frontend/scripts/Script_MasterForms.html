@@ -1,0 +1,463 @@
+<script>
+  /**
+   * Kontroler Form & Auto-Fill NIP Master Data (Pegawai, Pensiun, Mutasi, KP [OPEN-02]).
+   * Fase 5 — Master Data Management · Modul 5.1, 5.2, 5.4, 5.5 (Frontend Forms)
+   *
+   * Prinsip keamanan & reliabilitas:
+   * - Validasi visual klien memakai window.MukesraForm; validasi akhir tetap di backend.
+   * - Konfirmasi sebelum simpan melalui window.MukesraModal.confirm.
+   * - Mencegah pengiriman ganda (double submit) lewat flag submitting + button loading state.
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      submitting: false,
+      pegawaiMode: 'create',
+      editingPegawai: null
+    };
+
+    function doc_() {
+      return global.document || null;
+    }
+
+    function byId(id) {
+      var d = doc_();
+      return d ? d.getElementById(id) : null;
+    }
+
+    function showBanner_(id, message) {
+      var el = byId(id);
+      if (!el) return;
+      el.textContent = message || '';
+      el.hidden = !message;
+    }
+
+    function setPeriodPreview_(dateStr, targetId) {
+      var el = byId(targetId);
+      if (!el) return;
+      var s = String(dateStr || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        el.textContent = 'Periode Bulan TMT otomatis: PRD-' + s.slice(0, 4) + '-' + s.slice(5, 7);
+      } else {
+        el.textContent = 'Periode Bulan TMT otomatis dihitung dari tanggal TMT.';
+      }
+    }
+
+    function renderPreviewCard_(containerId, pegawai) {
+      var box = byId(containerId);
+      var d = doc_();
+      if (!box || !d) return;
+      while (box.firstChild) {
+        box.removeChild(box.firstChild);
+      }
+      if (!pegawai) {
+        box.hidden = true;
+        return;
+      }
+      var title = d.createElement('h4');
+      title.className = 'ui-card__title';
+      title.textContent = 'Referensi Identitas: ' + pegawai.nama + ' (' + pegawai.pegawai_id + ')';
+      box.appendChild(title);
+
+      var grid = d.createElement('div');
+      grid.className = 'ui-detail-identity-grid';
+      var pairs = [
+        ['NIP', pegawai.nip, true],
+        ['Unit Kerja', pegawai.unit_kerja || '-', false],
+        ['Instansi Asal', pegawai.instansi_asal || '-', false],
+        ['No. HP', pegawai.no_hp || '-', true],
+        ['Pangkat/Golongan', pegawai.pangkat_golongan || '-', false],
+        ['LKSDM', pegawai.lksdm || '-', true]
+      ];
+      for (var i = 0; i < pairs.length; i++) {
+        var item = d.createElement('div');
+        var lbl = d.createElement('div');
+        lbl.className = 'ui-detail-item__label';
+        lbl.textContent = pairs[i][0];
+        var val = d.createElement('div');
+        val.className = pairs[i][2] ? 'ui-detail-item__value font-mono' : 'ui-detail-item__value';
+        val.textContent = String(pairs[i][1]);
+        item.appendChild(lbl);
+        item.appendChild(val);
+        grid.appendChild(item);
+      }
+      box.appendChild(grid);
+      box.hidden = false;
+    }
+
+    function lookupNipForForm(nip, opts) {
+      var api = global.MukesraAPI;
+      var o = opts || {};
+      var clean = String(nip || '').trim();
+      if (!/^\d{18}$/.test(clean)) {
+        if (o.statusId) {
+          var s = byId(o.statusId);
+          if (s) s.textContent = 'Format NIP harus tepat 18 digit angka teks.';
+        }
+        return Promise.resolve({ found: false, pegawai: null, invalid: true });
+      }
+      if (!api) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      if (o.statusId) {
+        var loadingEl = byId(o.statusId);
+        if (loadingEl) loadingEl.textContent = 'Mencari NIP di MASTER_PEGAWAI...';
+      }
+
+      return api.request('searchPegawaiByNip', { nip: clean, activeOnly: o.activeOnly === true }).then(function (res) {
+        var data = res.data || {};
+        if (o.statusId) {
+          var msgEl = byId(o.statusId);
+          if (msgEl) {
+            msgEl.textContent = data.found
+              ? ('Ditemukan: ' + data.pegawai.nama + ' (' + data.pegawai.pegawai_id + ') — data identitas diisi otomatis.')
+              : ('NIP ' + clean + ' belum terdaftar di MASTER_PEGAWAI.');
+          }
+        }
+        if (o.previewId) {
+          renderPreviewCard_(o.previewId, data.found ? data.pegawai : null);
+        }
+        if (data.found && typeof o.onFound === 'function') {
+          o.onFound(data.pegawai);
+        }
+        return data;
+      });
+    }
+
+    function withSubmitGuard_(buttonId, label, actionFn) {
+      if (state.submitting) {
+        return Promise.resolve({ skipped: true, reason: 'IN_FLIGHT' });
+      }
+      state.submitting = true;
+      var btn = byId(buttonId);
+      if (global.MukesraForm && btn) {
+        global.MukesraForm.setButtonLoading(btn, true, label || 'Menyimpan...');
+      }
+      return Promise.resolve()
+        .then(actionFn)
+        .then(function (res) {
+          state.submitting = false;
+          if (global.MukesraForm && btn) global.MukesraForm.setButtonLoading(btn, false);
+          return res;
+        }, function (err) {
+          state.submitting = false;
+          if (global.MukesraForm && btn) global.MukesraForm.setButtonLoading(btn, false);
+          throw err;
+        });
+    }
+
+    function confirmBeforeSave_(title, message) {
+      if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({ title: title, message: message, confirmLabel: 'Ya, Simpan' })
+          .then(function (r) { return Boolean(r && r.confirmed); });
+      }
+      return Promise.resolve(true);
+    }
+
+    // --- 5.1 Master Pegawai Form ---
+    function openCreatePegawai() {
+      state.pegawaiMode = 'create';
+      state.editingPegawai = null;
+      var title = byId('pegawai-form-title');
+      if (title) title.textContent = 'Tambah Pegawai Baru';
+      var form = byId('pegawai-form');
+      if (global.MukesraForm && form) global.MukesraForm.resetForm(form);
+      var nipEl = byId('pegawai-input-nip');
+      if (nipEl) nipEl.disabled = false;
+      showBanner_('pegawai-form-error', '');
+      var panel = byId('pegawai-form-panel');
+      if (panel) panel.hidden = false;
+    }
+
+    function openEditPegawai(pegawai) {
+      if (!pegawai) return;
+      state.pegawaiMode = 'edit';
+      state.editingPegawai = pegawai;
+      var title = byId('pegawai-form-title');
+      if (title) title.textContent = 'Edit Pegawai: ' + pegawai.nama + ' (v' + (pegawai.version || 1) + ')';
+      var map = {
+        'pegawai-input-nip': pegawai.nip || '',
+        'pegawai-input-nama': pegawai.nama || '',
+        'pegawai-input-nohp': pegawai.no_hp || '',
+        'pegawai-input-email': pegawai.email || '',
+        'pegawai-input-jabatan': pegawai.jabatan || '',
+        'pegawai-input-pangkat': pegawai.pangkat_golongan || '',
+        'pegawai-input-instansi': pegawai.instansi_asal || '',
+        'pegawai-input-unit': pegawai.unit_kerja || '',
+        'pegawai-input-lksdm': pegawai.lksdm || '',
+        'pegawai-input-status': pegawai.status_kepegawaian || ''
+      };
+      Object.keys(map).forEach(function (id) {
+        var el = byId(id);
+        if (el) el.value = map[id];
+      });
+      var nipEl = byId('pegawai-input-nip');
+      if (nipEl) nipEl.disabled = true;
+      showBanner_('pegawai-form-error', '');
+      var panel = byId('pegawai-form-panel');
+      if (panel) panel.hidden = false;
+    }
+
+    function submitPegawaiForm(event) {
+      if (event && event.preventDefault) event.preventDefault();
+      var form = byId('pegawai-form');
+      if (!form || !global.MukesraForm || !global.MukesraAPI) return Promise.resolve(null);
+
+      var check = global.MukesraForm.validateForm(form, {
+        nip: { label: 'NIP', required: state.pegawaiMode === 'create', nip: true },
+        nama: { label: 'Nama Lengkap', required: true, minLength: 2 },
+        email: { label: 'Email', email: true }
+      });
+      if (!check.valid) return Promise.resolve(null);
+
+      showBanner_('pegawai-form-error', '');
+      var raw = global.MukesraForm.serializeForm(form);
+      var isCreate = state.pegawaiMode === 'create';
+      var payload = isCreate ? raw : Object.assign({}, raw, {
+        pegawaiId: state.editingPegawai.pegawai_id,
+        expectedVersion: state.editingPegawai.version
+      });
+      if (!isCreate) delete payload.nip;
+
+      return withSubmitGuard_('pegawai-form-submit', 'Menyimpan...', function () {
+        return global.MukesraAPI.request(isCreate ? 'createMasterPegawai' : 'updateMasterPegawai', payload)
+          .then(function (res) {
+            var panel = byId('pegawai-form-panel');
+            if (panel) panel.hidden = true;
+            if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data pegawai tersimpan.');
+            if (global.MukesraMasterData) global.MukesraMasterData.loadMasterPegawai(1);
+            return res;
+          })
+          .catch(function (err) {
+            showBanner_('pegawai-form-error', (err && err.message) ? err.message : 'Gagal menyimpan data pegawai.');
+            return null;
+          });
+      });
+    }
+
+    // --- 5.2 Master Pensiun Form ---
+    function submitPensiunForm(event) {
+      if (event && event.preventDefault) event.preventDefault();
+      var form = byId('pensiun-form');
+      if (!form || !global.MukesraForm || !global.MukesraAPI) return Promise.resolve(null);
+
+      var check = global.MukesraForm.validateForm(form, {
+        nip: { label: 'NIP', required: true, nip: true },
+        nama: { label: 'Nama Pegawai', required: true },
+        jenisPemberhentian: { label: 'Jenis Pemberhentian', required: true },
+        tmtPensiun: { label: 'TMT Pensiun', required: true }
+      });
+      if (!check.valid) return Promise.resolve(null);
+
+      showBanner_('pensiun-form-error', '');
+      var raw = global.MukesraForm.serializeForm(form);
+      return confirmBeforeSave_('Simpan Data Pensiun', 'Tambahkan data pensiun untuk NIP ' + raw.nip + '?')
+        .then(function (ok) {
+          if (!ok) return null;
+          return withSubmitGuard_('pensiun-form-submit', 'Menyimpan...', function () {
+            return global.MukesraAPI.request('createPensiun', raw)
+              .then(function (res) {
+                global.MukesraForm.resetForm(form);
+                var panel = byId('pensiun-form-panel');
+                if (panel) panel.hidden = true;
+                if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data Pensiun berhasil ditambahkan.');
+                if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('pensiun');
+                return res;
+              })
+              .catch(function (err) {
+                showBanner_('pensiun-form-error', (err && err.message) ? err.message : 'Gagal menyimpan data Pensiun.');
+                return null;
+              });
+          });
+        });
+    }
+
+    // --- 5.4 Form Input Mutasi ---
+    function prefillMutasiNip(nip) {
+      var inp = byId('mutasi-input-nip');
+      if (inp) inp.value = String(nip || '').trim();
+      return lookupNipForForm(nip, {
+        activeOnly: true,
+        statusId: 'mutasi-nip-status',
+        previewId: 'mutasi-pegawai-preview',
+        onFound: function (p) {
+          var jab = byId('mutasi-input-jabatan');
+          if (jab && !jab.value) jab.value = p.jabatan || '';
+        }
+      });
+    }
+
+    function submitMutasiForm(event) {
+      if (event && event.preventDefault) event.preventDefault();
+      var form = byId('mutasi-form');
+      if (!form || !global.MukesraForm || !global.MukesraAPI) return Promise.resolve(null);
+
+      var check = global.MukesraForm.validateForm(form, {
+        nip: { label: 'NIP', required: true, nip: true },
+        instansiPenerima: { label: 'Instansi Penerima', required: true },
+        tmtMutasi: { label: 'TMT Mutasi', required: true },
+        skMutasiUrl: { label: 'Tautan SK Mutasi', safeUrl: true }
+      });
+      if (!check.valid) return Promise.resolve(null);
+
+      showBanner_('mutasi-form-error', '');
+      var raw = global.MukesraForm.serializeForm(form);
+      return confirmBeforeSave_('Konfirmasi Input Mutasi', 'Simpan mutasi untuk NIP ' + raw.nip + ' ke ' + raw.instansiPenerima + '?')
+        .then(function (ok) {
+          if (!ok) return null;
+          return withSubmitGuard_('mutasi-form-submit', 'Menyimpan...', function () {
+            return global.MukesraAPI.request('createMutasi', raw)
+              .then(function (res) {
+                global.MukesraForm.resetForm(form);
+                renderPreviewCard_('mutasi-pegawai-preview', null);
+                setPeriodPreview_('', 'mutasi-period-preview');
+                if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data Mutasi berhasil disimpan.');
+                if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('mutasi');
+                return res;
+              })
+              .catch(function (err) {
+                showBanner_('mutasi-form-error', (err && err.message) ? err.message : 'Gagal menyimpan data Mutasi.');
+                return null;
+              });
+          });
+        });
+    }
+
+    // --- 5.5 Form Input KP (Provisional OPEN-02) ---
+    function prefillKpNip(nip) {
+      var inp = byId('kp-input-nip');
+      if (inp) inp.value = String(nip || '').trim();
+      return lookupNipForForm(nip, {
+        activeOnly: true,
+        statusId: 'kp-nip-status',
+        previewId: 'kp-pegawai-preview',
+        onFound: function (p) {
+          var golLama = byId('kp-input-gol-lama');
+          if (golLama && !golLama.value) golLama.value = p.pangkat_golongan || '';
+        }
+      });
+    }
+
+    function submitKpForm(event) {
+      if (event && event.preventDefault) event.preventDefault();
+      var form = byId('kp-form');
+      if (!form || !global.MukesraForm || !global.MukesraAPI) return Promise.resolve(null);
+
+      var check = global.MukesraForm.validateForm(form, {
+        nip: { label: 'NIP', required: true, nip: true },
+        tmtKp: { label: 'TMT KP', required: true },
+        skKpUrl: { label: 'Tautan SK KP', safeUrl: true }
+      });
+      if (!check.valid) return Promise.resolve(null);
+
+      showBanner_('kp-form-error', '');
+      var raw = global.MukesraForm.serializeForm(form);
+      return confirmBeforeSave_('Konfirmasi Input KP (OPEN-02)', 'Simpan data KP provisional untuk NIP ' + raw.nip + '?')
+        .then(function (ok) {
+          if (!ok) return null;
+          return withSubmitGuard_('kp-form-submit', 'Menyimpan...', function () {
+            return global.MukesraAPI.request('createKP', raw)
+              .then(function (res) {
+                global.MukesraForm.resetForm(form);
+                renderPreviewCard_('kp-pegawai-preview', null);
+                setPeriodPreview_('', 'kp-period-preview');
+                if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data KP (OPEN-02) berhasil disimpan.');
+                if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('kp');
+                return res;
+              })
+              .catch(function (err) {
+                showBanner_('kp-form-error', (err && err.message) ? err.message : 'Gagal menyimpan data KP.');
+                return null;
+              });
+          });
+        });
+    }
+
+    function bindEvents_() {
+      var pegCreate = byId('pegawai-btn-create');
+      if (pegCreate) pegCreate.addEventListener('click', openCreatePegawai);
+      var pegCancel = byId('pegawai-form-cancel');
+      if (pegCancel) pegCancel.addEventListener('click', function () { var p = byId('pegawai-form-panel'); if (p) p.hidden = true; });
+      var pegForm = byId('pegawai-form');
+      if (pegForm) pegForm.addEventListener('submit', submitPegawaiForm);
+
+      var penCreate = byId('pensiun-btn-create');
+      if (penCreate) penCreate.addEventListener('click', function () { var p = byId('pensiun-form-panel'); if (p) p.hidden = !p.hidden; });
+      var penCancel = byId('pensiun-form-cancel');
+      if (penCancel) penCancel.addEventListener('click', function () { var p = byId('pensiun-form-panel'); if (p) p.hidden = true; });
+      var penLookup = byId('pensiun-btn-lookup-nip');
+      if (penLookup) {
+        penLookup.addEventListener('click', function () {
+          var nipEl = byId('pensiun-input-nip');
+          lookupNipForForm(nipEl ? nipEl.value : '', {
+            onFound: function (p) {
+              var fields = {
+                'pensiun-input-nama': p.nama,
+                'pensiun-input-nohp': p.no_hp,
+                'pensiun-input-instansi': p.instansi_asal,
+                'pensiun-input-unit': p.unit_kerja,
+                'pensiun-input-lksdm': p.lksdm
+              };
+              Object.keys(fields).forEach(function (id) {
+                var el = byId(id);
+                if (el && fields[id]) el.value = String(fields[id]);
+              });
+            }
+          });
+        });
+      }
+      var penTmt = byId('pensiun-input-tmt');
+      if (penTmt) penTmt.addEventListener('change', function () { setPeriodPreview_(penTmt.value, 'pensiun-period-preview'); });
+      var penForm = byId('pensiun-form');
+      if (penForm) penForm.addEventListener('submit', submitPensiunForm);
+
+      var mutLookup = byId('mutasi-btn-lookup-nip');
+      if (mutLookup) mutLookup.addEventListener('click', function () { var el = byId('mutasi-input-nip'); prefillMutasiNip(el ? el.value : ''); });
+      var mutTmt = byId('mutasi-input-tmt');
+      if (mutTmt) mutTmt.addEventListener('change', function () { setPeriodPreview_(mutTmt.value, 'mutasi-period-preview'); });
+      var mutReset = byId('mutasi-form-reset');
+      if (mutReset) mutReset.addEventListener('click', function () {
+        var f = byId('mutasi-form');
+        if (global.MukesraForm && f) global.MukesraForm.resetForm(f);
+        renderPreviewCard_('mutasi-pegawai-preview', null);
+        showBanner_('mutasi-form-error', '');
+      });
+      var mutForm = byId('mutasi-form');
+      if (mutForm) mutForm.addEventListener('submit', submitMutasiForm);
+
+      var kpLookup = byId('kp-btn-lookup-nip');
+      if (kpLookup) kpLookup.addEventListener('click', function () { var el = byId('kp-input-nip'); prefillKpNip(el ? el.value : ''); });
+      var kpTmt = byId('kp-input-tmt');
+      if (kpTmt) kpTmt.addEventListener('change', function () { setPeriodPreview_(kpTmt.value, 'kp-period-preview'); });
+      var kpReset = byId('kp-form-reset');
+      if (kpReset) kpReset.addEventListener('click', function () {
+        var f = byId('kp-form');
+        if (global.MukesraForm && f) global.MukesraForm.resetForm(f);
+        renderPreviewCard_('kp-pegawai-preview', null);
+        showBanner_('kp-form-error', '');
+      });
+      var kpForm = byId('kp-form');
+      if (kpForm) kpForm.addEventListener('submit', submitKpForm);
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      bindEvents_();
+    }
+
+    global.MukesraMasterForms = Object.freeze({
+      init: init,
+      lookupNipForForm: lookupNipForForm,
+      openCreatePegawai: openCreatePegawai,
+      openEditPegawai: openEditPegawai,
+      submitPegawaiForm: submitPegawaiForm,
+      submitPensiunForm: submitPensiunForm,
+      prefillMutasiNip: prefillMutasiNip,
+      submitMutasiForm: submitMutasiForm,
+      prefillKpNip: prefillKpNip,
+      submitKpForm: submitKpForm,
+      isSubmitting: function () { return state.submitting; }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

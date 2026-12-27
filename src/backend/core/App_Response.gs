@@ -280,3 +280,85 @@ function normalizeApiRequestId_(requestId) {
   }
   return generateRequestId();
 }
+
+/**
+ * Menformat objek Date menjadi timestamp ISO-8601 WIB (+07:00) secara cross-realm safe.
+ *
+ * @param {Date} dateObj Objek Date.
+ * @return {string} Timestamp WIB atau string kosong bila invalid date.
+ */
+function formatDateForGasRpc_(dateObj) {
+  if (isNaN(dateObj.getTime())) {
+    return '';
+  }
+  if (typeof Utilities === 'object' && Utilities && typeof Utilities.formatDate === 'function') {
+    return Utilities.formatDate(dateObj, 'Asia/Jakarta', "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
+  }
+  var wib = new Date(dateObj.getTime() + 7 * 60 * 60 * 1000);
+  var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+  return String(wib.getUTCFullYear()) + '-'
+    + pad(wib.getUTCMonth() + 1) + '-'
+    + pad(wib.getUTCDate()) + 'T'
+    + pad(wib.getUTCHours()) + ':'
+    + pad(wib.getUTCMinutes()) + ':'
+    + pad(wib.getUTCSeconds()) + '+07:00';
+}
+
+/**
+ * Membersihkan nilai secara rekursif agar 100% aman diserialisasi oleh google.script.run.
+ * Mengonversi Date -> ISO-8601 WIB, NaN/Infinity -> null, dan menghapus undefined/function/symbol.
+ *
+ * @param {*} value Nilai yang akan disanitasi.
+ * @param {number=} depth Kedalaman rekursi saat ini (internal).
+ * @return {*} Salinan nilai yang aman untuk RPC GAS.
+ */
+function sanitizeForGasRpc(value, depth) {
+  var currentDepth = typeof depth === 'number' ? depth : 0;
+  if (currentDepth > 32) {
+    return null;
+  }
+  if (value === null || value === undefined) {
+    return null;
+  }
+  var t = typeof value;
+  if (t === 'string' || t === 'boolean') {
+    return value;
+  }
+  if (t === 'number') {
+    return isFinite(value) ? value : null;
+  }
+  if (t === 'function' || t === 'symbol' || t === 'bigint') {
+    return null;
+  }
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    return formatDateForGasRpc_(value);
+  }
+  if (Array.isArray(value)) {
+    var outArr = [];
+    for (var i = 0; i < value.length; i++) {
+      var item = value[i];
+      var itemType = typeof item;
+      if (item === undefined || itemType === 'function' || itemType === 'symbol' || itemType === 'bigint') {
+        outArr.push(null);
+      } else {
+        outArr.push(sanitizeForGasRpc(item, currentDepth + 1));
+      }
+    }
+    return outArr;
+  }
+  if (t === 'object') {
+    var outObj = {};
+    var keys = Object.keys(value);
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j];
+      var prop = value[k];
+      var propType = typeof prop;
+      if (prop === undefined || propType === 'function' || propType === 'symbol' || propType === 'bigint') {
+        continue;
+      }
+      outObj[k] = sanitizeForGasRpc(prop, currentDepth + 1);
+    }
+    return outObj;
+  }
+  return String(value);
+}

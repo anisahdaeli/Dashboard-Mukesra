@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; **Fase 4 (`COMPLETED`):** `4.1`–`4.5`; modul `5.1`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1 (`COMPLETED`):** `1.1`–`1.4`; **Fase 2 (`COMPLETED`):** `2.1`–`2.5`; **Fase 3 (`COMPLETED`):** `3.1`–`3.5`; **Fase 4 (`COMPLETED`):** `4.1`–`4.5`; **Fase 5 (`COMPLETED`):** `5.1`–`5.6` (`5.5` provisional `OPEN-02`; **`197/197`** mock lokal `PASS` + Manual Re-Test Run #2 Live GAS DEV & RBAC `5/5 PASS`); modul `6.1`–`11.8` `NOT_TESTED` |
 
 ---
 
@@ -39,15 +39,15 @@
 
 | ID | Modul | Skenario Pengujian | Hasil yang Diharapkan | Status Aktual |
 | --- | --- | --- | --- | :---: |
-| `TC-DB-01` | Database | Menyimpan NIP 18 digit diawali/diakhiri nol | Disimpan sebagai Plain Text utuh, tidak menjadi notasi ilmiah | `NOT_TESTED` |
-| `TC-DB-02` | Database | Dua request memperbarui baris sama dengan `expectedVersion` lama | Request kedua ditolak dengan `VERSION_CONFLICT` | `NOT_TESTED` |
+| `TC-DB-01` | Database | Menyimpan NIP 18 digit diawali/diakhiri nol | Disimpan sebagai Plain Text utuh, tidak menjadi notasi ilmiah | `PASS` |
+| `TC-DB-02` | Database | Dua request memperbarui baris sama dengan `expectedVersion` lama | Request kedua ditolak dengan `VERSION_CONFLICT` | `PASS` |
 | `TC-AUTH-01` | Auth | Login salah password atau akun dummy `bmnp.nonaktif` (`status = NONAKTIF`) | Ditolak (`AUTH_INVALID_CREDENTIALS` / `AUTH_USER_INACTIVE`), password tidak tampil | `PASS` |
 | `TC-AUTH-02` | Auth | Login dengan ke-19 akun dummy aktif lintas 9 role | Token sesi valid dibuat, menu sesuai role, password di sheet tersimpan sebagai hash+salt (bukan plaintext) | `PASS` |
 | `TC-RBAC-01` | RBAC | `VERIFIKATOR_BMNP` memanggil API `submitVerification` untuk `teamCode: "BPK"` | Ditolak backend dengan `RBAC_COLUMN_FORBIDDEN` | `NOT_TESTED` |
 | `TC-RBAC-02` | RBAC | `VERIFIKATOR_BMNP` melihat Master Data & export laporan, tetapi mencoba `finalizeRecord` / `createUser` | Baca & export diizinkan (*read-only*); aksi ubah ditolak `RBAC_FORBIDDEN` | `NOT_TESTED` |
 | `TC-RBAC-03` | RBAC | `ADMIN` mengelola user biasa vs mencoba menonaktifkan akun `SUPER_ADMIN` | User biasa berhasil; target `SUPER_ADMIN` ditolak backend (`RBAC_FORBIDDEN`) | `PASS` |
-| `TC-MST-01` | Master Data | Input NIP valid pada Form Mutasi | Identitas pegawai terisi otomatis dari `MASTER_PEGAWAI` | `NOT_TESTED` |
-| `TC-MST-02` | Master Data | Input NIP duplikat pada periode & jenis proses yang sama | Ditolak dengan `DUPLICATE_NIP_PROCESS` | `NOT_TESTED` |
+| `TC-MST-01` | Master Data | Input NIP valid pada Form Mutasi | Identitas pegawai terisi otomatis dari `MASTER_PEGAWAI` | `PASS` |
+| `TC-MST-02` | Master Data | Input NIP duplikat pada periode & jenis proses yang sama | Ditolak dengan `DUPLICATE_NIP_PROCESS` | `PASS` |
 | `TC-IMP-01` | Import | Import Pensiun dari 4 file sumber dengan `TMT Pensiun` berbeda antara Nominatif vs SIMPEG | Menggunakan `TMT Pensiun` dari **Nominatif Data Pensiun** (`OPEN-04`); `No HP/Unit Kerja/LKSDM` dari SIMPEG; `Instansi Asal` dari Eks-Instansi; `No SK` dari SIASN | `NOT_TESTED` |
 | `TC-IMP-02` | Import | Import ulang periode berjalan yang sudah memiliki hasil verifikasi & upload | 0% hasil verifikasi, dokumen, catatan, dan status `FINAL` terhapus | `NOT_TESTED` |
 | `TC-VER-01` | Verifikasi | Centang checkbox `TRUE` saat metode pemenuhan kosong atau bukti belum tersedia | Ditolak backend dengan `INVALID_STATUS_COMBINATION` | `NOT_TESTED` |
@@ -366,3 +366,23 @@ Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`**:
 | `TC-UI-4.5-01` | Audit seluruh `Styles_*.html` (`0` hex di luar `Styles_Theme.html`, token valid, breakpoint `1023px`/`767px`/`639px`, `overflow-x: clip`) & uji `Component_Loading` + `Component_Toast` | **`2/2 PASS`** (`Test_UI_Responsive_States_App.mock.test.js` `4.5-A1`, `4.5-B1`) | `PASS` |
 | `TC-UI-4.5-02` | E2E Fase 4 terintegrasi 18 `.gs` backend (login → `VERIFIKATOR_BMNP` 8 menu & blokir `settings-users` → `ADMIN` 15 menu & `Manajemen Pengguna` 20 user → kembali Dashboard) + regresi penuh **18 suite** + flatten `dist/` | **`PASS`**: **`185/185 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); anti-hex `src/` & `0` duplikat DOM `id` `PASS`; flatten default & `-IncludeTests` **`1 manifest (appsscript.json), 18 file .gs, 22 file .html` (`41` file)** | `PASS` |
 | `TC-UI-4.5-03` | Manual test responsif Desktop/Tablet/Mobile & Loading/Toast di Web App DEV | **`PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh uji coba di browser lulus) | `PASS` |
+
+---
+
+## 24. Log Pengujian Aktual — Fase 5 (`Master Data Management`, Modul 5.1–5.6)
+
+Dijalankan pada **25 Desember 2026** menggunakan Node.js **`v26.15.1`** dan PowerShell 5.1:
+
+| ID Uji | Modul | Deskripsi | Hasil Aktual | Status |
+| --- | :---: | --- | --- | :---: |
+| `TC-MST-5.1-01` | 5.1 | Isolasi I/O `Master_Pegawai.gs` (`0` akses langsung Sheets/Drive/Cache/Lock) | **`PASS`** (`Test_Master_Pegawai.mock.test.js` `5.1-A1`) | `PASS` |
+| `TC-MST-5.1-02` | 5.1 | CRUD `createMasterPegawai`/`searchPegawaiByNip`/`listMasterPegawai`/`updateMasterPegawai`, tolak NIP duplikat/number, `VERSION_CONFLICT`, larang ubah NIP, RBAC Verifikator ditolak, audit `AUDIT_LOG` | **`2/2 PASS`** (`5.1-B1`, `5.1-C1`) | `PASS` |
+| `TC-MST-5.2-01` | 5.2 | Isolasi I/O `Master_Pensiun.gs`, `Master_Mutasi.gs`, `Master_KP.gs` | **`PASS`** (`Test_Master_Process_Services.mock.test.js` `5.2-5.5-A1`) | `PASS` |
+| `TC-MST-5.2-02` | 5.2 | `createPensiun` (`PSN-YYYYMM-XXXX` + 6 baris `VERIFICATION_RECORDS`), `DUPLICATE_NIP_PROCESS` (`TC-MST-02`), `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `MASTER_PEGAWAI` tak tersentuh, RBAC Verifikator read-only | **`PASS`** (`5.2-B1`) | `PASS` |
+| `TC-MST-5.3/5.4-02` | 5.3–5.4 | `createMutasi` auto-fill dari `MASTER_PEGAWAI` (`TC-MST-01`), tolak `NIP_NOT_FOUND` & URL berbahaya (`javascript:`), `6` baris `VERIFICATION_RECORDS`, `updateMutasi`, `MASTER_PEGAWAI` tak tersentuh | **`PASS`** (`5.3-5.4-C1`) | `PASS` |
+| `TC-MST-5.5-02` | 5.5 | `Master_KP` provisional (`OPEN-02`) + pembacaan dinamis `CONFIG.KP_REQUIRED_TEAMS` (`BMNP,BKPUK` → `2` baris verifikasi) | **`PASS`** (`5.5-D1`) | `PASS` |
+| `TC-MST-5.6-02` | 5.6 | `getPegawaiDetail` 360° (Pensiun + Mutasi + KP), flag RBAC read-only Verifikator, `NIP_NOT_FOUND` | **`PASS`** (`5.6-D1`) | `PASS` |
+| `TC-MST-5.1-5.6-E2E` | 5.1–5.6 | E2E frontend + 22 `.gs` backend (`Input Mutasi` auto-fill, submit, `Detail Pegawai` 360°, Verifikator read-only), `0` hex & `0` duplikat HTML `id`, regresi **21 suite**, & flatten `dist/` | **`PASS`**: **`195/195 PASS`** (`0 fail, 0 skipped`, `4.61 s`); flatten **`1 manifest (appsscript.json), 22 file .gs, 28 file .html` (`51` file)** | `PASS` |
+| `TC-MST-5.1-03`–`5.6-03` (Run #1) | 5.1–5.6 | Manual test Live GAS DEV & browser Web App DEV (26 Des 2026, NIP dummy `197001011995031000`) | **Parsial**: Simpan `Master Pegawai` + Plain Text NIP `@` + simpan `Pensiun`/`Mutasi`/`KP` + 18 baris `VERIFICATION_RECORDS` + isolasi UI `BMNP` + `Cek Koneksi Backend` berhasil. **FAIL**: `getPensiunList`, `getMutasiList`, `getKPList`, `getPegawaiDetail` gagal `MukesraApiError: Respons server tidak valid.` (karena objek `Date` native dari Google Sheets `getValues()` membuat `google.script.run` mengirim `null`). **BLOCKED**: Uji Console RBAC `bmnp.verif1` gagal `TypeError: Cannot read properties of undefined (reading 'request')` karena snippet dijalankan di luar iframe `userHtmlFrame`. | `FAIL` |
+| `TC-MST-5.1-5.6-DATEFIX` | 2.1, 1.3, 5.1–5.6 | Regression test bugfix serialisasi `Date` native Google Sheets (`DB_Schema.gs` `formatDbDateValue_`, `App_Response.gs` `sanitizeForGasRpc`, `App_Router.gs`, `Script_MasterData.html` unhandled rejection) & RBAC backend `bmnp.verif1` | **`PASS`**: `Test_DB_Schema_Config` `C3` & `Test_Master_Process_Services` `5.1-5.6-E1` membuktikan `0` instance `Date` pada pohon respons `getPensiunList`/`getMutasiList`/`getKPList`/`getPegawaiDetail`, NIP tetap string `'197001011995031000'`, `tmt_*` string `'YYYY-MM-DD'`, dan `bmnp.verif1` ditolak `RBAC_FORBIDDEN` pada 6 operasi tulis/admin. Regresi penuh **21 suite**: **`197/197 PASS`** (`0 fail, 0 skipped`, `4.84 s`, Node.js `v26.15.1`); flatten **`1 manifest (appsscript.json), 22 file .gs, 28 file .html` (`51` file)**. | `PASS` |
+| `TC-MST-5.1-03`–`5.6-03` (Run #2) | 5.1–5.6 | Manual re-test Live GAS DEV & browser Web App DEV pasca-bugfix `Date` (termasuk verifikasi Console `userHtmlFrame` RBAC `bmnp.verif1`) | **`PASS`** (dikonfirmasi pengguna 27 Des 2026): Langkah A (`Master Pensiun`, `Master Mutasi`, `Master KP` [provisional `OPEN-02`], `Detail Pegawai 360°` NIP `197001011995031000`) seluruhnya **`PASS`**; Langkah B Console `userHtmlFrame` (`bmnp.verif1`): `listMasterPegawai`, `createMasterPegawai`, `createPensiun`, `createMutasi`, `createKP` seluruhnya `success: false`, `code: 'RBAC_FORBIDDEN'`, `pass: true` (**`SUMMARY: 5/5 PASS`**). | `PASS` |

@@ -1,0 +1,76 @@
+<section id="page-mutasi-section" class="ui-card" aria-labelledby="mutasi-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="mutasi-page-heading" class="ui-card__title">Master Data Mutasi</h3>
+      <p class="ui-card__subtitle">Daftar transaksi mutasi pegawai terhubung ke MASTER_PEGAWAI dan 6 tim verifikator.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="mutasi-btn-go-input" class="ui-btn ui-btn--primary ui-btn--sm" hidden>+ Input Mutasi</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <div id="mutasi-table-mount"></div>
+  </div>
+</section>
+
+<section id="page-mutasi-input-section" class="ui-card" aria-labelledby="mutasi-input-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="mutasi-input-heading" class="ui-card__title">Form Input Mutasi Pegawai</h3>
+      <p class="ui-card__subtitle">Cari NIP dari MASTER_PEGAWAI untuk mengisi identitas otomatis tanpa mengubah data master.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="mutasi-input-btn-back" class="ui-btn ui-btn--outline ui-btn--sm">Kembali ke Master Mutasi</button>
+    </div>
+  </div>
+  <form id="mutasi-form" class="ui-card__body ui-form" novalidate>
+    <div class="ui-field">
+      <label for="mutasi-input-nip" class="ui-label">Langkah 1 — Cari NIP Pegawai (18 digit)<span class="ui-label__required">*</span></label>
+      <div class="ui-input-group">
+        <input id="mutasi-input-nip" name="nip" type="text" class="ui-input font-mono" placeholder="Masukkan NIP 18 digit..." maxlength="18" required>
+        <button type="button" id="mutasi-btn-lookup-nip" class="ui-btn ui-btn--secondary ui-btn--sm">Cari &amp; Isi Otomatis</button>
+      </div>
+      <div id="mutasi-nip-status" class="ui-field__hint">Masukkan NIP yang sudah terdaftar di MASTER_PEGAWAI.</div>
+    </div>
+
+    <div id="mutasi-pegawai-preview" class="ui-detail-identity-card" hidden></div>
+
+    <div class="ui-form-grid">
+      <div class="ui-field">
+        <label for="mutasi-input-instansi-tujuan" class="ui-label">Instansi Penerima<span class="ui-label__required">*</span></label>
+        <input id="mutasi-input-instansi-tujuan" name="instansiPenerima" type="text" class="ui-input" maxlength="160" required>
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-tmt" class="ui-label">TMT Mutasi<span class="ui-label__required">*</span></label>
+        <input id="mutasi-input-tmt" name="tmtMutasi" type="date" class="ui-input" required>
+        <div id="mutasi-period-preview" class="ui-field__hint">Periode Bulan TMT otomatis dihitung dari TMT Mutasi.</div>
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-tmt-sk" class="ui-label">TMT SK Pemberhentian</label>
+        <input id="mutasi-input-tmt-sk" name="tmtSkPemberhentian" type="date" class="ui-input">
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-jabatan" class="ui-label">Jabatan</label>
+        <input id="mutasi-input-jabatan" name="jabatan" type="text" class="ui-input" maxlength="160">
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-no-sk" class="ui-label">No. SK Mutasi</label>
+        <input id="mutasi-input-no-sk" name="noSkMutasi" type="text" class="ui-input" maxlength="100">
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-sk-url" class="ui-label">Tautan Dokumen SK Mutasi (URL)</label>
+        <input id="mutasi-input-sk-url" name="skMutasiUrl" type="url" class="ui-input" placeholder="https://..." maxlength="500">
+      </div>
+      <div class="ui-field">
+        <label for="mutasi-input-ket" class="ui-label">Keterangan</label>
+        <input id="mutasi-input-ket" name="keterangan" type="text" class="ui-input" maxlength="500">
+      </div>
+    </div>
+
+    <div id="mutasi-form-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+    <div class="ui-card__footer">
+      <button type="button" id="mutasi-form-reset" class="ui-btn ui-btn--outline ui-btn--sm">Reset Form</button>
+      <button type="submit" id="mutasi-form-submit" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Data Mutasi</button>
+    </div>
+  </form>
+</section>

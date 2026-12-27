@@ -310,6 +310,41 @@ describe('TC-DB-2.1-02 — Unit & Integration Test Mock (Modul 2.1 DB_Config & D
       assert.equal(roundTrip.is_active, true);
       assert.equal(roundTrip.version, 3);
     });
+
+    it('C3: mengonversi objek Date native Google Sheets pada kolom DATE/TIMESTAMP menjadi string ISO WIB tanpa mengubah plainTextColumns', () => {
+      const { context } = createDbContext();
+      assert.deepEqual(toHost(context.getDbPlainTextColumns('MASTER_PENSIUN')), ['nip', 'no_hp', 'lksdm']);
+
+      // 2026-12-31T17:00:00.000Z === 2027-01-01T00:00:00+07:00 (WIB)
+      const sheetsDate = new Date('2026-12-31T17:00:00.000Z');
+      const sheetsTimestamp = new Date('2026-12-26T02:15:30.000Z');
+      const idx = toHost(context.getDbColumnIndexMap('MASTER_PENSIUN'));
+      const headers = toHost(context.getDbSheetHeaders('MASTER_PENSIUN'));
+      const rawRow = headers.map(() => '');
+      rawRow[idx.record_id] = 'PSN-202701-0001';
+      rawRow[idx.nip] = '197001011995031000';
+      rawRow[idx.tmt_pensiun] = sheetsDate;
+      rawRow[idx.created_at] = sheetsTimestamp;
+
+      const rec = context.deserializeRowToRecord('MASTER_PENSIUN', rawRow);
+      assert.equal(typeof rec.nip, 'string');
+      assert.equal(rec.nip, '197001011995031000');
+      assert.equal(typeof rec.tmt_pensiun, 'string');
+      assert.equal(rec.tmt_pensiun, '2027-01-01');
+      assert.equal(typeof rec.created_at, 'string');
+      assert.equal(rec.created_at, '2026-12-26T09:15:30+07:00');
+      assert.notEqual(Object.prototype.toString.call(rec.tmt_pensiun), '[object Date]');
+      assert.notEqual(Object.prototype.toString.call(rec.created_at), '[object Date]');
+
+      const serialized = context.serializeRecordToRow('MASTER_PENSIUN', {
+        record_id: 'PSN-202701-0001',
+        nip: '197001011995031000',
+        tmt_pensiun: sheetsDate,
+        created_at: sheetsTimestamp
+      });
+      assert.equal(serialized[idx.tmt_pensiun], '2027-01-01');
+      assert.equal(serialized[idx.created_at], '2026-12-26T09:15:30+07:00');
+    });
   });
 
   describe('Grup D — Header Validation & Strip Sensitive', () => {

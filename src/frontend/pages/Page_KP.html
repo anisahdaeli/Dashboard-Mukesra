@@ -1,0 +1,83 @@
+<section id="page-kp-section" class="ui-card" aria-labelledby="kp-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="kp-page-heading" class="ui-card__title">Master Kenaikan Pangkat (KP) <span class="status-badge status-badge--warning">Provisional OPEN-02</span></h3>
+      <p class="ui-card__subtitle">Struktur kolom dan kewajiban tim verifikator KP masih menunggu konfirmasi akhir mentor (OPEN-02).</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="kp-btn-go-input" class="ui-btn ui-btn--primary ui-btn--sm" hidden>+ Input KP</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <div class="ui-banner ui-banner--warning" role="status">
+      Modul KP berjalan dalam mode sementara (<strong>Provisional OPEN-02</strong>). Kolom administrasi tambahan dan daftar tim verifikator wajib disesuaikan otomatis melalui konfigurasi setelah mentor memberikan keputusan final.
+    </div>
+    <div id="kp-table-mount"></div>
+  </div>
+</section>
+
+<section id="page-kp-input-section" class="ui-card" aria-labelledby="kp-input-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="kp-input-heading" class="ui-card__title">Form Input KP <span class="status-badge status-badge--warning">Provisional OPEN-02</span></h3>
+      <p class="ui-card__subtitle">Cari NIP di MASTER_PEGAWAI untuk mengisi identitas &amp; golongan lama otomatis.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="kp-input-btn-back" class="ui-btn ui-btn--outline ui-btn--sm">Kembali ke Master KP</button>
+    </div>
+  </div>
+  <form id="kp-form" class="ui-card__body ui-form" novalidate>
+    <div class="ui-banner ui-banner--warning" role="status">
+      Form ini menggunakan skema baseline <code>MASTER_KP</code> (<strong>OPEN-02</strong>) sehingga field khusus KP bersifat fleksibel sampai dikonfirmasi mentor.
+    </div>
+
+    <div class="ui-field">
+      <label for="kp-input-nip" class="ui-label">Langkah 1 — Cari NIP Pegawai (18 digit)<span class="ui-label__required">*</span></label>
+      <div class="ui-input-group">
+        <input id="kp-input-nip" name="nip" type="text" class="ui-input font-mono" placeholder="Masukkan NIP 18 digit..." maxlength="18" required>
+        <button type="button" id="kp-btn-lookup-nip" class="ui-btn ui-btn--secondary ui-btn--sm">Cari &amp; Isi Otomatis</button>
+      </div>
+      <div id="kp-nip-status" class="ui-field__hint">Masukkan NIP aktif yang terdaftar di MASTER_PEGAWAI.</div>
+    </div>
+
+    <div id="kp-pegawai-preview" class="ui-detail-identity-card" hidden></div>
+
+    <div class="ui-form-grid">
+      <div class="ui-field">
+        <label for="kp-input-tmt" class="ui-label">TMT KP<span class="ui-label__required">*</span></label>
+        <input id="kp-input-tmt" name="tmtKp" type="date" class="ui-input" required>
+        <div id="kp-period-preview" class="ui-field__hint">Periode Bulan TMT otomatis dihitung dari TMT KP.</div>
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-jenis" class="ui-label">Jenis KP [OPEN-02]</label>
+        <input id="kp-input-jenis" name="jenisKp" type="text" class="ui-input" maxlength="100">
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-gol-lama" class="ui-label">Golongan Lama [OPEN-02]</label>
+        <input id="kp-input-gol-lama" name="golonganLama" type="text" class="ui-input" maxlength="80">
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-gol-baru" class="ui-label">Golongan Baru [OPEN-02]</label>
+        <input id="kp-input-gol-baru" name="golonganBaru" type="text" class="ui-input" maxlength="80">
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-no-sk" class="ui-label">No. SK KP [OPEN-02]</label>
+        <input id="kp-input-no-sk" name="noSkKp" type="text" class="ui-input" maxlength="100">
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-sk-url" class="ui-label">Tautan Dokumen SK KP (URL)</label>
+        <input id="kp-input-sk-url" name="skKpUrl" type="url" class="ui-input" placeholder="https://..." maxlength="500">
+      </div>
+      <div class="ui-field">
+        <label for="kp-input-ket" class="ui-label">Keterangan</label>
+        <input id="kp-input-ket" name="keterangan" type="text" class="ui-input" maxlength="500">
+      </div>
+    </div>
+
+    <div id="kp-form-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+    <div class="ui-card__footer">
+      <button type="button" id="kp-form-reset" class="ui-btn ui-btn--outline ui-btn--sm">Reset Form</button>
+      <button type="submit" id="kp-form-submit" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Data KP</button>
+    </div>
+  </form>
+</section>

@@ -123,9 +123,11 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 ### 3.3 Master Pegawai (Agent 06)
 | Action | Input Utama | Output `data` | Role Diizinkan |
 | --- | --- | --- | --- |
-| `searchPegawaiByNip` | `{ nip }` | `{ found, pegawai }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
-| `getPegawaiDetail` | `{ pegawaiId \| nip }` | `{ pegawai, processHistory }` | Semua *(read-only untuk Verifikator)* |
-| `listMasterPegawai` | `{ search, filters, page, pageSize }` | `{ items }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `searchPegawaiByNip` | `{ nip, activeOnly?, requireExists? }` | `{ found, nip, pegawai }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `createMasterPegawai` | `{ nip, nama, noHp?, email?, jabatan?, pangkatGolongan?, instansiAsal?, unitKerja?, unor?, lksdm?, statusKepegawaian?, isActive? }` | `{ pegawai }` *(tolak duplikat `nip`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `updateMasterPegawai` | `{ pegawaiId, expectedVersion, ...fields }` *(tanpa ubah `nip`)* | `{ pegawai }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `getPegawaiDetail` | `{ pegawaiId \| nip }` | `{ foundInMaster, pegawai, nip, processHistory, summary, provisional, permissions }` | Semua *(read-only untuk Verifikator)* |
+| `listMasterPegawai` | `{ search, filters, sortBy, sortDir, page, pageSize }` | `{ items }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
 
 ### 3.4 Master Pensiun, Mutasi, & KP (Agent 06)
 | Action | Input Utama | Output `data` | Role Diizinkan |

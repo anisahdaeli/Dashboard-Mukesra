@@ -124,14 +124,18 @@ function dispatchApiRequest(requestEnvelope) {
     };
 
     var result = route.handler(context);
+    var finalResponse;
     if (isApiResponseEnvelope(result)) {
       if (!result.requestId) {
         result.requestId = requestId;
       }
-      return result;
+      finalResponse = result;
+    } else {
+      finalResponse = createApiSuccessResponse(result, 'OK', null, requestId);
     }
-
-    return createApiSuccessResponse(result, 'OK', null, requestId);
+    return (typeof sanitizeForGasRpc === 'function')
+      ? sanitizeForGasRpc(finalResponse)
+      : finalResponse;
   } catch (err) {
     return normalizeExceptionToApiError(err, requestId);
   }
@@ -237,6 +241,18 @@ function ensureSystemRoutesRegistered_() {
   }
   if (typeof registerRbacRoutes === 'function') {
     registerRbacRoutes();
+  }
+  if (typeof registerMasterPegawaiRoutes === 'function') {
+    registerMasterPegawaiRoutes();
+  }
+  if (typeof registerMasterPensiunRoutes === 'function') {
+    registerMasterPensiunRoutes();
+  }
+  if (typeof registerMasterMutasiRoutes === 'function') {
+    registerMasterMutasiRoutes();
+  }
+  if (typeof registerMasterKpRoutes === 'function') {
+    registerMasterKpRoutes();
   }
 }
 

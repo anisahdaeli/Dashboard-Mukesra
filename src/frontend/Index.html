@@ -153,6 +153,10 @@
           </section>
 
           <?!= includeOptional('Page_Users') ?>
+          <?!= includeOptional('Page_Pegawai') ?>
+          <?!= includeOptional('Page_Pensiun') ?>
+          <?!= includeOptional('Page_Mutasi') ?>
+          <?!= includeOptional('Page_KP') ?>
         </main>
       </div>
     </div>
@@ -238,6 +242,8 @@
   <?!= includeOptional('Script_Auth') ?>
   <?!= includeOptional('Script_RBAC') ?>
   <?!= includeOptional('Script_Router') ?>
+  <?!= includeOptional('Script_MasterData') ?>
+  <?!= includeOptional('Script_MasterForms') ?>
   <?!= includeOptional('Script_App') ?>
 </body>
 </html>

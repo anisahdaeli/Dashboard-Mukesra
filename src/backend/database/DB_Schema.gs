@@ -746,6 +746,10 @@ function serializeRecordToRow(sheetName, recordObj) {
         var numVal = Number(val);
         row.push(isFinite(numVal) ? numVal : col.defaultValue);
       }
+    } else if (col.type === DB_COLUMN_TYPES.DATE) {
+      row.push(formatDbDateValue_(val, true));
+    } else if (col.type === DB_COLUMN_TYPES.TIMESTAMP) {
+      row.push(formatDbDateValue_(val, false));
     } else {
       row.push(val === null || val === undefined ? '' : val);
     }
@@ -789,6 +793,10 @@ function deserializeRowToRecord(sheetName, rowArray) {
         var numVal = Number(raw);
         record[col.name] = isFinite(numVal) ? numVal : null;
       }
+    } else if (col.type === DB_COLUMN_TYPES.DATE) {
+      record[col.name] = formatDbDateValue_(raw, true);
+    } else if (col.type === DB_COLUMN_TYPES.TIMESTAMP) {
+      record[col.name] = formatDbDateValue_(raw, false);
     } else {
       record[col.name] = (raw === null || raw === undefined) ? '' : raw;
     }
@@ -818,6 +826,40 @@ function stripSensitiveDbFields(sheetName, recordObj) {
     }
   }
   return copy;
+}
+
+/**
+ * Mengonversi nilai tanggal/timestamp (termasuk objek Date native dari Google Sheets getValues())
+ * menjadi string ISO-8601 WIB yang aman untuk serialisasi google.script.run.
+ *
+ * @param {*} value Nilai mentah kolom DATE atau TIMESTAMP.
+ * @param {boolean} dateOnly Jika true mengembalikan 'YYYY-MM-DD', selain itu 'YYYY-MM-DDTHH:mm:ss+07:00'.
+ * @return {string} String tanggal/timestamp terformat atau string kosong.
+ */
+function formatDbDateValue_(value, dateOnly) {
+  if (value === null || value === undefined || value === '') {
+    return '';
+  }
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    if (isNaN(value.getTime())) {
+      return '';
+    }
+    var iso;
+    if (typeof Utilities === 'object' && Utilities && typeof Utilities.formatDate === 'function') {
+      iso = Utilities.formatDate(value, 'Asia/Jakarta', "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
+    } else {
+      var wib = new Date(value.getTime() + 7 * 60 * 60 * 1000);
+      var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+      iso = String(wib.getUTCFullYear()) + '-'
+        + pad(wib.getUTCMonth() + 1) + '-'
+        + pad(wib.getUTCDate()) + 'T'
+        + pad(wib.getUTCHours()) + ':'
+        + pad(wib.getUTCMinutes()) + ':'
+        + pad(wib.getUTCSeconds()) + '+07:00';
+    }
+    return dateOnly ? iso.substring(0, 10) : iso;
+  }
+  return String(value);
 }
 
 /**

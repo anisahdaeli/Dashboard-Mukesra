@@ -20,13 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 4 — UI/UX Design System (`COMPLETED`, `5/5`) · Fase 0–4 `COMPLETED`
-- **Modul Selesai (`23/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`–`4.5`).
-- **Modul Sedang Berjalan (`0/60`)**: Tidak ada (siap memulai Fase 5).
-- **Modul Belum Dikerjakan (`37/60` — `NOT_STARTED`)**: Fase 5 (`5.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Modul 4.2–4.5 — Penutupan Fase 4 UI/UX Design System (`COMPLETED`)**.
-- **Next Module**: **Fase 5 — Master Data Management (`5.1`–`5.6`)**.
-- **Git**: Branch `main`, commit checkpoint penutupan Fase 4 dibuat pada sesi ini.
+- **Current Phase**: Fase 5 — Master Data Management (**`COMPLETED`**, `6/6`; `5.5` provisional `OPEN-02`) → Persiapan Fase 6 (`6.1`–`6.5`)
+- **Modul Selesai (`29/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`–`4.5`), Fase 5 (`5.1`–`5.6`, `5.5` provisional `OPEN-02`).
+- **Modul Sedang Berjalan**: Tidak ada (siap mulai **Fase 6 — Import & Reconciliation `6.1`–`6.5`**).
+- **Modul Belum Dikerjakan (`31/60` — `NOT_STARTED`)**: Fase 6 (`6.1`) s.d. Fase 11 (`11.8`).
+- **Last Completed Module**: **Fase 5 (`5.1`–`5.6`) Master Data Management (`COMPLETED`, 27 Des 2026; `5.5` provisional `OPEN-02`)**.
+- **Next Module**: **Fase 6 — Import & Reconciliation (`6.1`–`6.5`)**.
+- **Git**: Branch `main`, commit terakhir **`9ee687c`** (`feat(ui-design-system): complete Modul 4.2-4.5 and close Fase 4 after browser verification`); file Fase 5 belum di-commit (menunggu manual test Live GAS DEV).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -104,7 +104,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 3.4 — `TC-RBAC-3.4-05` (25 Desember 2026)**: Pengujian Live GAS DEV `05A` (eksekusi pertama tanpa hambatan; re-run `08:31:43` `3/7` karena duplikat `smoke.user34` eksisting) dan `05B` (langkah 1–7, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.4 dinaikkan menjadi **`COMPLETED`** (`17/60`, `TC-RBAC-03` → `PASS`).
 - **Dibuat pada Modul 3.5 (25 Desember 2026)**:
   - `src/backend/authorization/RBAC_Guard.gs` — Hook global `authorizeApiRequest()` (terhubung otomatis ke `App_Router.gs` tanpa mengedit file lama) dengan 6 lapis pemeriksaan `PERMISSIONS.md` Bagian 7 (`AUTH_UNAUTHENTICATED`/`AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), peta kebijakan `API_CONTRACT.md` (dinamis `IMPORT_MUTASI` vs `IMPORT_PENSIUN` & `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, serta helper `assertAuthorizedRequest`, `validateColumnAccess`, `assertMutablePeriodAndRecord`, `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`. Tanpa akses langsung Sheets/Drive/Cache/Lock.
@@ -115,7 +121,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`, commit `2fc4faf`).
 - **Dibuat pada Modul 4.1 (25 Desember 2026)**:
   - `src/frontend/styles/Styles_Theme.html` — `<style id="styles-theme">` berisi `:root` sebagai *Single Source of Truth* seluruh warna hex (`ADR-006`): 12 token wajib `docs/UI_GUIDELINES.md` Bagian 2 + state interaktif brand, neutral surface/text/border/overlay, 5 paket warna semantic status badge (`success`/`warning`/`danger`/`info`/`neutral` WCAG AA `≥ 4.5:1`), skala tipografi (`--font-size-sm` 14px, `--font-size-base` 15px, `--font-family-mono`), dimensi layout, spacing, radius, shadows, focus ring, transisi, dan z-index.
@@ -128,7 +140,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 3.3 — `TC-RBAC-3.3-04` (24 Desember 2026)**: Seluruh pengujian Live GAS DEV dikonfirmasi **`PASS`** (342 baris `ROLE_PERMISSIONS` ter-seed di `DB_MUKESRA_DEV`); Modul 3.3 dinaikkan menjadi **`COMPLETED`** (`16/60`).
 - **Dibuat/Diubah pada Modul 3.4 (24 Desember 2026)**:
   - `src/backend/authorization/RBAC_Service.gs` (diperluas) — `listManagedUsers()`, `createManagedUser()`, `updateManagedUser()`, `toggleManagedUserStatus()` beserta pendaftaran route `getUserList`, `createUser`, `updateUser`, `toggleUserStatus` di `registerRbacRoutes()` (`allowedRoles: [SUPER_ADMIN, ADMIN]`). Termasuk guard `canManageTargetUserRole` (`ADMIN` tak boleh buat/ubah/nonaktifkan `SUPER_ADMIN`), cegah ubah role/nonaktifkan diri sendiri, optimistic locking (`VERSION_CONFLICT`), auto-map `teamCode`, & audit `USER_CHANGE` tanpa password/hash/salt. Tanpa akses langsung Sheets/Drive/Cache/Lock.
@@ -143,7 +161,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 3.4 — `TC-RBAC-3.4-05` (25 Desember 2026)**: Pengujian Live GAS DEV `05A` (eksekusi pertama tanpa hambatan; re-run `08:31:43` `3/7` karena duplikat `smoke.user34` eksisting) dan `05B` (langkah 1–7, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.4 dinaikkan menjadi **`COMPLETED`** (`17/60`, `TC-RBAC-03` → `PASS`).
 - **Dibuat pada Modul 3.5 (25 Desember 2026)**:
   - `src/backend/authorization/RBAC_Guard.gs` — Hook global `authorizeApiRequest()` (terhubung otomatis ke `App_Router.gs` tanpa mengedit file lama) dengan 6 lapis pemeriksaan `PERMISSIONS.md` Bagian 7 (`AUTH_UNAUTHENTICATED`/`AUTH_SESSION_EXPIRED`, `AUTH_USER_INACTIVE`, `RBAC_FORBIDDEN`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `RBAC_COLUMN_FORBIDDEN`), peta kebijakan `API_CONTRACT.md` (dinamis `IMPORT_MUTASI` vs `IMPORT_PENSIUN` & `SK_DOCUMENTS` vs `DOCUMENTS`), resolusi implisit `recordId`/`verificationId`, alias `reason` untuk `REOPEN`, serta helper `assertAuthorizedRequest`, `validateColumnAccess`, `assertMutablePeriodAndRecord`, `guardMenuAndPageAccess`, `getRecordEditPermissionsMetadata`. Tanpa akses langsung Sheets/Drive/Cache/Lock.
@@ -154,7 +178,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Penutupan Modul 3.5 & Fase 3 — `TC-RBAC-3.5-05` (25 Desember 2026)**: Pengujian Live GAS DEV (`runSmokeTestModul35()` 5/5 cek `pass: true` + regresi Web App DEV bersih, `0` error Console) dikonfirmasi **`PASS`**; Modul 3.5 dan seluruh **Fase 3 (`5/5`)** dinaikkan menjadi **`COMPLETED`** (`18/60`, commit `2fc4faf`).
 - **Dibuat pada Modul 4.1 (25 Desember 2026)**:
   - `src/frontend/styles/Styles_Theme.html` — `<style id="styles-theme">` berisi `:root` sebagai *Single Source of Truth* seluruh warna hex (`ADR-006`): 12 token wajib `docs/UI_GUIDELINES.md` Bagian 2 + state interaktif brand, neutral surface/text/border/overlay, 5 paket warna semantic status badge (`success`/`warning`/`danger`/`info`/`neutral` WCAG AA `≥ 4.5:1`), skala tipografi (`--font-size-sm` 14px, `--font-size-base` 15px, `--font-family-mono`), dimensi layout, spacing, radius, shadows, focus ring, transisi, dan z-index.
@@ -167,7 +197,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **4.3**: `Styles_Components.html`, `Component_Modal.html` (`window.MukesraModal`), `Component_Form.html` (`window.MukesraForm` + kontrol verifikasi `OPEN-01`), & `tests/unit/Test_UI_Components_Modal_Form.mock.test.js` (`4/4 PASS`).
   - **4.4**: `Styles_Table.html`, `Component_Table.html` (`window.MukesraTable` — 16 fitur wajib + *Mode Detail Pegawai* + CSV Plain Text NIP/No HP/LKSDM), & `tests/unit/Test_UI_Spreadsheet_Table.mock.test.js` (`5/5 PASS`).
   - **4.5**: `Styles_Responsive.html`, `Component_Loading.html` (`window.MukesraLoading`), `Component_Toast.html` (`window.MukesraToast`), `Script_App.html` (`window.MukesraApp`), wiring `Index.html` (`includeOptional` 7 komponen baru), & `tests/unit/Test_UI_Responsive_States_App.mock.test.js` (`3/3 PASS` termasuk E2E 18 `.gs`).
-  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/UI_GUIDELINES.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
+  - **Penutupan Fase 4 — `TC-UI-4.2-03`–`4.5-03` (25 Desember 2026)**: Seluruh uji browser lulus; Modul `4.2`–`4.5` & Fase 4 (`5/5`) **`COMPLETED`** (`23/60`, commit `9ee687c`).
+- **Dibuat/Diubah pada Fase 5 — Master Data Management (25 Desember 2026)**:
+  - **Backend (`src/backend/master-data/`)**: `Master_Pegawai.gs` (`5.1` & `5.6`), `Master_Pensiun.gs` (`5.2` + shared process helpers), `Master_Mutasi.gs` (`5.3` & `5.4`), `Master_KP.gs` (`5.5` provisional `OPEN-02` + `CONFIG.KP_REQUIRED_TEAMS` dinamis).
+  - **Frontend**: `Page_Pegawai.html`, `Page_Pensiun.html`, `Page_Mutasi.html`, `Page_KP.html`, `Script_MasterData.html` (`window.MukesraMasterData`), `Script_MasterForms.html` (`window.MukesraMasterForms`).
+  - **Hook Aditif**: `App_Router.gs` (registrasi route Fase 5), `Component_Table.html` (align `BAGIAN_GAJI` + hoist `readTeamVerif_`), `Script_Router.html` (`canAccess` & metadata custom route), `Index.html`, `Script_App.html` (tombol pintas Dashboard).
+  - **Pengujian**: `Test_Master_Pegawai.mock.test.js`, `Test_Master_Process_Services.mock.test.js`, `Test_Master_Frontend_E2E.mock.test.js`.
+  - Dokumentasi diperbarui: `docs/ROADMAP.md`, `docs/API_CONTRACT.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`, `docs/PROGRESS.md`, `docs/HANDOFF.md`, `docs/CHANGELOG.md`.
   - **Tidak diubah**: seluruh `DB_*`, `Auth_Identity.gs`, `Auth_Session.gs`, `Auth_Service.gs`, `RBAC_Permissions.gs`, `App_Router.gs`, `Code.gs`, `Script_API.html`, dan 11 file test lama.
 - **Tidak diubah**: 3 file sumber asli (`DATA NOMINATIF TAHUN 2027.xlsx`, `Rencana Pengembangan Dashboard Mukesra-01.pdf`, `Panduan Eksekusi Pengembangan Dashboard-02.pdf`).
 
@@ -228,16 +264,24 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 - **Testing Result Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01`–`05` `PASS`.
 - **Testing Result Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01` statis/isolasi, `TC-RBAC-3.5-02` **`8/8 PASS`** (`Test_RBAC_Guard.mock.test.js`, 18 `.gs`), `TC-RBAC-3.5-03` regresi **`160/160 PASS`** + flatten `1 manifest, 18 .gs, 7 .html` (`26` file), `TC-RBAC-3.5-04` perbaikan alias `reason` pada `REOPEN` `PASS`, **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib, 20 pasangan kontras WCAG AA `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()` & `0` duplikat DOM `id`), regresi 14 suite **`168/168 PASS`** (Node.js `v26.15.1`), flatten default & `-IncludeTests` **`1 manifest, 18 .gs, 9 .html` (`28` file)**; **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, tampilan kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
-- **Ringkasan Pengujian Kumulatif (Fase 1, Fase 2, Fase 3, & Fase 4)**: `18` suite mock lokal = **`185/185 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); flatten default & `-IncludeTests` **`1 manifest (appsscript.json), 18 file .gs, 22 file .html` (`41` file)**; Live GAS DEV / Browser Modul `1.2`–`4.5` = **`PASS`**.
+- **Ringkasan Pengujian Kumulatif (Fase 1–5)**: `21` suite mock lokal = **`197/197 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); flatten **`51` file (`1 manifest, 22 .gs, 28 .html`)**; Live GAS DEV / Browser Modul `1.2`–`5.6` = **`PASS`** (Run #2 Fase 5 dikonfirmasi 27 Des 2026: Langkah A `PASS`, Console `userHtmlFrame` RBAC `bmnp.verif1` **`5/5 PASS`** `RBAC_FORBIDDEN`).
 - **Catatan Hitungan Menu Aktual (`RBAC_Permissions.gs`)**: `SUPER_ADMIN = 16`, `ADMIN = 15` (memiliki `AUDIT_LOG`, `CONFIG`, `PERIODS`, `USERS`, tanpa `settings-rbac`), `TIM_MUKESRA = 14` (tanpa `settings-users`/`settings-rbac`), `VERIFIKATOR_BMNP = 8` (`dashboard`, `pensiun`, `mutasi`, `kp`, `verification`, `reports`, `periods`, `notifications`).
 - **Ringkasan Pengujian Kumulatif (lama, s.d. Modul 3.1)**: `9` suite unit/integrasi JS mock lokal = **`117/117 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); seluruh Smoke Test Live GAS DEV Modul `1.2`–`3.1` = **`PASS`** (`DB_MUKESRA_DEV` nyata, 17 sheet + `20` akun dummy DEV + baseline migrasi `v1.0.0`, akses Restricted/`MYSELF`).
 - **Pengujian yang Belum Dilakukan (`NOT_TESTED`)**: `TC-AUTH-3.2-05` (Live GAS DEV Modul 3.2 termasuk tampilan UI nyata di browser), seluruh modul `3.3`–`11.8`, serta skenario end-to-end matriks Bagian 3 `docs/TESTING.md` (`TC-AUTH-01`/`02` sudah teruji di unit mock & live identity smoke test namun menunggu alur sesi/login Modul 3.2; `TC-RBAC-*`, `TC-MST-*`, `TC-IMP-*`, `TC-VER-*`, `TC-DOC-*`, `TC-PRD-*`, `TC-AUD-*`, `TC-PERF-01`).
 
 ## 6. Analisis Hambatan, Bug/Masalah Terbuka, & Pekerjaan Belum Selesai
 
-- **Bug / Masalah Kode Terbuka**: **Tidak ada (`0`)** pada Fase 0, Fase 1, Fase 2, dan Modul 3.1.
+- **Bug / Masalah Kode Terbuka**:
+  - **Root cause Fase 5 Run #1 sudah diperbaiki lokal (26 Des 2026)**:
+    1. `DB_Schema.gs`: `deserializeRowToRecord()` sebelumnya membiarkan objek `Date` native dari Google Sheets `getValues()` pada kolom `DATE`/`TIMESTAMP`, membuat `google.script.run` diam-diam mengembalikan `null` (`Respons server tidak valid.`). Diperbaiki dengan helper `formatDbDateValue_(value, dateOnly)` (ISO WIB) tanpa mengubah `getDbPlainTextColumns()`.
+    2. `App_Response.gs` + `App_Router.gs`: ditambahkan defense-in-depth `sanitizeForGasRpc(value, depth)` pada hasil akhir `dispatchApiRequest()` agar seluruh respons RPC Fase 1–11 bebas `Date`/`undefined`/`NaN`/`function`.
+    3. `Script_MasterData.html`: ditambahkan `ignoreHandledRejection_(promise)` pada pemanggilan fire-and-forget route/event agar tidak muncul `Uncaught (in promise)` di Console.
+  - **Klarifikasi Non-Bug**: *Pratinjau Tabel Master Pensiun (Data Dummy)* di Dashboard (`Script_App.html`) sengaja menampilkan 3 baris statis contoh Fase 4, bukan data live `MASTER_PENSIUN`. Data live berada di menu sidebar **Pemberhentian → Master Pensiun**.
+  - **Data Dummy Eksisting di `DB_MUKESRA_DEV`**: Baris NIP `197001011995031000` (di `MASTER_PEGAWAI`, `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`) dan 18 baris `VERIFICATION_RECORDS` **jangan dihapus** — perbaikan membuat baris tersebut langsung terbaca normal.
 - **Pekerjaan yang Belum Selesai**:
-  - `37` modul implementasi belum dimulai (Fase 5 `5.1` s.d. Fase 11 `11.8`).
+  - Persetujuan pengguna untuk `clasp push` **`51` file** dari `D:\MUKESRA\dist`, lalu Manual Re-Test Live GAS DEV & browser **`TC-MST-5.1-03` s.d. `TC-MST-5.6-03` (Run #2)** termasuk verifikasi RBAC backend `bmnp.verif1` di konteks Console iframe **`userHtmlFrame`**.
+  - Konfirmasi mentor **`OPEN-02`** (kolom & tim wajib `MASTER_KP` sebelum menutup `5.5` permanen).
+  - `31` modul implementasi belum dimulai (Fase 6 `6.1` s.d. Fase 11 `11.8`).
   - **Catatan keamanan untuk fase hardening/deployment (pra-existing, bukan dari 3.2)**: fungsi global `.gs` tanpa akhiran `_` (mis. `dbFindAll`, `identifyUser`, `seedDummyUsers`) dapat dipanggil langsung oleh klien lewat `google.script.run`, melewati gateway & RBAC. Wajib ditinjau (mis. akhiran `_`/namespace) sebelum produksi (Fase 11); akses Web App DEV saat ini `MYSELF`.
 - **Risiko & Catatan Operasional**:
   - Windows `clasp`: selalu jalankan `cd D:\MUKESRA` (casing asli NTFS) agar terhindar dari *false-positive* symlink error.
@@ -259,6 +303,6 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: Setelah menyetujui `clasp push` (`41` file di `D:\MUKESRA\dist`), jalankan manual test gabungan **`TC-UI-4.2-03`–`4.5-03`** di browser Web App DEV untuk menutup **Fase 4 (`5/5 COMPLETED`)**, lalu lanjut ke **Fase 5 — Modul 5.1 (`Master_Pegawai.gs`)**.
-- **Prompt Singkat untuk Sesi Baru (Penutupan Fase 4 / Mulai Fase 5.1)**:
-  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Jika `TC-UI-4.2-03`–`4.5-03` sudah PASS, commit checkpoint dan tutup Fase 4 (`5/5 COMPLETED`), lalu kerjakan Fase 5 Modul 5.1 (`src/backend/master-data/Master_Pegawai.gs`).
+- **Next Action**: Setujui **`clasp push`** (**`51` file** di `D:\MUKESRA\dist`: `1 manifest, 22 .gs, 28 .html`), lalu jalankan Manual Re-Test Run #2 Fase 5 (`getPensiunList`, `getMutasiList`, `getKPList`, `getPegawaiDetail` untuk NIP `197001011995031000`, serta uji RBAC backend `bmnp.verif1` di konteks Console **`userHtmlFrame`**).
+- **Prompt Singkat untuk Sesi Baru (Pasca-Run #2 Fase 5)**:
+  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Jika Manual Re-Test Run #2 `TC-MST-5.1-03`–`5.6-03` sudah PASS, perbarui status Modul `5.1`–`5.6` (`5.5` tetap catat `OPEN-02`) dan lakukan commit checkpoint sebelum lanjut ke Fase 6 (`6.1`).

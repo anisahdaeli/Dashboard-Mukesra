@@ -150,6 +150,31 @@
       });
       actionRow.appendChild(btnLoad);
 
+      var btnDetailNip = d.createElement('button');
+      btnDetailNip.type = 'button';
+      btnDetailNip.id = 'dash-btn-pegawai-detail';
+      btnDetailNip.className = 'ui-btn ui-btn--outline ui-btn--sm';
+      btnDetailNip.textContent = 'Cari Detail Pegawai (NIP)';
+      btnDetailNip.addEventListener('click', function () {
+        if (global.MukesraMasterData && typeof global.MukesraMasterData.openPegawaiDetail === 'function') {
+          global.MukesraMasterData.openPegawaiDetail({});
+        }
+      });
+      actionRow.appendChild(btnDetailNip);
+
+      var btnMasterPeg = d.createElement('button');
+      btnMasterPeg.type = 'button';
+      btnMasterPeg.id = 'dash-btn-master-pegawai';
+      btnMasterPeg.className = 'ui-btn ui-btn--primary ui-btn--sm';
+      btnMasterPeg.textContent = 'Master Pegawai';
+      btnMasterPeg.hidden = true;
+      btnMasterPeg.addEventListener('click', function () {
+        if (global.MukesraRouter) {
+          global.MukesraRouter.navigate('pegawai');
+        }
+      });
+      actionRow.appendChild(btnMasterPeg);
+
       demoBody.appendChild(actionRow);
       demoCard.appendChild(demoBody);
       section.appendChild(demoCard);
@@ -222,6 +247,12 @@
         state.previewTable.setPeriodContext(activePeriod);
       }
 
+      var masterPegBtn = byId('dash-btn-master-pegawai');
+      if (masterPegBtn) {
+        var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
+        masterPegBtn.hidden = ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(rCode) === -1;
+      }
+
       var targetPage = state.bootstrap.initialPage || 'dashboard';
       if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
         global.MukesraRouter.navigate(targetPage, {}, { replace: true, silent: true });
@@ -248,6 +279,12 @@
       }
       if (global.MukesraRouter && typeof global.MukesraRouter.init === 'function') {
         global.MukesraRouter.init();
+      }
+      if (global.MukesraMasterData && typeof global.MukesraMasterData.init === 'function') {
+        global.MukesraMasterData.init();
+      }
+      if (global.MukesraMasterForms && typeof global.MukesraMasterForms.init === 'function') {
+        global.MukesraMasterForms.init();
       }
 
       setShellAttrs_(Boolean(

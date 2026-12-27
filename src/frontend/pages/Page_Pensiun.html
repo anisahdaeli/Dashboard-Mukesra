@@ -1,0 +1,84 @@
+<section id="page-pensiun-section" class="ui-card" aria-labelledby="pensiun-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="pensiun-page-heading" class="ui-card__title">Master Data Pensiun</h3>
+      <p class="ui-card__subtitle">Pengelolaan administrasi Pensiun per Bulan TMT (OPEN-04 &amp; OPEN-05). Verifikator bersifat read-only pada data master.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="pensiun-btn-master-pegawai" class="ui-btn ui-btn--outline ui-btn--sm" hidden>Kelola Master Pegawai</button>
+      <button type="button" id="pensiun-btn-create" class="ui-btn ui-btn--primary ui-btn--sm" hidden>+ Tambah Pensiun</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <div id="pensiun-form-panel" class="ui-card" hidden>
+      <div class="ui-card__header">
+        <h4 id="pensiun-form-title" class="ui-card__title">Tambah Data Pensiun</h4>
+      </div>
+      <form id="pensiun-form" class="ui-card__body ui-form" novalidate>
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label for="pensiun-input-nip" class="ui-label">NIP (18 digit)<span class="ui-label__required">*</span></label>
+            <div class="ui-input-group">
+              <input id="pensiun-input-nip" name="nip" type="text" class="ui-input font-mono" maxlength="18" required>
+              <button type="button" id="pensiun-btn-lookup-nip" class="ui-btn ui-btn--outline ui-btn--sm">Cari NIP</button>
+            </div>
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-nama" class="ui-label">Nama Pegawai<span class="ui-label__required">*</span></label>
+            <input id="pensiun-input-nama" name="nama" type="text" class="ui-input" maxlength="150" required>
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-jenis" class="ui-label">Jenis Pemberhentian<span class="ui-label__required">*</span></label>
+            <input id="pensiun-input-jenis" name="jenisPemberhentian" type="text" class="ui-input" placeholder="Contoh: BUP / APS" maxlength="100" required>
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-tmt" class="ui-label">TMT Pensiun (ISO)<span class="ui-label__required">*</span></label>
+            <input id="pensiun-input-tmt" name="tmtPensiun" type="date" class="ui-input" required>
+            <div id="pensiun-period-preview" class="ui-field__hint">Periode Bulan TMT otomatis dihitung saat disimpan.</div>
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-nohp" class="ui-label">No. HP</label>
+            <input id="pensiun-input-nohp" name="noHp" type="text" class="ui-input font-mono" maxlength="20">
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-instansi" class="ui-label">Instansi Asal</label>
+            <input id="pensiun-input-instansi" name="instansiAsal" type="text" class="ui-input" maxlength="160">
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-unit" class="ui-label">Unit Kerja</label>
+            <input id="pensiun-input-unit" name="unitKerja" type="text" class="ui-input" maxlength="180">
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-lksdm" class="ui-label">LKSDM</label>
+            <select id="pensiun-input-lksdm" name="lksdm" class="ui-select">
+              <option value="">-</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-sk" class="ui-label">No. SK Pensiun</label>
+            <input id="pensiun-input-sk" name="noSkPensiun" type="text" class="ui-input" maxlength="100">
+          </div>
+          <div class="ui-field">
+            <label for="pensiun-input-ket" class="ui-label">Keterangan</label>
+            <input id="pensiun-input-ket" name="keterangan" type="text" class="ui-input" maxlength="500">
+          </div>
+        </div>
+        <div id="pensiun-form-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+        <div class="ui-card__footer">
+          <button type="button" id="pensiun-form-cancel" class="ui-btn ui-btn--outline ui-btn--sm">Batal</button>
+          <button type="submit" id="pensiun-form-submit" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Data Pensiun</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="pensiun-table-mount"></div>
+  </div>
+</section>

@@ -105,10 +105,10 @@ DASHBOARD-MUKESRA/
 │   │   └── audit/                  # Audit_Service.gs, Audit_Logger.gs
 │   ├── frontend/
 │   │   ├── Index.html              # Shell SPA utama
-│   │   ├── pages/                  # Page_*.html
-│   │   ├── components/             # Component_*.html
-│   │   ├── styles/                 # Styles_Theme.html, Styles_*.html
-│   │   └── scripts/                # Script_App.html, Script_API.html, Script_*.html
+│   │   ├── pages/                  # Page_*.html (Login, Users, Pegawai, Pensiun, Mutasi, KP, ...)
+│   │   ├── components/             # Component_*.html (Sidebar, Navbar, Modal, Form, Table, Loading, Toast)
+│   │   ├── styles/                 # Styles_Theme.html, Styles_Base/Layout/Components/Table/Responsive/Login.html
+│   │   └── scripts/                # Script_App, Script_API, Script_Auth, Script_RBAC, Script_Router, Script_MasterData, Script_MasterForms
 │   └── config/                     # Env_Development.gs, Env_Production.gs (tanpa rahasia di repo publik)
 ├── tests/                          # Unit, integration, dan acceptance tests (data dummy)
 │   ├── unit/

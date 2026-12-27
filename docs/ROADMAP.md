@@ -86,16 +86,16 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **4.5** | Responsive layout, loading, & toast **`[COMPLETED]`** | `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html` | Loading/empty/error state & toast notifikasi konsisten (`TC-UI-4.5-01`–`03` `PASS`) |
 
 ### Fase 5 — Master Data Management (6 Modul)
-**Tujuan**: Membangun pengelolaan data Pegawai, Pensiun, Mutasi, dan KP. **Agent Utama**: `06`. **Status Blocker**: Modul `5.1`–`5.4` & `5.6` bebas blocker; hanya **Modul `5.5` (KP)** menunggu konfirmasi mentor `OPEN-02`.
+**Tujuan**: Membangun pengelolaan data Pegawai, Pensiun, Mutasi, dan KP. **Agent Utama**: `06`. **Status**: **`COMPLETED` (`6/6`, 27 Des 2026)** — **`5.5` KP berstatus `COMPLETED · PROVISIONAL OPEN-02`** menunggu konfirmasi akhir mentor.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **5.1** | Master pegawai & pencarian NIP | `Master_Pegawai.gs` | Pencarian NIP 18 digit teks akurat & cepat untuk auto-fill |
-| **5.2** | Master Pensiun | `Master_Pensiun.gs`, `Page_Pensiun.html`, `Script_MasterData.html` | CRUD Pensiun + tampilan 29 kolom (joined) + cegah duplikasi |
-| **5.3** | Master Mutasi | `Master_Mutasi.gs`, `Page_Mutasi.html` | Tabel 31 kolom (joined) + filter/search/sort/pagination |
-| **5.4** | Form input Mutasi | `Script_MasterForms.html` | Auto-fill identitas dari NIP + validasi kolom wajib + link SK Mutasi |
-| **5.5** | Master KP & form input `[OPEN-02]` | `Master_KP.gs`, `Page_KP.html` | Sesuai kolom KP yang telah dikonfirmasi + auto-fill NIP |
-| **5.6** | Detail pegawai & pengelolaan data | Integrasi pada `Page_*.html` & `Script_MasterData.html` | *Mode Detail Pegawai* menampilkan identitas + 6 kartu tim tanpa scroll horizontal |
+| **5.1** | Master pegawai & pencarian NIP **`[COMPLETED]`** | `Master_Pegawai.gs`, `Page_Pegawai.html` | Pencarian NIP 18 digit teks akurat & cepat (`TC-MST-5.1-01`–`03` `PASS`) |
+| **5.2** | Master Pensiun **`[COMPLETED]`** | `Master_Pensiun.gs`, `Page_Pensiun.html`, `Script_MasterData.html` | CRUD Pensiun + 6 verifikasi + cegah duplikasi (`TC-MST-5.2-01`–`03` `PASS`) |
+| **5.3** | Master Mutasi **`[COMPLETED]`** | `Master_Mutasi.gs`, `Page_Mutasi.html` | Tabel ter-join 6 verifikasi + filter/search/sort/pagination (`TC-MST-5.3-01`–`03` `PASS`) |
+| **5.4** | Form input Mutasi **`[COMPLETED]`** | `Script_MasterForms.html`, `Page_Mutasi.html` | Auto-fill NIP + validasi + link SK + anti-double-submit (`TC-MST-5.4-01`–`03` `PASS`) |
+| **5.5** | Master KP & form input **`[COMPLETED · PROVISIONAL OPEN-02]`** | `Master_KP.gs`, `Page_KP.html` | Baseline fleksibel `OPEN-02` + `KP_REQUIRED_TEAMS` dinamis (`TC-MST-5.5-01`–`03` `PASS`) |
+| **5.6** | Detail pegawai & pengelolaan data **`[COMPLETED]`** | `Page_Pegawai.html`, `Script_MasterData.html`, `Master_Pegawai.gs` | Detail 360° identitas + riwayat Pensiun/Mutasi/KP sesuai RBAC (`TC-MST-5.6-01`–`03` `PASS`) |
 
 ### Fase 6 — Import & Reconciliation (5 Modul)
 **Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status Blocker**: Bebas blocker untuk core engine & Import Mutasi (`ADMIN`/`TIM_MUKESRA`); izin Import Pensiun bagi `TIM_MUKESRA` menunggu `OPEN-06-IMPORT` (default aman: `ADMIN`/`SUPER_ADMIN`).

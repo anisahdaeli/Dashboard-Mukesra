@@ -5,10 +5,10 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 4 — UI/UX Design System (`COMPLETED`, `5/5`) · Fase 0–4 `COMPLETED`
-- **Current Module**: **Modul 4.2–4.5 (`COMPLETED`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`23/60` modul `COMPLETED`**; Fase 0–4 `COMPLETED`; siap memulai Fase 5 — Master Data Management)
-- **Last Update**: 25 Desember 2026
+- **Current Phase**: Fase 5 — Master Data Management (**`COMPLETED`**, `6/6`; `5.5` provisional `OPEN-02`) → Lanjut Fase 6 (`6.1`–`6.5`)
+- **Current Module**: **Modul 5.1–5.6 (`COMPLETED`; `5.5` Provisional `OPEN-02`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`**; regresi lokal `197/197 PASS` + Manual Re-Test Run #2 Live GAS DEV & RBAC `5/5 PASS`)
+- **Last Update**: 27 Desember 2026
 
 ---
 
@@ -23,7 +23,7 @@
 
 ---
 
-## Phase Progress (23/60 Modul `COMPLETED` · 19/56 Modul Implementasi)
+## Phase Progress (29/60 Modul `COMPLETED` · 25/56 Modul Implementasi)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
@@ -32,7 +32,7 @@
 | **2** | Database Foundation | **5/5 `COMPLETED`** | **`COMPLETED`** | Selesai (`2.1–2.5 COMPLETED`; `104/104` unit+regresi JS mock `PASS` & Live GAS DEV `PASS`); lanjut Fase 3 |
 | **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
 | **4** | UI/UX Design System | **5/5 `COMPLETED`** | **`COMPLETED`** | `4.1`–`4.5 COMPLETED` (`185/185` mock + browser Web App DEV `PASS`) |
-| **5** | Master Data Management | 0/6 | `NOT_STARTED` | `5.1`–`5.4` & `5.6` siap; **`5.5` KP menunggu `OPEN-02`** |
+| **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
 | **6** | Import & Reconciliation | 0/5 | `NOT_STARTED` | Core & Mutasi siap; izin Import Pensiun Mukesra menunggu `OPEN-06-IMPORT` |
 | **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
 | **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
@@ -75,13 +75,22 @@
 - `4.2` — Sidebar & navbar dinamis (`COMPLETED` — `Component_Sidebar.html`, `Component_Navbar.html`, `Styles_Layout.html`, `Script_Router.html`, edit aditif `Script_Auth.html`, `Test_UI_Navigation_Layout.mock.test.js` `5/5 PASS`; manual test browser `TC-UI-4.2-03` `PASS`)
 - `4.3` — Button, card, modal, & form (`COMPLETED` — `Styles_Components.html`, `Component_Modal.html`, `Component_Form.html`, `Test_UI_Components_Modal_Form.mock.test.js` `4/4 PASS`; manual test browser `TC-UI-4.3-03` `PASS`)
 - `4.4` — Spreadsheet table component (`COMPLETED` — `Styles_Table.html`, `Component_Table.html`, `Test_UI_Spreadsheet_Table.mock.test.js` `5/5 PASS`; manual test browser `TC-UI-4.4-03` `PASS`)
-- `4.5` — Responsive layout, loading, & toast (`COMPLETED` — `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html`, wiring `Index.html`, `Test_UI_Responsive_States_App.mock.test.js` `3/3 PASS`; manual test browser `TC-UI-4.5-03` `PASS`)
+- `4.5` — Responsive layout, loading, & toast (`COMPLETED` — `Styles_Responsive.html`, `Component_Loading.html`, `Component_Toast.html`, `Script_App.html`, wiring `Index.html`, `Test_UI_Responsive_States_App.mock.test.js` `3/3 PASS`; manual test browser `TC-UI-4.5-03` `PASS`, commit `9ee687c`)
+
+### Fase 5 — Master Data Management (`COMPLETED` — `5.5` Provisional `OPEN-02`)
+- `5.1` — Master Pegawai & Pencarian NIP (`COMPLETED` — `Master_Pegawai.gs`, `Page_Pegawai.html`, `Script_MasterData.html`, `Script_MasterForms.html`; `TC-MST-5.1-01`–`03` `PASS`)
+- `5.2` — Master Pensiun (`COMPLETED` — `Master_Pensiun.gs`, `Page_Pensiun.html`; `TC-MST-5.2-01`–`03` `PASS`)
+- `5.3` — Master Mutasi (`COMPLETED` — `Master_Mutasi.gs`, `Page_Mutasi.html`; `TC-MST-5.3-01`–`03` `PASS`)
+- `5.4` — Form Input Mutasi (`COMPLETED` — `Page_Mutasi.html`, `Script_MasterForms.html`; `TC-MST-5.4-01`–`03` `PASS`)
+- `5.5` — Master KP & Form Input **`[PROVISIONAL OPEN-02]`** (`COMPLETED · PROVISIONAL` — `Master_KP.gs`, `Page_KP.html`; `TC-MST-5.5-01`–`03` `PASS`; menunggu konfirmasi akhir mentor `OPEN-02`)
+- `5.6` — Detail Pegawai 360° & Pengelolaan Data (`COMPLETED` — `Master_Pegawai.gs`, `Page_Pegawai.html`, `Script_MasterData.html`; `TC-MST-5.6-01`–`03` `PASS`)
 
 ---
 
 ## Pending Modules
 
-- **37 modul belum dimulai**: Fase 5 (`5.1`) s.d. Fase 11 (`11.8`).
+- **31 modul belum dimulai**: Fase 6 (`6.1`) s.d. Fase 11 (`11.8`).
+- **Keputusan mentor yang masih ditunggu**: `OPEN-02` (konfirmasi final kolom & tim wajib `MASTER_KP` untuk Modul `5.5` & Import KP).
 
 ---
 
@@ -102,7 +111,8 @@
 - **Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01` statis/isolasi, `TC-RBAC-3.4-02` **`8/8 PASS`** (`Test_User_Management.mock.test.js`), `TC-RBAC-3.4-03` regresi **`152/152 PASS`** + flatten `17 .gs, 7 .html`, `TC-RBAC-3.4-04` kontrak API `PASS`, dan **`TC-RBAC-3.4-05` `PASS`** (`05A` & `05B` Live GAS DEV dikonfirmasi pengguna 25 Des 2026). Lihat [TESTING.md](TESTING.md).
 - **Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01`–`04` `PASS` (`8/8` mock, regresi `160/160`, flatten `18 .gs, 7 .html`) dan **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib `UI_GUIDELINES.md`, kontras WCAG AA 20 pasangan `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()`/`0` duplikat DOM `id`, regresi 14 suite **`168/168 PASS`**, flatten `1 manifest, 18 .gs, 9 .html` = `28` file) dan **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, visual kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
-- **Modul 4.2–4.5**: **`PASS` penuh (lokal `185/185` pada 18 suite mock, Node.js `v26.15.1`, flatten `1 manifest, 18 .gs, 22 .html` = `41` file + browser Web App DEV `TC-UI-4.2-03`–`4.5-03` `PASS`)**. Lihat [TESTING.md](TESTING.md).
+- **Modul 4.2–4.5**: **`PASS` penuh (lokal `185/185` pada 18 suite mock, Node.js `v26.15.1`, flatten `1 manifest, 18 .gs, 22 .html` = `41` file + browser Web App DEV `TC-UI-4.2-03`–`4.5-03` `PASS`, commit `9ee687c`)**. Lihat [TESTING.md](TESTING.md).
+- **Modul 5.1–5.6**: **`COMPLETED` (`5.5` Provisional `OPEN-02`) — `197/197 PASS` lokal (21 suite mock, Node.js `v26.15.1`, flatten `51` file) + Manual Re-Test Run #2 Live GAS DEV `PASS` (27 Des 2026)**: seluruh tampilan `Master Pensiun`, `Master Mutasi`, `Master KP`, `Detail Pegawai 360°` (NIP `197001011995031000`), serta RBAC backend `bmnp.verif1` di Console `userHtmlFrame` **`5/5 PASS` (`RBAC_FORBIDDEN`)**. Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -129,4 +139,4 @@
 
 ## Next Action
 
-**Fase 4 — UI/UX Design System (`5/5`) COMPLETED** (`23/60` modul `COMPLETED`). Lanjutkan ke **Fase 5 — Master Data Management (`5.1`–`5.6`)**.
+Setelah menyetujui `clasp push` (`51` file di `D:\MUKESRA\dist`), jalankan manual test Live GAS DEV **`TC-MST-5.1-03` s.d. `TC-MST-5.6-03`** untuk menaikkan `5.1`–`5.4` & `5.6` ke `COMPLETED` (dan `5.5` menunggu konfirmasi akhir `OPEN-02`), lalu lanjut ke **Fase 6 — Import & Reconciliation (`6.1`–`6.5`)**.

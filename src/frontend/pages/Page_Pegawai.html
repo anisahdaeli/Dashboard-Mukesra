@@ -1,0 +1,188 @@
+<section id="page-pegawai-section" class="ui-card" aria-labelledby="pegawai-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="pegawai-page-heading" class="ui-card__title">Master Pegawai &amp; Pencarian NIP</h3>
+      <p class="ui-card__subtitle">Pusat referensi identitas pegawai (NIP 18 digit teks unik) untuk Pensiun, Mutasi, dan KP.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="pegawai-btn-open-detail-search" class="ui-btn ui-btn--outline ui-btn--sm">Detail Pegawai (NIP)</button>
+      <button type="button" id="pegawai-btn-create" class="ui-btn ui-btn--primary ui-btn--sm">+ Tambah Pegawai</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <form id="pegawai-filter-form" class="ui-table-toolbar" novalidate>
+      <div class="ui-field ui-table-toolbar__search">
+        <label for="pegawai-search" class="ui-label">Cari NIP / Nama / Unit</label>
+        <input id="pegawai-search" type="search" class="ui-input" placeholder="NIP 18 digit, nama, atau ID..." maxlength="100">
+      </div>
+      <div class="ui-field ui-table-toolbar__filter">
+        <label for="pegawai-filter-lksdm" class="ui-label">LKSDM</label>
+        <select id="pegawai-filter-lksdm" class="ui-select">
+          <option value="">Semua LKSDM</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+          <option value="8">8</option>
+        </select>
+      </div>
+      <div class="ui-field ui-table-toolbar__filter">
+        <label for="pegawai-filter-active" class="ui-label">Status</label>
+        <select id="pegawai-filter-active" class="ui-select">
+          <option value="">Semua</option>
+          <option value="true">AKTIF</option>
+          <option value="false">NONAKTIF</option>
+        </select>
+      </div>
+      <button type="submit" id="pegawai-btn-apply-filter" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+      <button type="button" id="pegawai-btn-reset-filter" class="ui-btn ui-btn--ghost ui-btn--sm">Reset</button>
+    </form>
+
+    <div id="pegawai-form-panel" class="ui-card" hidden>
+      <div class="ui-card__header">
+        <h4 id="pegawai-form-title" class="ui-card__title">Tambah Pegawai Baru</h4>
+      </div>
+      <form id="pegawai-form" class="ui-card__body ui-form" novalidate>
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label for="pegawai-input-nip" class="ui-label">NIP (18 digit teks)<span class="ui-label__required">*</span></label>
+            <input id="pegawai-input-nip" name="nip" type="text" class="ui-input font-mono" maxlength="18" required>
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-nama" class="ui-label">Nama Lengkap<span class="ui-label__required">*</span></label>
+            <input id="pegawai-input-nama" name="nama" type="text" class="ui-input" maxlength="150" required>
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-nohp" class="ui-label">No. HP</label>
+            <input id="pegawai-input-nohp" name="noHp" type="text" class="ui-input font-mono" maxlength="20">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-email" class="ui-label">Email Dinas</label>
+            <input id="pegawai-input-email" name="email" type="email" class="ui-input" maxlength="120">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-jabatan" class="ui-label">Jabatan</label>
+            <input id="pegawai-input-jabatan" name="jabatan" type="text" class="ui-input" maxlength="160">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-pangkat" class="ui-label">Pangkat / Golongan</label>
+            <input id="pegawai-input-pangkat" name="pangkatGolongan" type="text" class="ui-input" maxlength="100">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-instansi" class="ui-label">Instansi Asal</label>
+            <input id="pegawai-input-instansi" name="instansiAsal" type="text" class="ui-input" maxlength="160">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-unit" class="ui-label">Unit Kerja / Satker</label>
+            <input id="pegawai-input-unit" name="unitKerja" type="text" class="ui-input" maxlength="180">
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-lksdm" class="ui-label">Kode LKSDM</label>
+            <select id="pegawai-input-lksdm" name="lksdm" class="ui-select">
+              <option value="">-</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+          <div class="ui-field">
+            <label for="pegawai-input-status" class="ui-label">Status Kepegawaian</label>
+            <input id="pegawai-input-status" name="statusKepegawaian" type="text" class="ui-input" maxlength="80">
+          </div>
+        </div>
+        <div id="pegawai-form-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+        <div class="ui-card__footer">
+          <button type="button" id="pegawai-form-cancel" class="ui-btn ui-btn--outline ui-btn--sm">Batal</button>
+          <button type="submit" id="pegawai-form-submit" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Pegawai</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="pegawai-state-container"></div>
+    <div class="ui-table-viewport">
+      <table id="pegawai-table" class="ui-table">
+        <thead>
+          <tr>
+            <th scope="col" class="ui-table__col--sticky-no">No</th>
+            <th scope="col" class="ui-table__col--sticky-nip">NIP</th>
+            <th scope="col" class="ui-table__col--sticky-nama">Nama</th>
+            <th scope="col">Unit Kerja</th>
+            <th scope="col">Jabatan</th>
+            <th scope="col">LKSDM</th>
+            <th scope="col">Status</th>
+            <th scope="col">Versi</th>
+            <th scope="col">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="pegawai-table-body"></tbody>
+      </table>
+    </div>
+    <div class="ui-table-pagination">
+      <span id="pegawai-page-info">Menampilkan 0 pegawai</span>
+      <div class="ui-table-pagination__controls">
+        <button type="button" id="pegawai-page-prev" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Sebelumnya</button>
+        <button type="button" id="pegawai-page-next" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Berikutnya</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="page-pegawai-detail-section" class="ui-card" aria-labelledby="pegawai-detail-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="pegawai-detail-heading" class="ui-card__title">Detail Pegawai Terintegrasi (360°)</h3>
+      <p class="ui-card__subtitle">Identitas dasar serta riwayat proses Pensiun, Mutasi, dan KP berdasarkan NIP unik.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="pegawai-detail-btn-back" class="ui-btn ui-btn--outline ui-btn--sm">Kembali</button>
+      <button type="button" id="pegawai-detail-btn-edit" class="ui-btn ui-btn--secondary ui-btn--sm" hidden>Edit Data Pegawai</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <form id="pegawai-detail-search-form" class="ui-table-toolbar" novalidate>
+      <div class="ui-field ui-table-toolbar__search">
+        <label for="pegawai-detail-search-nip" class="ui-label">Cari NIP (18 digit teks)</label>
+        <input id="pegawai-detail-search-nip" name="nip" type="text" class="ui-input font-mono" placeholder="Contoh: 197001011995031001" maxlength="18">
+      </div>
+      <button type="submit" id="pegawai-detail-search-btn" class="ui-btn ui-btn--primary ui-btn--sm">Tampilkan Detail</button>
+    </form>
+
+    <div id="pegawai-detail-state"></div>
+    <div id="pegawai-detail-content" class="ui-detail-view" hidden>
+      <div id="pegawai-detail-identity" class="ui-detail-identity-card"></div>
+      <div id="pegawai-detail-quick-actions" class="ui-table-actions"></div>
+
+      <div class="ui-card">
+        <div class="ui-card__header">
+          <h4 class="ui-card__title">Riwayat Proses Pensiun</h4>
+          <span id="pegawai-detail-pensiun-count" class="status-badge status-badge--belum-diverifikasi">0</span>
+        </div>
+        <div id="pegawai-detail-pensiun-list" class="ui-card__body"></div>
+      </div>
+
+      <div class="ui-card">
+        <div class="ui-card__header">
+          <h4 class="ui-card__title">Riwayat Proses Mutasi</h4>
+          <span id="pegawai-detail-mutasi-count" class="status-badge status-badge--belum-diverifikasi">0</span>
+        </div>
+        <div id="pegawai-detail-mutasi-list" class="ui-card__body"></div>
+      </div>
+
+      <div class="ui-card">
+        <div class="ui-card__header">
+          <h4 class="ui-card__title">Riwayat Proses KP <span class="status-badge status-badge--warning">Provisional OPEN-02</span></h4>
+          <span id="pegawai-detail-kp-count" class="status-badge status-badge--belum-diverifikasi">0</span>
+        </div>
+        <div id="pegawai-detail-kp-list" class="ui-card__body"></div>
+      </div>
+    </div>
+  </div>
+</section>
