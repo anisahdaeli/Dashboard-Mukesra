@@ -63,6 +63,13 @@ function registerMasterPensiunRoutes() {
     description: 'Memperbarui transaksi Pensiun (optimistic locking, guard FINAL/PERIOD_CLOSED).',
     handler: handleUpdatePensiun_
   });
+
+  registerApiRoute('getPublicMonitoringDashboard', {
+    requiresAuth: false,
+    override: true,
+    description: 'Ringkasan monitoring publik non-sensitif (Pensiun, Mutasi, KP) tanpa NIP, No. HP, No. SK, atau dokumen pribadi.',
+    handler: handleGetPublicMonitoringDashboard_
+  });
 }
 
 /**
@@ -190,6 +197,179 @@ function ensureInitialVerificationRecordsForProcess_(record, processType, actorU
     return existing.concat(inserted.records);
   }
   return existing;
+}
+
+/**
+ * Membuat baris VERIFICATION_RECORDS awal secara batch untuk banyak record proses baru (idempoten).
+ * Tidak pernah mengubah atau menghapus baris VERIFICATION_RECORDS yang sudah ada.
+ *
+ * @param {Array<Object>} records Daftar record proses yang baru disisipkan.
+ * @param {string} processType PENSIUN | MUTASI | KP.
+ * @param {string} actorUsername Pelaku pembuatan.
+ * @param {string} timestamp Timestamp ISO WIB.
+ * @return {number} Jumlah baris verifikasi baru yang disisipkan.
+ */
+function ensureInitialVerificationRecordsBatch_(records, processType, actorUsername, timestamp) {
+  if (!Array.isArray(records) || records.length === 0) {
+    return 0;
+  }
+
+  var existingRows = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+  var existingKeys = {};
+  for (var e = 0; e < existingRows.length; e++) {
+    var er = existingRows[e];
+    if (er && er.record_id && er.team_code) {
+      existingKeys[String(er.record_id) + '|' + String(er.team_code).toUpperCase()] = true;
+    }
+  }
+
+  var docTypeByTeam = {};
+  try {
+    var docTypes = dbGetReferenceTable(APP_SHEET_NAMES.DOCUMENT_TYPES);
+    for (var d = 0; d < docTypes.length; d++) {
+      var dt = docTypes[d];
+      if (dt.team_code && dt.document_type_code && dt.is_required_default !== false) {
+        docTypeByTeam[String(dt.team_code).toUpperCase()] = dt.document_type_code;
+      }
+    }
+  } catch (err) {
+    // Gunakan peta default bila tabel referensi belum terisi pada mock.
+  }
+
+  var teams = getProcessVerifierTeamCodes_(processType);
+  var toInsert = [];
+  for (var r = 0; r < records.length; r++) {
+    var rec = records[r];
+    if (!rec || !rec.record_id) {
+      continue;
+    }
+    for (var t = 0; t < teams.length; t++) {
+      var tc = teams[t];
+      var key = String(rec.record_id) + '|' + tc;
+      if (existingKeys[key]) {
+        continue;
+      }
+      existingKeys[key] = true;
+      toInsert.push({
+        verification_id: buildVerificationId(rec.record_id, tc),
+        record_id: rec.record_id,
+        period_id: rec.period_id,
+        process_type: processType,
+        nip: String(rec.nip || ''),
+        team_code: tc,
+        document_type_code: docTypeByTeam[tc] || MASTER_TEAM_DEFAULT_DOC_TYPE_[tc] || 'DOC_BMN',
+        is_checked: false,
+        fulfillment_method: '',
+        active_document_id: '',
+        document_url: '',
+        needs_revision: false,
+        derived_status: APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
+        verification_notes: '',
+        verified_by: '',
+        verified_at: '',
+        updated_at: timestamp,
+        updated_by: actorUsername,
+        version: 1
+      });
+    }
+  }
+
+  if (toInsert.length > 0) {
+    dbInsertRows(APP_SHEET_NAMES.VERIFICATION_RECORDS, toInsert);
+  }
+  return toInsert.length;
+}
+
+/**
+ * Memeriksa apakah daftar record proses sudah memiliki aktivitas verifikasi atau dokumen
+ * sehingga aman/tidak aman untuk di-rollback oleh fitur Hapus Import Log.
+ *
+ * @param {Array<string>} recordIds Daftar record_id proses.
+ * @return {{hasActivity: boolean, verifiedRecordIds: Array<string>, documentedRecordIds: Array<string>}}
+ */
+function hasVerifiedOrDocumentActivityForRecords_(recordIds) {
+  var idSet = {};
+  if (Array.isArray(recordIds)) {
+    for (var i = 0; i < recordIds.length; i++) {
+      var rid = String(recordIds[i] || '').trim();
+      if (rid) idSet[rid] = true;
+    }
+  }
+  if (Object.keys(idSet).length === 0) {
+    return { hasActivity: false, verifiedRecordIds: [], documentedRecordIds: [] };
+  }
+
+  var verifiedMap = {};
+  var verRows = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+  for (var v = 0; v < verRows.length; v++) {
+    var vr = verRows[v];
+    if (!vr || !idSet[String(vr.record_id || '')]) continue;
+    var touched = vr.is_checked === true
+      || Boolean(String(vr.active_document_id || '').trim())
+      || Boolean(String(vr.document_url || '').trim())
+      || Boolean(String(vr.verified_by || '').trim())
+      || vr.needs_revision === true;
+    if (touched) {
+      verifiedMap[String(vr.record_id)] = true;
+    }
+  }
+
+  var docMap = {};
+  var docRows = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: false });
+  for (var d = 0; d < docRows.length; d++) {
+    var dr = docRows[d];
+    if (!dr || !idSet[String(dr.record_id || '')]) continue;
+    docMap[String(dr.record_id)] = true;
+  }
+
+  var verifiedRecordIds = Object.keys(verifiedMap);
+  var documentedRecordIds = Object.keys(docMap);
+  return {
+    hasActivity: verifiedRecordIds.length > 0 || documentedRecordIds.length > 0,
+    verifiedRecordIds: verifiedRecordIds,
+    documentedRecordIds: documentedRecordIds
+  };
+}
+
+/**
+ * Menghapus baris VERIFICATION_RECORDS awal yang masih kosong/belum disentuh
+ * untuk daftar record_id yang di-rollback oleh fitur Hapus Import Log.
+ *
+ * @param {Array<string>} recordIds Daftar record_id proses yang di-rollback.
+ * @return {number} Jumlah baris VERIFICATION_RECORDS awal yang dihapus.
+ */
+function removeUnverifiedInitialVerificationsForRecordsBatch_(recordIds) {
+  var idSet = {};
+  if (Array.isArray(recordIds)) {
+    for (var i = 0; i < recordIds.length; i++) {
+      var rid = String(recordIds[i] || '').trim();
+      if (rid) idSet[rid] = true;
+    }
+  }
+  if (Object.keys(idSet).length === 0) {
+    return 0;
+  }
+
+  var verRows = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+  var idsToRemove = [];
+  for (var v = 0; v < verRows.length; v++) {
+    var vr = verRows[v];
+    if (!vr || !idSet[String(vr.record_id || '')]) continue;
+    var untouched = vr.is_checked !== true
+      && !String(vr.active_document_id || '').trim()
+      && !String(vr.document_url || '').trim()
+      && !String(vr.verified_by || '').trim()
+      && vr.needs_revision !== true;
+    if (untouched && vr.verification_id) {
+      idsToRemove.push(String(vr.verification_id));
+    }
+  }
+
+  if (idsToRemove.length === 0) {
+    return 0;
+  }
+  var res = dbHardDeleteRowsByIds(APP_SHEET_NAMES.VERIFICATION_RECORDS, idsToRemove);
+  return res.deletedCount || 0;
 }
 
 /**
@@ -464,7 +644,6 @@ function handleCreatePensiun_(context) {
     throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Jenis pemberhentian wajib diisi.', 'jenisPemberhentian');
   }
   var tmtPensiun = assertValidOrThrow(validateIsoDate(readPayloadField_(payload, 'tmtPensiun', 'tmt_pensiun'), true, 'tmtPensiun'));
-  var tmtBerhenti = assertValidOrThrow(validateIsoDate(readPayloadField_(payload, 'tmtBerhenti', 'tmt_berhenti'), false, 'tmtBerhenti')) || '';
   var periodId = derivePeriodIdFromTmt(tmtPensiun);
 
   // Periksa status periode sebelum menulis.
@@ -496,14 +675,10 @@ function handleCreatePensiun_(context) {
       nama: nama,
       no_hp: noHp || '',
       jenis_pemberhentian: jenis,
-      jenis_detail_siasn: sanitizeOptionalString_(readPayloadField_(payload, 'jenisDetailSiasn', 'jenis_detail_siasn'), 120),
-      status_usulan_siasn: sanitizeOptionalString_(readPayloadField_(payload, 'statusUsulanSiasn', 'status_usulan_siasn'), 80),
       tmt_pensiun: tmtPensiun,
-      tmt_berhenti: tmtBerhenti,
       instansi_asal: sanitizeOptionalString_(readPayloadField_(payload, 'instansiAsal', 'instansi_asal'), 160) || (pegawai ? pegawai.instansi_asal : ''),
       unit_kerja: sanitizeOptionalString_(readPayloadField_(payload, 'unitKerja', 'unit_kerja'), 180) || (pegawai ? pegawai.unit_kerja : ''),
       lksdm: lksdm || '',
-      no_pertek: sanitizeOptionalString_(readPayloadField_(payload, 'noPertek', 'no_pertek'), 100),
       no_sk_pensiun: sanitizeOptionalString_(readPayloadField_(payload, 'noSkPensiun', 'no_sk_pensiun'), 100),
       period_id: periodId,
       process_type: APP_PROCESS_TYPES.PENSIUN,
@@ -582,20 +757,12 @@ function handleUpdatePensiun_(context) {
     if (!jenis) throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Jenis pemberhentian tidak boleh kosong.', 'jenisPemberhentian');
     patch.jenis_pemberhentian = jenis;
   }
-  var rawDetailSiasn = readPayloadField_(payload, 'jenisDetailSiasn', 'jenis_detail_siasn');
-  if (rawDetailSiasn !== undefined) patch.jenis_detail_siasn = sanitizeOptionalString_(rawDetailSiasn, 120);
-  var rawStatusSiasn = readPayloadField_(payload, 'statusUsulanSiasn', 'status_usulan_siasn');
-  if (rawStatusSiasn !== undefined) patch.status_usulan_siasn = sanitizeOptionalString_(rawStatusSiasn, 80);
-  var rawTmtBerhenti = readPayloadField_(payload, 'tmtBerhenti', 'tmt_berhenti');
-  if (rawTmtBerhenti !== undefined) patch.tmt_berhenti = assertValidOrThrow(validateIsoDate(rawTmtBerhenti, false, 'tmtBerhenti')) || '';
   var rawInstansi = readPayloadField_(payload, 'instansiAsal', 'instansi_asal');
   if (rawInstansi !== undefined) patch.instansi_asal = sanitizeOptionalString_(rawInstansi, 160);
   var rawUnit = readPayloadField_(payload, 'unitKerja', 'unit_kerja');
   if (rawUnit !== undefined) patch.unit_kerja = sanitizeOptionalString_(rawUnit, 180);
   var rawLksdm = readPayloadField_(payload, 'lksdm', 'lksdm');
   if (rawLksdm !== undefined) patch.lksdm = assertValidOrThrow(validateLksdm(rawLksdm, false, 'lksdm')) || '';
-  var rawPertek = readPayloadField_(payload, 'noPertek', 'no_pertek');
-  if (rawPertek !== undefined) patch.no_pertek = sanitizeOptionalString_(rawPertek, 100);
   var rawSk = readPayloadField_(payload, 'noSkPensiun', 'no_sk_pensiun');
   if (rawSk !== undefined) patch.no_sk_pensiun = sanitizeOptionalString_(rawSk, 100);
   var rawKet = readPayloadField_(payload, 'keterangan', 'keterangan');
@@ -625,4 +792,222 @@ function handleUpdatePensiun_(context) {
   });
 
   return createApiSuccessResponse({ record: updated.record }, 'Data Pensiun berhasil diperbarui', null, context.requestId);
+}
+
+/**
+ * Menyamarkan sebagian nama pegawai untuk mode publik bila konfigurasi PUBLIC_MASK_NAMA aktif.
+ *
+ * @param {string} nama Nama lengkap pegawai.
+ * @return {string}
+ */
+function maskPublicEmployeeName_(nama) {
+  var raw = String(nama || '').trim();
+  if (!raw) return '';
+  return raw.split(/\s+/).map(function (part) {
+    if (part.length <= 1) return part;
+    return part.charAt(0) + '***';
+  }).join(' ');
+}
+
+/**
+ * Membaca flag konfigurasi PUBLIC_MASK_NAMA (default false di DEV; rekomendasikan true bila Web App diset Anyone).
+ *
+ * @return {boolean}
+ */
+function shouldMaskPublicName_() {
+  try {
+    var cfg = dbFindById(APP_SHEET_NAMES.CONFIG, 'PUBLIC_MASK_NAMA', { useCache: true });
+    return Boolean(cfg && String(cfg.config_value || '').trim().toLowerCase() === 'true');
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Strict allowlist sanitizer untuk payload publik (tanpa NIP, No. HP, email, No. SK, dokumen, audit user, atau catatan internal).
+ *
+ * @param {Object} joinedRow Baris proses ter-join verifikasi.
+ * @param {string} processType PENSIUN | MUTASI | KP.
+ * @param {boolean} maskName True bila nama disamarkan sebagian.
+ * @return {Object}
+ */
+function sanitizePublicProcessItem_(joinedRow, processType, maskName) {
+  var proc = String(processType || 'PENSIUN').toUpperCase();
+  var progress = joinedRow.verificationProgress || { checkedCount: 0, totalTeams: 0, revisionCount: 0 };
+  var cleanVer = {};
+  var rawVer = (joinedRow.verifications && typeof joinedRow.verifications === 'object') ? joinedRow.verifications : {};
+  var teamKeys = Object.keys(rawVer);
+  for (var i = 0; i < teamKeys.length; i++) {
+    var tk = teamKeys[i];
+    var v = rawVer[tk] || {};
+    cleanVer[tk] = {
+      teamCode: String(v.teamCode || tk),
+      isChecked: v.isChecked === true,
+      needsRevision: v.needsRevision === true,
+      derivedStatus: String(v.derivedStatus || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI)
+    };
+  }
+
+  var safeItem = {
+    record_id: String(joinedRow.record_id || ''),
+    process_type: proc,
+    period_id: String(joinedRow.period_id || ''),
+    nama: maskName ? maskPublicEmployeeName_(joinedRow.nama) : String(joinedRow.nama || ''),
+    record_status: String(joinedRow.record_status || ''),
+    derived_status: String(joinedRow.derived_status || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI),
+    verificationProgress: {
+      checkedCount: Number(progress.checkedCount) || 0,
+      totalTeams: Number(progress.totalTeams) || 0,
+      revisionCount: Number(progress.revisionCount) || 0
+    },
+    verifications: cleanVer
+  };
+
+  if (proc === APP_PROCESS_TYPES.PENSIUN) {
+    safeItem.jenis_pemberhentian = String(joinedRow.jenis_pemberhentian || '');
+    safeItem.tmt_pensiun = String(joinedRow.tmt_pensiun || '');
+    safeItem.unit_kerja = String(joinedRow.unit_kerja || '');
+    safeItem.instansi_asal = String(joinedRow.instansi_asal || '');
+    safeItem.lksdm = String(joinedRow.lksdm || '');
+  } else if (proc === APP_PROCESS_TYPES.MUTASI) {
+    safeItem.jabatan = String(joinedRow.jabatan || '');
+    safeItem.instansi_penerima = String(joinedRow.instansi_penerima || '');
+    safeItem.tmt_mutasi = String(joinedRow.tmt_mutasi || '');
+    safeItem.unit_kerja_existing = String(joinedRow.unit_kerja_existing || '');
+    safeItem.instansi_asal = String(joinedRow.instansi_asal || '');
+    safeItem.lksdm = String(joinedRow.lksdm || '');
+  } else if (proc === APP_PROCESS_TYPES.KP) {
+    safeItem.jenis_kp = String(joinedRow.jenis_kp || '');
+    safeItem.tmt_kp = String(joinedRow.tmt_kp || '');
+    safeItem.golongan_lama = String(joinedRow.golongan_lama || '');
+    safeItem.golongan_baru = String(joinedRow.golongan_baru || '');
+    safeItem.unit_kerja = String(joinedRow.unit_kerja || '');
+    safeItem.lksdm = String(joinedRow.lksdm || '');
+  }
+  return safeItem;
+}
+
+/**
+ * Handler publik read-only: getPublicMonitoringDashboard (tanpa autentikasi, bebas PII sensitif).
+ */
+function handleGetPublicMonitoringDashboard_(context) {
+  var p = (context && context.payload && typeof context.payload === 'object') ? context.payload : {};
+  var rawType = String(p.processType || APP_PROCESS_TYPES.PENSIUN).trim().toUpperCase();
+  var procType = (rawType === APP_PROCESS_TYPES.MUTASI || rawType === APP_PROCESS_TYPES.KP)
+    ? rawType
+    : APP_PROCESS_TYPES.PENSIUN;
+  var maskName = shouldMaskPublicName_();
+
+  var sheetByType = {};
+  sheetByType[APP_PROCESS_TYPES.PENSIUN] = APP_SHEET_NAMES.MASTER_PENSIUN;
+  sheetByType[APP_PROCESS_TYPES.MUTASI] = APP_SHEET_NAMES.MASTER_MUTASI;
+  sheetByType[APP_PROCESS_TYPES.KP] = APP_SHEET_NAMES.MASTER_KP;
+
+  var nonVoidFilter_ = function (r) {
+    return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
+  };
+  var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: false }).filter(nonVoidFilter_);
+  var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: false }).filter(nonVoidFilter_);
+  var kpRows = dbFindAll(APP_SHEET_NAMES.MASTER_KP, { useCache: false }).filter(nonVoidFilter_);
+
+  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+  var verByRec = {};
+  for (var vi = 0; vi < allVer.length; vi++) {
+    var vr = allVer[vi];
+    if (!vr || !vr.record_id) continue;
+    if (!verByRec[vr.record_id]) verByRec[vr.record_id] = [];
+    verByRec[vr.record_id].push(vr);
+  }
+
+  var kpi = {
+    totalPensiun: pensiunRows.length,
+    totalMutasi: mutasiRows.length,
+    totalKp: kpRows.length,
+    totalAll: pensiunRows.length + mutasiRows.length + kpRows.length,
+    terverifikasi: 0,
+    dalamProses: 0,
+    perluPerbaikan: 0,
+    belumDiverifikasi: 0
+  };
+  var countKpiForRows_ = function (rows) {
+    for (var ri = 0; ri < rows.length; ri++) {
+      var pr = computeAggregateVerificationProgress_(verByRec[rows[ri].record_id] || []);
+      if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) kpi.terverifikasi += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) kpi.dalamProses += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) kpi.perluPerbaikan += 1;
+      else kpi.belumDiverifikasi += 1;
+    }
+  };
+  countKpiForRows_(pensiunRows);
+  countKpiForRows_(mutasiRows);
+  countKpiForRows_(kpRows);
+
+  // Filter hanya pada kolom non-sensitif (pencarian TIDAK pernah mencocokkan NIP / No. HP / No. SK).
+  var searchColsByType = {};
+  searchColsByType[APP_PROCESS_TYPES.PENSIUN] = ['record_id', 'nama', 'unit_kerja', 'instansi_asal', 'jenis_pemberhentian'];
+  searchColsByType[APP_PROCESS_TYPES.MUTASI] = ['record_id', 'nama', 'jabatan', 'instansi_penerima', 'unit_kerja_existing', 'instansi_asal'];
+  searchColsByType[APP_PROCESS_TYPES.KP] = ['record_id', 'nama', 'jenis_kp', 'unit_kerja', 'golongan_lama', 'golongan_baru'];
+
+  var allowedSortFields = {
+    record_id: true,
+    nama: true,
+    derived_status: true,
+    record_status: true,
+    unit_kerja: true,
+    unit_kerja_existing: true,
+    lksdm: true,
+    tmt_pensiun: true,
+    tmt_mutasi: true,
+    tmt_kp: true
+  };
+  var safePayload = {
+    search: p.search || '',
+    filters: p.filters || {},
+    periodId: p.periodId || '',
+    sortBy: allowedSortFields[String(p.sortBy || '')] ? String(p.sortBy) : 'record_id',
+    sortDir: p.sortDir || 'asc',
+    page: p.page || 1,
+    pageSize: p.pageSize || 10
+  };
+  var result = queryProcessListCommon_(
+    sheetByType[procType],
+    procType,
+    safePayload,
+    searchColsByType[procType]
+  );
+
+  var sanitizedItems = result.items.map(function (row) {
+    return sanitizePublicProcessItem_(row, procType, maskName);
+  });
+
+  var activePeriod = null;
+  try {
+    var periods = dbFindAll(APP_SHEET_NAMES.PERIODS, { useCache: true });
+    for (var pi = 0; pi < periods.length; pi++) {
+      if (String(periods[pi].period_status || '').toUpperCase() === APP_PERIOD_STATUS.AKTIF) {
+        activePeriod = {
+          periodId: String(periods[pi].period_id || ''),
+          label: String(periods[pi].label || periods[pi].period_id || ''),
+          periodStatus: String(periods[pi].period_status || '')
+        };
+        break;
+      }
+    }
+  } catch (e) {
+    activePeriod = null;
+  }
+
+  return createApiSuccessResponse(
+    {
+      publicMode: true,
+      nameMasked: maskName,
+      processType: procType,
+      activePeriod: activePeriod,
+      kpi: kpi,
+      items: sanitizedItems
+    },
+    'Data monitoring publik berhasil dimuat',
+    result.meta,
+    context.requestId
+  );
 }

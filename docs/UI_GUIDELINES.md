@@ -59,6 +59,34 @@
 - **Notifikasi** (internal in-app dengan unread badge)
 - **Pengaturan** → *Manajemen Pengguna* (`SUPER_ADMIN`/`ADMIN`), *Hak Akses* (`SUPER_ADMIN`), *Periode*, *Referensi Status*, *Audit Log*
 
+---
+
+## 5. Standar UX Pembaruan Fase 6 (`2026-12-28`)
+
+### 5.1 Glosarium Bahasa Indonesia Baku
+| Istilah Lama / Campuran | Istilah Baku Damus |
+| --- | --- |
+| Upload & Parse | Unggah & Baca File |
+| Mapping Kolom / Preset Mapping | Pemetaan Kolom / Templat Pemetaan |
+| Auto-Suggest | Deteksi Otomatis |
+| Preview & Konflik | Pratinjau & Konflik |
+| Commit & Log | Simpan & Riwayat |
+| Export CSV | Ekspor CSV |
+| Status Turunan / Status Record | Status Verifikasi / Status Berkas |
+| SKIP / NEW / INVALID | Lewati / Data Baru / Tidak Valid |
+
+### 5.2 Kolom Freeze Ringkas & Toggle
+- Lebar sticky default: `No` (`2.65rem`), `NIP` (`9.75rem`, `ellipsis` + tooltip `title`), `Nama` (`9.5rem`, `ellipsis` + tooltip `title`).
+- Tersedia tombol **`Lepas Freeze` / `Bekukan Kolom`** (`.ui-table--unfrozen`) untuk memperluas area kerja pada layar laptop/kecil.
+
+### 5.3 Modal Pop-up `Detail Pegawai 360°` & Swipe Tabs
+- Membuka detail dari Master Pegawai, Pensiun, Mutasi, atau KP menggunakan overlay modal (`.ui-detail-modal-backdrop` + `.ui-detail-modal-card`) tanpa meninggalkan tabel maupun mereset scroll/filter.
+- 4 tab: **Ringkasan**, **Pensiun**, **Mutasi**, **KP** — mendukung scroll vertikal, tombol Sebelumnya/Berikutnya, gesture sentuh swipe horizontal (`>= 48px`), tutup via `×`, klik backdrop, atau `Escape`.
+
+### 5.4 Tab Dashboard Utama & Mode Publik
+- Saat tautan dibuka tanpa login, tampil langsung **Dashboard Utama** (mode monitoring publik) dengan tombol **`Masuk (Login)`** di navbar.
+- Urutan tab wajib di semua peran: **`Master Pensiun`** (default aktif) → **`Master Mutasi`** → **`Master KP`**, masing-masing dengan pencarian, filter, dan cache independen.
+
 ### 4.2 Navbar / Header Atas
 - Judul halaman & breadcrumb singkat.
 - **Indikator & Pemilih Periode Bulan TMT** (contoh: `Januari 2027 · Periode Aktif` atau banner `ARSIP · Read-only`).

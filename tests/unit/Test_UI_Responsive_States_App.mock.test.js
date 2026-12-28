@@ -146,7 +146,7 @@ function makeFakeDom() {
     'sidebar-mobile-close-btn', 'sidebar-menu-groups', 'sidebar-role-badge', 'sidebar-version-label',
     'navbar-root', 'navbar-menu-toggle', 'navbar-breadcrumb', 'navbar-page-title',
     'navbar-period-badge', 'navbar-period-select', 'navbar-notif-btn', 'navbar-notif-badge',
-    'navbar-user-name', 'navbar-user-role', 'navbar-logout-btn',
+    'navbar-user-name', 'navbar-user-role', 'navbar-login-btn', 'navbar-logout-btn',
     'app-main', 'entry-panel', 'app-loading-overlay', 'app-toast-container',
     'ui-modal-backdrop', 'ui-modal-dialog', 'ui-modal-title', 'ui-modal-description',
     'ui-modal-custom-body', 'ui-modal-reason-wrap', 'ui-modal-reason-label',
@@ -154,7 +154,7 @@ function makeFakeDom() {
     'ui-modal-cancel', 'ui-modal-confirm',
     'auth-login-section', 'auth-login-form', 'auth-username', 'auth-password',
     'auth-toggle-password', 'auth-error', 'auth-submit', 'auth-spinner',
-    'auth-submit-label', 'auth-session-bar', 'auth-session-user', 'auth-session-role', 'auth-logout',
+    'auth-submit-label', 'auth-cancel-login', 'auth-session-bar', 'auth-session-user', 'auth-session-role', 'auth-logout',
     'rbac-nav-bar', 'rbac-btn-home', 'rbac-btn-users', 'rbac-users-section', 'users-feedback',
     'users-form-panel', 'users-form-title', 'users-form', 'users-form-error',
     'users-input-username', 'users-input-nama', 'users-input-email', 'users-input-role',
@@ -363,9 +363,13 @@ test('4.5-E2E: Full Fase 4 SPA integration with 18-file backend (login -> VERIFI
   win.MukesraApp.init({ appTitle: 'Dashboard Mukesra BRIN', appVersion: '0.1.0-alpha', initialPage: 'dashboard' });
   await flush();
 
-  // 1. Belum login
+  // 1. Belum login -> Mode Monitoring Publik default (navbar tampil dengan tombol Masuk, form login tersembunyi)
   assert.equal(dom.byId('app-shell').getAttribute('data-authenticated'), 'false');
-  assert.equal(dom.byId('navbar-root').hidden, true);
+  assert.equal(dom.byId('app-shell').getAttribute('data-public-mode'), 'true');
+  assert.equal(dom.byId('navbar-root').hidden, false);
+  assert.equal(dom.byId('navbar-login-btn').hidden, false);
+  assert.equal(dom.byId('auth-login-section').hidden, true);
+  assert.equal(dom.byId('dashboard-workspace').hidden, false);
 
   // 2. Login bmnp.verif1 (VERIFIKATOR_BMNP) -> 8 menu, periode aktif tampil, blokir settings-users, tabel edit BMNP saja
   await win.MukesraAuth.login('bmnp.verif1', PW);

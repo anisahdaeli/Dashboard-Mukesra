@@ -207,8 +207,37 @@
               );
             })
             .withFailureHandler(function (err) {
-              var msg = (err && err.message) ? err.message : 'Gagal menghubungi server Apps Script.';
-              finish(reject, createClientError('INTERNAL_ERROR', msg, null));
+              var rawMsg = (err && err.message) ? String(err.message) : String(err || '');
+              var lower = rawMsg.toLowerCase();
+              var code = 'INTERNAL_ERROR';
+              var friendly = 'Gagal menghubungi server Apps Script.';
+
+              if (/status of 400|http\s*400|413|payload too large|request entity too large|bad request/i.test(rawMsg)) {
+                code = 'VALIDATION_ERROR';
+                friendly = 'Permintaan ditolak server (HTTP 400 / payload terlalu besar). Gunakan unggahan bertahap (chunked) atau kurangi ukuran baris per permintaan.';
+              } else if (/timeout|timed out|exceeded maximum execution time|batas waktu/i.test(lower)) {
+                code = 'INTERNAL_ERROR';
+                friendly = 'Eksekusi server Google Apps Script melebihi batas waktu (timeout). Coba ulangi dengan ukuran chunk lebih kecil atau periksa apakah proses sebelumnya sudah tersimpan.';
+              } else if (/401|403|unauthenticated|session expired|sesi/i.test(lower)) {
+                code = 'AUTH_UNAUTHENTICATED';
+                friendly = 'Sesi tidak valid atau akses ditolak oleh server. Silakan muat ulang halaman dan login kembali.';
+              } else if (/network|failed to fetch|offline|net::|connection|status of 0/i.test(lower)) {
+                code = 'INTERNAL_ERROR';
+                friendly = 'Koneksi jaringan ke server terganggu (' + rawMsg.substring(0, 120) + '). Periksa sambungan internet lalu coba kembali.';
+              } else if (rawMsg) {
+                friendly = 'Gagal menghubungi server Apps Script: ' + rawMsg.substring(0, 180);
+              }
+
+              if (global.console && typeof global.console.error === 'function') {
+                global.console.error('[MUKESRA_RPC_FAILURE]', {
+                  action: envelope.action,
+                  clientRequestId: envelope.clientRequestId,
+                  code: code,
+                  summary: rawMsg.substring(0, 160)
+                });
+              }
+
+              finish(reject, createClientError(code, friendly, null));
             })
             .apiRequest(envelope);
         } catch (invokeErr) {

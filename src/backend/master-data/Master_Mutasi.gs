@@ -62,7 +62,7 @@ function handleGetMutasiList_(context) {
     APP_SHEET_NAMES.MASTER_MUTASI,
     APP_PROCESS_TYPES.MUTASI,
     context.payload,
-    ['record_id', 'nip', 'nama', 'unit_kerja_existing', 'instansi_asal', 'instansi_penerima', 'no_sk_mutasi']
+    ['record_id', 'nip', 'nama', 'unit_kerja_existing', 'instansi_asal', 'instansi_penerima', 'sk_mutasi_url']
   );
   return createApiSuccessResponse(
     { items: result.items },
@@ -148,7 +148,6 @@ function handleCreateMutasi_(context) {
       instansi_asal: sanitizeOptionalString_(readPayloadField_(payload, 'instansiAsal', 'instansi_asal'), 160) || pegawai.instansi_asal || '',
       unit_kerja_existing: sanitizeOptionalString_(readPayloadField_(payload, 'unitKerjaExisting', 'unit_kerja_existing'), 180) || pegawai.unit_kerja || '',
       lksdm: lksdm || '',
-      no_sk_mutasi: sanitizeOptionalString_(readPayloadField_(payload, 'noSkMutasi', 'no_sk_mutasi'), 100),
       sk_mutasi_doc_id: sanitizeOptionalString_(readPayloadField_(payload, 'skMutasiDocId', 'sk_mutasi_doc_id'), 50),
       sk_mutasi_url: skMutasiUrl,
       period_id: periodId,
@@ -232,8 +231,6 @@ function handleUpdateMutasi_(context) {
   if (rawUnit !== undefined) patch.unit_kerja_existing = sanitizeOptionalString_(rawUnit, 180);
   var rawLksdm = readPayloadField_(payload, 'lksdm', 'lksdm');
   if (rawLksdm !== undefined) patch.lksdm = assertValidOrThrow(validateLksdm(rawLksdm, false, 'lksdm')) || '';
-  var rawNoSk = readPayloadField_(payload, 'noSkMutasi', 'no_sk_mutasi');
-  if (rawNoSk !== undefined) patch.no_sk_mutasi = sanitizeOptionalString_(rawNoSk, 100);
   var rawUrl = readPayloadField_(payload, 'skMutasiUrl', 'sk_mutasi_url');
   if (rawUrl !== undefined) patch.sk_mutasi_url = assertValidOrThrow(validateSafeHttpUrl(rawUrl, false, 'skMutasiUrl')) || '';
   var rawDocId = readPayloadField_(payload, 'skMutasiDocId', 'sk_mutasi_doc_id');
@@ -259,8 +256,8 @@ function handleUpdateMutasi_(context) {
     entityId: recordId,
     nip: existing.nip,
     fieldName: Object.keys(patch).join(','),
-    oldValue: { instansi_penerima: existing.instansi_penerima, no_sk_mutasi: existing.no_sk_mutasi },
-    newValue: { instansi_penerima: updated.record.instansi_penerima, no_sk_mutasi: updated.record.no_sk_mutasi },
+    oldValue: { instansi_penerima: existing.instansi_penerima, sk_mutasi_url: existing.sk_mutasi_url },
+    newValue: { instansi_penerima: updated.record.instansi_penerima, sk_mutasi_url: updated.record.sk_mutasi_url },
     requestId: context.requestId
   });
 

@@ -20,13 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 5 — Master Data Management (**`COMPLETED`**, `6/6`; `5.5` provisional `OPEN-02`) → Persiapan Fase 6 (`6.1`–`6.5`)
+- **Current Phase**: Fase 6 — Import & Reconciliation (`UJI-01`–`UJI-08` **`PASS`**; UX A1–A6 & Dashboard Publik Bertab B1–B4 selesai lokal, **`238/238`** mock `PASS`, flatten **`59` file**; menunggu persetujuan `clasp push` ulang & uji manual browser atas pembaruan UX/publik) · Fase 0–5 `COMPLETED`
 - **Modul Selesai (`29/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`–`4.5`), Fase 5 (`5.1`–`5.6`, `5.5` provisional `OPEN-02`).
-- **Modul Sedang Berjalan**: Tidak ada (siap mulai **Fase 6 — Import & Reconciliation `6.1`–`6.5`**).
-- **Modul Belum Dikerjakan (`31/60` — `NOT_STARTED`)**: Fase 6 (`6.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Fase 5 (`5.1`–`5.6`) Master Data Management (`COMPLETED`, 27 Des 2026; `5.5` provisional `OPEN-02`)**.
-- **Next Module**: **Fase 6 — Import & Reconciliation (`6.1`–`6.5`)**.
-- **Git**: Branch `main`, commit `4e5141a` (`feat(master-data): complete Fase 5 Modul 5.1-5.6 and fix Sheets Date RPC serialization`); commit checkpoint penutupan dokumentasi Fase 5 `COMPLETED` dibuat sebelum memulai Fase 6 (`6.1`–`6.5`).
+- **Modul Sedang Berjalan (`5/60` — `IMPLEMENTED`)**: **Fase 6 (`6.1`–`6.5`)** — `Import_Parser.gs`, `Import_Mapping.gs` (`isPrimary`, `NOMINATIF_PROYEKSI_BUP`, `IMPORT_STATIC_DEFAULT_FIELDS`, `IMPORT_DB_PEGAWAI_SOURCE_ID`, `IMPORT_MASTER_PEGAWAI_LOOKUP_MAP`), `Import_Reconciliation.gs` (prioritas `PRIMARY` → `PENDUKUNG` → `DB Pegawai`, `sourceDefaults`, fallback ketat `'Perlu Ditinjau'`, tag `'Default File: ...'` / `'DB Pegawai'`), `Import_Validator.gs`, `Import_Service.gs` (persistensi `sourceDefaults` ke `IMPORT_LOG.source_files_json` & `rollbackMeta`), `DB_Repository.gs`, `Master_Pensiun.gs`, `RBAC_Guard.gs`, `Script_API.html`, `Page_Pegawai.html`, `Styles_Table.html`, `Component_Table.html` (`window.MukesraScrollState`), `Script_MasterData.html` (10 kolom utama Pensiun, 12 kolom utama Mutasi), `Script_MasterForms.html`, `Script_RBAC.html`, `Styles_Import.html`, `Page_Import.html`, `Script_Import.html` + 8 test suite (`228/228 PASS`).
+- **Modul Belum Dikerjakan (`26/60` — `NOT_STARTED`)**: Fase 7 (`7.1`) s.d. Fase 11 (`11.8`).
+- **Last Completed Module**: **Fase 5 (`5.1`–`5.6`) Master Data Management (`COMPLETED`, 27 Des 2026; commit checkpoint `8342b05`; `5.5` provisional `OPEN-02`)**.
+- **Next Module**: Push ulang `dist/` (`59` file) setelah persetujuan pengguna, lakukan uji manual UX A1–A6 & Dashboard Publik Bertab B1–B4 di Web App DEV (serta pertimbangkan `PUBLIC_MASK_NAMA=true` di sheet `CONFIG` bila deployment Web App diset *Anyone*), lalu naikkan Fase 6 → `COMPLETED` & lanjut **Fase 7 (`7.1`–`7.6`)**.
+- **Git**: Branch `main`, commit checkpoint Fase 5 **`8342b05`** (`docs(fase-5): finalize Fase 5 COMPLETED checkpoint before Fase 6`); perubahan Fase 6 belum di-commit (menunggu manual test Live GAS DEV).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -186,7 +186,7 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 - **Testing Result Modul 3.4**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.4-01`–`05` `PASS`.
 - **Testing Result Modul 3.5**: **`5/5` kategori uji `PASS`** — `TC-RBAC-3.5-01` statis/isolasi, `TC-RBAC-3.5-02` **`8/8 PASS`** (`Test_RBAC_Guard.mock.test.js`, 18 `.gs`), `TC-RBAC-3.5-03` regresi **`160/160 PASS`** + flatten `1 manifest, 18 .gs, 7 .html` (`26` file), `TC-RBAC-3.5-04` perbaikan alias `reason` pada `REOPEN` `PASS`, **`TC-RBAC-3.5-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: `5/5 PASS` + regresi Web App DEV bersih, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Testing Result Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib, 20 pasangan kontras WCAG AA `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()` & `0` duplikat DOM `id`), regresi 14 suite **`168/168 PASS`** (Node.js `v26.15.1`), flatten default & `-IncludeTests` **`1 manifest, 18 .gs, 9 .html` (`28` file)**; **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, tampilan kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
-- **Ringkasan Pengujian Kumulatif (Fase 1–5)**: `21` suite mock lokal = **`197/197 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); flatten **`51` file (`1 manifest, 22 .gs, 28 .html`)**; Live GAS DEV / Browser Modul `1.2`–`5.6` = **`PASS`** (Run #2 Fase 5 dikonfirmasi 27 Des 2026: Langkah A `PASS`, Console `userHtmlFrame` RBAC `bmnp.verif1` **`5/5 PASS`** `RBAC_FORBIDDEN`).
+- **Ringkasan Pengujian Kumulatif (Fase 1–6)**: `27` suite mock lokal = **`218/218 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); flatten **`59` file (`1 manifest, 27 .gs, 31 .html`)** di `D:\MUKESRA\dist`; Live GAS DEV / Browser Modul `1.2`–`5.6` = **`PASS`**; Manual Test Fase 6 (`TC-IMP-6.1-03`–`6.5-03`) = **`NOT RUN`**.
 - **Catatan Hitungan Menu Aktual (`RBAC_Permissions.gs`)**: `SUPER_ADMIN = 16`, `ADMIN = 15` (memiliki `AUDIT_LOG`, `CONFIG`, `PERIODS`, `USERS`, tanpa `settings-rbac`), `TIM_MUKESRA = 14` (tanpa `settings-users`/`settings-rbac`), `VERIFIKATOR_BMNP = 8` (`dashboard`, `pensiun`, `mutasi`, `kp`, `verification`, `reports`, `periods`, `notifications`).
 - **Ringkasan Pengujian Kumulatif (lama, s.d. Modul 3.1)**: `9` suite unit/integrasi JS mock lokal = **`117/117 PASS`** (`0 fail, 0 skipped`, Node.js `v26.15.1`); seluruh Smoke Test Live GAS DEV Modul `1.2`–`3.1` = **`PASS`** (`DB_MUKESRA_DEV` nyata, 17 sheet + `20` akun dummy DEV + baseline migrasi `v1.0.0`, akses Restricted/`MYSELF`).
 - **Pengujian yang Belum Dilakukan (`NOT_TESTED`)**: `TC-AUTH-3.2-05` (Live GAS DEV Modul 3.2 termasuk tampilan UI nyata di browser), seluruh modul `3.3`–`11.8`, serta skenario end-to-end matriks Bagian 3 `docs/TESTING.md` (`TC-AUTH-01`/`02` sudah teruji di unit mock & live identity smoke test namun menunggu alur sesi/login Modul 3.2; `TC-RBAC-*`, `TC-MST-*`, `TC-IMP-*`, `TC-VER-*`, `TC-DOC-*`, `TC-PRD-*`, `TC-AUD-*`, `TC-PERF-01`).
@@ -201,9 +201,9 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
   - **Klarifikasi Non-Bug**: *Pratinjau Tabel Master Pensiun (Data Dummy)* di Dashboard (`Script_App.html`) sengaja menampilkan 3 baris statis contoh Fase 4, bukan data live `MASTER_PENSIUN`. Data live berada di menu sidebar **Pemberhentian → Master Pensiun**.
   - **Data Dummy Eksisting di `DB_MUKESRA_DEV`**: Baris NIP `197001011995031000` (di `MASTER_PEGAWAI`, `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`) dan 18 baris `VERIFICATION_RECORDS` **jangan dihapus** — perbaikan membuat baris tersebut langsung terbaca normal.
 - **Pekerjaan yang Belum Selesai**:
-  - Persetujuan pengguna untuk `clasp push` **`51` file** dari `D:\MUKESRA\dist`, lalu Manual Re-Test Live GAS DEV & browser **`TC-MST-5.1-03` s.d. `TC-MST-5.6-03` (Run #2)** termasuk verifikasi RBAC backend `bmnp.verif1` di konteks Console iframe **`userHtmlFrame`**.
-  - Konfirmasi mentor **`OPEN-02`** (kolom & tim wajib `MASTER_KP` sebelum menutup `5.5` permanen).
-  - `31` modul implementasi belum dimulai (Fase 6 `6.1` s.d. Fase 11 `11.8`).
+  - Persetujuan pengguna untuk `clasp push` **`59` file** (`1 manifest, 27 .gs, 31 .html`) dari `D:\MUKESRA\dist`, lalu Manual Test Live GAS DEV & browser **`TC-IMP-6.1-03` s.d. `TC-IMP-6.5-03`** (termasuk verifikasi RBAC Console `userHtmlFrame` untuk `bmnp.verif1` & `mukesra.koord`).
+  - Konfirmasi mentor **`OPEN-02`** (kolom & tim wajib `MASTER_KP`) dan **`OPEN-06-IMPORT`** (izin Import Pensiun bagi `TIM_MUKESRA`).
+  - `26` modul implementasi belum dimulai (Fase 7 `7.1` s.d. Fase 11 `11.8`).
   - **Catatan keamanan untuk fase hardening/deployment (pra-existing, bukan dari 3.2)**: fungsi global `.gs` tanpa akhiran `_` (mis. `dbFindAll`, `identifyUser`, `seedDummyUsers`) dapat dipanggil langsung oleh klien lewat `google.script.run`, melewati gateway & RBAC. Wajib ditinjau (mis. akhiran `_`/namespace) sebelum produksi (Fase 11); akses Web App DEV saat ini `MYSELF`.
 - **Risiko & Catatan Operasional**:
   - Windows `clasp`: selalu jalankan `cd D:\MUKESRA` (casing asli NTFS) agar terhindar dari *false-positive* symlink error.
@@ -225,6 +225,6 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: Fase 5 — Master Data Management (`5.1`–`5.6`, dengan `5.5` provisional `OPEN-02`) telah **`COMPLETED`** (`29/60` modul). Lanjutkan ke **Fase 6 — Import & Reconciliation (`6.1`–`6.5`)**.
-- **Prompt Singkat untuk Sesi Baru (Fase 6)**:
-  > Lanjutkan Dashboard Mukesra BRIN ke Fase 6 — Import & Reconciliation (`6.1`–`6.5`) berdasarkan `docs/HANDOFF.md`, `docs/PROGRESS.md`, `docs/DATABASE.md`, dan `docs/API_CONTRACT.md`.
+- **Next Action**: Setujui **`clasp push`** untuk **`59` file** di `D:\MUKESRA\dist` (`1 manifest, 27 .gs, 31 .html`), lalu jalankan Manual Test Live GAS DEV **`TC-IMP-6.1-03`–`6.5-03`** (termasuk upload dummy `Nominatif Pegawai` `12.500` baris + `ENRICHMENT` `5.000` baris via chunk `500`, mapping, preview paginasi & konflik, commit, idempotency replay, Import Log, dan uji RBAC Console `userHtmlFrame`). Setelah seluruh manual test `PASS`, naikkan Fase 6 menjadi `COMPLETED` & commit checkpoint sebelum lanjut ke **Fase 7 (`7.1`–`7.6`)**.
+- **Prompt Singkat untuk Sesi Baru (Pasca-Manual Test Fase 6)**:
+  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Jika manual test `TC-IMP-6.1-03`–`6.5-03` sudah PASS, naikkan Fase 6 ke `COMPLETED`, commit checkpoint, lalu lanjut ke Fase 7 — Verification & Document Management (`7.1`–`7.6`).

@@ -1122,3 +1122,587 @@ function assertRepoExpectedVersion_(currentRecord, expectedVersion) {
     );
   }
 }
+
+/* =========================================================================
+ * Temporary Import Staging Sheet Helpers (non-canonical; keeps 17 official sheets intact)
+ * ========================================================================= */
+
+/** @const {string} */
+var DB_IMPORT_STAGING_SHEET_NAME_ = '_IMPORT_STAGING_CHUNKS';
+/** @const {Array<string>} */
+var DB_IMPORT_STAGING_HEADERS_ = Object.freeze([
+  'batch_id',
+  'record_kind',
+  'source_id',
+  'chunk_index',
+  'payload_json',
+  'updated_at'
+]);
+/** @const {number} */
+var DB_IMPORT_STAGING_CELL_MAX_CHARS_ = 45000;
+
+/**
+ * Mengambil atau membuat sheet sementara _IMPORT_STAGING_CHUNKS (tersembunyi, Plain Text '@').
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function getOrCreateImportStagingSheet_() {
+  var ss = getDbSpreadsheet();
+  var sheet = ss.getSheetByName(DB_IMPORT_STAGING_SHEET_NAME_);
+  if (!sheet) {
+    sheet = ss.insertSheet(DB_IMPORT_STAGING_SHEET_NAME_);
+    sheet.getRange(1, 1, 1, DB_IMPORT_STAGING_HEADERS_.length).setValues([DB_IMPORT_STAGING_HEADERS_.slice()]);
+    if (typeof sheet.setFrozenRows === 'function') {
+      sheet.setFrozenRows(1);
+    }
+    if (typeof sheet.hideSheet === 'function') {
+      try {
+        sheet.hideSheet();
+      } catch (hideErr) {
+        // Mengabaikan kegagalan hide pada environment terbatas / mock.
+      }
+    }
+  }
+  return sheet;
+}
+
+/**
+ * Memecah string JSON panjang agar tidak melewati batas 50.000 karakter per sel Google Sheets.
+ *
+ * @param {string} batchId
+ * @param {Array<{recordKind: string, sourceId?: string, chunkIndex?: number|string, payloadJson: string}>} records
+ * @return {Array<Array<string>>}
+ */
+function expandStagingRecordsToRows_(batchId, records) {
+  var nowIso = (typeof getWibTimestamp === 'function') ? getWibTimestamp() : new Date().toISOString();
+  var rows = [];
+  for (var i = 0; i < records.length; i++) {
+    var rec = records[i];
+    if (!rec || typeof rec !== 'object') continue;
+    var kind = String(rec.recordKind || 'DATA');
+    var srcId = String(rec.sourceId || '');
+    var baseIdx = (rec.chunkIndex !== undefined && rec.chunkIndex !== null) ? String(rec.chunkIndex) : String(i);
+    var payload = (rec.payloadJson === undefined || rec.payloadJson === null) ? '' : String(rec.payloadJson);
+    if (payload.length <= DB_IMPORT_STAGING_CELL_MAX_CHARS_) {
+      rows.push([String(batchId), kind, srcId, baseIdx + ':0', payload, nowIso]);
+    } else {
+      var partCount = Math.ceil(payload.length / DB_IMPORT_STAGING_CELL_MAX_CHARS_);
+      for (var p = 0; p < partCount; p++) {
+        var slice = payload.substring(p * DB_IMPORT_STAGING_CELL_MAX_CHARS_, (p + 1) * DB_IMPORT_STAGING_CELL_MAX_CHARS_);
+        rows.push([String(batchId), kind, srcId, baseIdx + ':' + p, slice, nowIso]);
+      }
+    }
+  }
+  return rows;
+}
+
+/**
+ * Menerapkan format Plain Text '@' pada blok baris staging secara batch.
+ */
+function formatStagingRangeAsPlainText_(sheet, startRow, numRows) {
+  if (numRows <= 0) return;
+  var rng = sheet.getRange(startRow, 1, numRows, DB_IMPORT_STAGING_HEADERS_.length);
+  if (rng && typeof rng.setNumberFormat === 'function') {
+    rng.setNumberFormat('@');
+  }
+}
+
+/**
+ * Menambahkan chunk staging ke _IMPORT_STAGING_CHUNKS secara batch di bawah ScriptLock.
+ *
+ * @param {string} batchId ID batch import.
+ * @param {Array<Object>} records Daftar record staging.
+ * @return {number} Jumlah baris fisik yang ditulis.
+ */
+function dbAppendStagingRecords(batchId, records) {
+  if (!batchId || !Array.isArray(records) || records.length === 0) {
+    return 0;
+  }
+  var exec = function () {
+    var sheet = getOrCreateImportStagingSheet_();
+    var rows = expandStagingRecordsToRows_(batchId, records);
+    if (rows.length === 0) return 0;
+    var startRow = Math.max(sheet.getLastRow(), 1) + 1;
+    formatStagingRangeAsPlainText_(sheet, startRow, rows.length);
+    sheet.getRange(startRow, 1, rows.length, DB_IMPORT_STAGING_HEADERS_.length).setValues(rows);
+    return rows.length;
+  };
+  return (typeof withDbScriptLock === 'function') ? withDbScriptLock(exec) : exec();
+}
+
+/**
+ * Membaca dan merangkai ulang record staging untuk satu batchId (dan opsional recordKind) dalam 1 batch read.
+ *
+ * @param {string} batchId ID batch import.
+ * @param {string=} recordKind Filter opsional record_kind.
+ * @return {Array<{recordKind: string, sourceId: string, chunkIndex: number, payloadJson: string, updatedAt: string}>}
+ */
+function dbReadStagingRecords(batchId, recordKind) {
+  if (!batchId) return [];
+  var ss = getDbSpreadsheet();
+  var sheet = ss.getSheetByName(DB_IMPORT_STAGING_SHEET_NAME_);
+  if (!sheet) return [];
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  var filterKind = recordKind ? String(recordKind) : null;
+  var values = sheet.getRange(2, 1, lastRow - 1, DB_IMPORT_STAGING_HEADERS_.length).getValues();
+  var groups = {};
+  var order = [];
+
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (String(r[0] || '') !== String(batchId)) continue;
+    var kind = String(r[1] || '');
+    if (filterKind && kind !== filterKind) continue;
+    var srcId = String(r[2] || '');
+    var rawIdx = String(r[3] || '0:0');
+    var colonPos = rawIdx.indexOf(':');
+    var baseIdxStr = colonPos !== -1 ? rawIdx.substring(0, colonPos) : rawIdx;
+    var partIdx = colonPos !== -1 ? (parseInt(rawIdx.substring(colonPos + 1), 10) || 0) : 0;
+    var groupKey = kind + '|' + srcId + '|' + baseIdxStr;
+
+    if (!groups[groupKey]) {
+      groups[groupKey] = {
+        recordKind: kind,
+        sourceId: srcId,
+        chunkIndex: parseInt(baseIdxStr, 10) || 0,
+        updatedAt: String(r[5] || ''),
+        parts: []
+      };
+      order.push(groupKey);
+    }
+    groups[groupKey].parts.push({ partIdx: partIdx, text: String(r[4] === undefined || r[4] === null ? '' : r[4]) });
+  }
+
+  var out = [];
+  for (var j = 0; j < order.length; j++) {
+    var g = groups[order[j]];
+    g.parts.sort(function (a, b) { return a.partIdx - b.partIdx; });
+    var joined = g.parts.map(function (p) { return p.text; }).join('');
+    out.push({
+      recordKind: g.recordKind,
+      sourceId: g.sourceId,
+      chunkIndex: g.chunkIndex,
+      payloadJson: joined,
+      updatedAt: g.updatedAt
+    });
+  }
+
+  out.sort(function (a, b) {
+    if (a.recordKind !== b.recordKind) return a.recordKind < b.recordKind ? -1 : 1;
+    if (a.sourceId !== b.sourceId) return a.sourceId < b.sourceId ? -1 : 1;
+    return a.chunkIndex - b.chunkIndex;
+  });
+  return out;
+}
+
+/**
+ * Mengganti seluruh record staging milik (batchId, recordKind?) secara batch atomis.
+ * Jika recordKind kosong/null, seluruh baris batchId tersebut diganti.
+ *
+ * @param {string} batchId
+ * @param {?string} recordKind
+ * @param {Array<Object>} records
+ */
+function dbReplaceStagingRecords(batchId, recordKind, records) {
+  var exec = function () {
+    var sheet = getOrCreateImportStagingSheet_();
+    var lastRow = sheet.getLastRow();
+    var kept = [];
+    var filterKind = recordKind ? String(recordKind) : null;
+
+    if (lastRow > 1) {
+      var existing = sheet.getRange(2, 1, lastRow - 1, DB_IMPORT_STAGING_HEADERS_.length).getValues();
+      for (var i = 0; i < existing.length; i++) {
+        var row = existing[i];
+        var sameBatch = String(row[0] || '') === String(batchId);
+        var sameKind = !filterKind || String(row[1] || '') === filterKind;
+        if (!sameBatch || !sameKind) {
+          if (String(row[0] || '') !== '') {
+            kept.push(row);
+          }
+        }
+      }
+    }
+
+    var newRows = Array.isArray(records) && records.length > 0
+      ? expandStagingRecordsToRows_(batchId, records)
+      : [];
+    var finalRows = kept.concat(newRows);
+    var oldDataCount = Math.max(0, lastRow - 1);
+
+    if (finalRows.length > 0) {
+      formatStagingRangeAsPlainText_(sheet, 2, finalRows.length);
+      sheet.getRange(2, 1, finalRows.length, DB_IMPORT_STAGING_HEADERS_.length).setValues(finalRows);
+    }
+
+    if (oldDataCount > finalRows.length) {
+      var extraCount = oldDataCount - finalRows.length;
+      if (typeof sheet.deleteRows === 'function') {
+        sheet.deleteRows(2 + finalRows.length, extraCount);
+      } else {
+        var blanks = [];
+        for (var b = 0; b < extraCount; b++) {
+          blanks.push(['', '', '', '', '', '']);
+        }
+        sheet.getRange(2 + finalRows.length, 1, extraCount, DB_IMPORT_STAGING_HEADERS_.length).setValues(blanks);
+      }
+    }
+  };
+  return (typeof withDbScriptLock === 'function') ? withDbScriptLock(exec) : exec();
+}
+
+/**
+ * Menghapus seluruh baris staging milik satu batchId tanpa mengganggu batch lain.
+ *
+ * @param {string} batchId
+ */
+function dbClearStagingBatch(batchId) {
+  if (!batchId) return;
+  var ss = getDbSpreadsheet();
+  if (!ss.getSheetByName(DB_IMPORT_STAGING_SHEET_NAME_)) {
+    return;
+  }
+  dbReplaceStagingRecords(batchId, null, []);
+}
+
+/* =========================================================================
+ * Temporary Import Rollback Log Sheet Helpers (non-canonical; keeps 17 official sheets intact)
+ * ========================================================================= */
+
+/** @const {string} */
+var DB_IMPORT_ROLLBACK_SHEET_NAME_ = '_IMPORT_ROLLBACK_LOG';
+/** @const {Array<string>} */
+var DB_IMPORT_ROLLBACK_HEADERS_ = Object.freeze([
+  'batch_id',
+  'record_kind',
+  'chunk_index',
+  'payload_json',
+  'updated_at'
+]);
+
+/**
+ * Mengambil atau membuat sheet tersembunyi _IMPORT_ROLLBACK_LOG (Plain Text '@').
+ * @return {GoogleAppsScript.Spreadsheet.Sheet}
+ */
+function getOrCreateImportRollbackSheet_() {
+  var ss = getDbSpreadsheet();
+  var sheet = ss.getSheetByName(DB_IMPORT_ROLLBACK_SHEET_NAME_);
+  if (!sheet) {
+    sheet = ss.insertSheet(DB_IMPORT_ROLLBACK_SHEET_NAME_);
+    sheet.getRange(1, 1, 1, DB_IMPORT_ROLLBACK_HEADERS_.length).setValues([DB_IMPORT_ROLLBACK_HEADERS_.slice()]);
+    if (typeof sheet.setFrozenRows === 'function') {
+      sheet.setFrozenRows(1);
+    }
+    if (typeof sheet.hideSheet === 'function') {
+      try {
+        sheet.hideSheet();
+      } catch (hideErr) {
+        // Mengabaikan kegagalan hide pada environment terbatas / mock.
+      }
+    }
+  }
+  return sheet;
+}
+
+/**
+ * Memecah payload rollback JSON agar tidak melebihi batas 50.000 karakter per sel Google Sheets.
+ *
+ * @param {string} batchId
+ * @param {Array<{recordKind: string, chunkIndex?: number|string, payloadJson: string}>} records
+ * @return {Array<Array<string>>}
+ */
+function expandRollbackRecordsToRows_(batchId, records) {
+  var nowIso = (typeof getWibTimestamp === 'function') ? getWibTimestamp() : new Date().toISOString();
+  var rows = [];
+  for (var i = 0; i < records.length; i++) {
+    var rec = records[i];
+    if (!rec || typeof rec !== 'object') continue;
+    var kind = String(rec.recordKind || 'DATA');
+    var baseIdx = (rec.chunkIndex !== undefined && rec.chunkIndex !== null) ? String(rec.chunkIndex) : String(i);
+    var payload = (rec.payloadJson === undefined || rec.payloadJson === null) ? '' : String(rec.payloadJson);
+    if (payload.length <= DB_IMPORT_STAGING_CELL_MAX_CHARS_) {
+      rows.push([String(batchId), kind, baseIdx + ':0', payload, nowIso]);
+    } else {
+      var partCount = Math.ceil(payload.length / DB_IMPORT_STAGING_CELL_MAX_CHARS_);
+      for (var p = 0; p < partCount; p++) {
+        var slice = payload.substring(p * DB_IMPORT_STAGING_CELL_MAX_CHARS_, (p + 1) * DB_IMPORT_STAGING_CELL_MAX_CHARS_);
+        rows.push([String(batchId), kind, baseIdx + ':' + p, slice, nowIso]);
+      }
+    }
+  }
+  return rows;
+}
+
+/**
+ * Menyimpan (replace) seluruh jejak rollback untuk satu batchId ke _IMPORT_ROLLBACK_LOG secara batch.
+ *
+ * @param {string} batchId ID batch import.
+ * @param {Array<Object>} records Daftar record rollback.
+ */
+function dbSaveImportRollbackRecords(batchId, records) {
+  if (!batchId) return;
+  var exec = function () {
+    var sheet = getOrCreateImportRollbackSheet_();
+    var lastRow = sheet.getLastRow();
+    var kept = [];
+    if (lastRow > 1) {
+      var existing = sheet.getRange(2, 1, lastRow - 1, DB_IMPORT_ROLLBACK_HEADERS_.length).getValues();
+      for (var i = 0; i < existing.length; i++) {
+        var row = existing[i];
+        if (String(row[0] || '') !== String(batchId) && String(row[0] || '') !== '') {
+          kept.push(row);
+        }
+      }
+    }
+    var newRows = Array.isArray(records) && records.length > 0
+      ? expandRollbackRecordsToRows_(batchId, records)
+      : [];
+    var finalRows = kept.concat(newRows);
+    var oldDataCount = Math.max(0, lastRow - 1);
+
+    if (finalRows.length > 0) {
+      var rng = sheet.getRange(2, 1, finalRows.length, DB_IMPORT_ROLLBACK_HEADERS_.length);
+      if (rng && typeof rng.setNumberFormat === 'function') {
+        rng.setNumberFormat('@');
+      }
+      rng.setValues(finalRows);
+    }
+    if (oldDataCount > finalRows.length) {
+      var extraCount = oldDataCount - finalRows.length;
+      if (typeof sheet.deleteRows === 'function') {
+        sheet.deleteRows(2 + finalRows.length, extraCount);
+      } else {
+        var blanks = [];
+        for (var b = 0; b < extraCount; b++) {
+          blanks.push(['', '', '', '', '']);
+        }
+        sheet.getRange(2 + finalRows.length, 1, extraCount, DB_IMPORT_ROLLBACK_HEADERS_.length).setValues(blanks);
+      }
+    }
+  };
+  return (typeof withDbScriptLock === 'function') ? withDbScriptLock(exec) : exec();
+}
+
+/**
+ * Membaca dan merangkai ulang record rollback untuk satu batchId (opsional filter recordKind).
+ *
+ * @param {string} batchId
+ * @param {string=} recordKind
+ * @return {Array<{recordKind: string, chunkIndex: number, payloadJson: string, updatedAt: string}>}
+ */
+function dbReadImportRollbackRecords(batchId, recordKind) {
+  if (!batchId) return [];
+  var ss = getDbSpreadsheet();
+  var sheet = ss.getSheetByName(DB_IMPORT_ROLLBACK_SHEET_NAME_);
+  if (!sheet) return [];
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  var filterKind = recordKind ? String(recordKind) : null;
+  var values = sheet.getRange(2, 1, lastRow - 1, DB_IMPORT_ROLLBACK_HEADERS_.length).getValues();
+  var groups = {};
+  var order = [];
+
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (String(r[0] || '') !== String(batchId)) continue;
+    var kind = String(r[1] || '');
+    if (filterKind && kind !== filterKind) continue;
+    var rawIdx = String(r[2] || '0:0');
+    var colonPos = rawIdx.indexOf(':');
+    var baseIdxStr = colonPos !== -1 ? rawIdx.substring(0, colonPos) : rawIdx;
+    var partIdx = colonPos !== -1 ? (parseInt(rawIdx.substring(colonPos + 1), 10) || 0) : 0;
+    var groupKey = kind + '|' + baseIdxStr;
+
+    if (!groups[groupKey]) {
+      groups[groupKey] = {
+        recordKind: kind,
+        chunkIndex: parseInt(baseIdxStr, 10) || 0,
+        updatedAt: String(r[4] || ''),
+        parts: []
+      };
+      order.push(groupKey);
+    }
+    groups[groupKey].parts.push({ partIdx: partIdx, text: String(r[3] === undefined || r[3] === null ? '' : r[3]) });
+  }
+
+  var out = [];
+  for (var j = 0; j < order.length; j++) {
+    var g = groups[order[j]];
+    g.parts.sort(function (a, b) { return a.partIdx - b.partIdx; });
+    out.push({
+      recordKind: g.recordKind,
+      chunkIndex: g.chunkIndex,
+      payloadJson: g.parts.map(function (p) { return p.text; }).join(''),
+      updatedAt: g.updatedAt
+    });
+  }
+  out.sort(function (a, b) {
+    if (a.recordKind !== b.recordKind) return a.recordKind < b.recordKind ? -1 : 1;
+    return a.chunkIndex - b.chunkIndex;
+  });
+  return out;
+}
+
+/**
+ * Menghapus seluruh baris rollback untuk satu batchId tanpa mengganggu batch lain.
+ *
+ * @param {string} batchId
+ */
+function dbClearImportRollbackBatch(batchId) {
+  if (!batchId) return;
+  var ss = getDbSpreadsheet();
+  if (!ss.getSheetByName(DB_IMPORT_ROLLBACK_SHEET_NAME_)) {
+    return;
+  }
+  dbSaveImportRollbackRecords(batchId, []);
+}
+
+/**
+ * Menghapus baris secara batch berdasarkan daftar Primary Key (khusus operasi rollback/cleanup admin).
+ * Ditolak tegas pada sheet appendOnly (AUDIT_LOG).
+ *
+ * @param {string} sheetName Nama sheet resmi.
+ * @param {Array<string>} idList Daftar PK yang akan dihapus.
+ * @return {{deletedCount: number, deletedIds: Array<string>}}
+ */
+function dbHardDeleteRowsByIds(sheetName, idList) {
+  var schema = getDbSheetSchema(sheetName);
+  assertSheetMutable_(schema);
+  if (!Array.isArray(idList) || idList.length === 0) {
+    return { deletedCount: 0, deletedIds: [] };
+  }
+  if (Array.isArray(schema.primaryKey)) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'dbHardDeleteRowsByIds belum mendukung composite primary key pada ' + sheetName + '.',
+      'sheetName'
+    );
+  }
+
+  var pkColIdx = getDbColumnIndexMap(sheetName)[schema.primaryKey];
+  var targetSet = {};
+  for (var i = 0; i < idList.length; i++) {
+    var cleanId = String(idList[i] === undefined || idList[i] === null ? '' : idList[i]).trim();
+    if (cleanId) targetSet[cleanId] = true;
+  }
+
+  var sheet = getDbSheet(sheetName);
+  var colCount = schema.columns.length;
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return { deletedCount: 0, deletedIds: [] };
+  }
+
+  var existing = sheet.getRange(2, 1, lastRow - 1, colCount).getValues();
+  var kept = [];
+  var deletedIds = [];
+  for (var r = 0; r < existing.length; r++) {
+    var row = existing[r];
+    var pkVal = String(row[pkColIdx] === undefined || row[pkColIdx] === null ? '' : row[pkColIdx]).trim();
+    if (pkVal && targetSet[pkVal]) {
+      deletedIds.push(pkVal);
+    } else if (row.some(function (c) { return c !== '' && c !== null && c !== undefined; })) {
+      kept.push(row);
+    }
+  }
+
+  if (deletedIds.length === 0) {
+    return { deletedCount: 0, deletedIds: [] };
+  }
+
+  if (kept.length > 0) {
+    var rngKept = sheet.getRange(2, 1, kept.length, colCount);
+    var ptCols = getDbPlainTextColumnIndexes(sheetName);
+    for (var pt = 0; pt < ptCols.length; pt++) {
+      sheet.getRange(2, ptCols[pt], kept.length, 1).setNumberFormat('@');
+    }
+    rngKept.setValues(kept);
+  }
+
+  var oldDataCount = lastRow - 1;
+  if (oldDataCount > kept.length) {
+    var extra = oldDataCount - kept.length;
+    if (typeof sheet.deleteRows === 'function') {
+      sheet.deleteRows(2 + kept.length, extra);
+    } else {
+      var blanks = [];
+      for (var b = 0; b < extra; b++) {
+        var emptyRow = [];
+        for (var ec = 0; ec < colCount; ec++) emptyRow.push('');
+        blanks.push(emptyRow);
+      }
+      sheet.getRange(2 + kept.length, 1, extra, colCount).setValues(blanks);
+    }
+  }
+
+  invalidateDbReferenceCache(sheetName);
+  return { deletedCount: deletedIds.length, deletedIds: deletedIds };
+}
+
+/**
+ * Mengembalikan baris ke nilai snapshot sebelumnya berdasarkan Primary Key (batch single setValues).
+ * Ditolak tegas pada sheet appendOnly (AUDIT_LOG).
+ *
+ * @param {string} sheetName Nama sheet resmi.
+ * @param {Array<{id: string, prevRecord: Object}>} snapshots Daftar snapshot sebelum UPDATE.
+ * @return {{restoredCount: number, missingIds: Array<string>}}
+ */
+function dbRestoreRowsFromSnapshots(sheetName, snapshots) {
+  var schema = getDbSheetSchema(sheetName);
+  assertSheetMutable_(schema);
+  if (!Array.isArray(snapshots) || snapshots.length === 0) {
+    return { restoredCount: 0, missingIds: [] };
+  }
+  if (Array.isArray(schema.primaryKey)) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'dbRestoreRowsFromSnapshots belum mendukung composite primary key pada ' + sheetName + '.',
+      'sheetName'
+    );
+  }
+
+  var pkColIdx = getDbColumnIndexMap(sheetName)[schema.primaryKey];
+  var snapMap = {};
+  for (var i = 0; i < snapshots.length; i++) {
+    var sn = snapshots[i];
+    if (!sn || !sn.id || !sn.prevRecord) continue;
+    snapMap[String(sn.id).trim()] = sn.prevRecord;
+  }
+  var expectedIds = Object.keys(snapMap);
+  if (expectedIds.length === 0) {
+    return { restoredCount: 0, missingIds: [] };
+  }
+
+  var sheet = getDbSheet(sheetName);
+  var colCount = schema.columns.length;
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return { restoredCount: 0, missingIds: expectedIds };
+  }
+
+  var existing = sheet.getRange(2, 1, lastRow - 1, colCount).getValues();
+  var restoredMap = {};
+  var restoredCount = 0;
+  for (var r = 0; r < existing.length; r++) {
+    var pkVal = String(existing[r][pkColIdx] === undefined || existing[r][pkColIdx] === null ? '' : existing[r][pkColIdx]).trim();
+    if (pkVal && Object.prototype.hasOwnProperty.call(snapMap, pkVal)) {
+      existing[r] = serializeRecordToRow(sheetName, snapMap[pkVal]);
+      restoredMap[pkVal] = true;
+      restoredCount += 1;
+    }
+  }
+
+  if (restoredCount > 0) {
+    var ptCols = getDbPlainTextColumnIndexes(sheetName);
+    for (var pt = 0; pt < ptCols.length; pt++) {
+      sheet.getRange(2, ptCols[pt], existing.length, 1).setNumberFormat('@');
+    }
+    sheet.getRange(2, 1, existing.length, colCount).setValues(existing);
+    invalidateDbReferenceCache(sheetName);
+  }
+
+  var missingIds = expectedIds.filter(function (id) { return !restoredMap[id]; });
+  return { restoredCount: restoredCount, missingIds: missingIds };
+}

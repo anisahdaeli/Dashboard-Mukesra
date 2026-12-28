@@ -1,0 +1,246 @@
+<section id="page-import-section" class="ui-card" aria-labelledby="import-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="import-page-heading" class="ui-card__title">Import &amp; Rekonsiliasi Excel</h3>
+      <p class="ui-card__subtitle">Integrasi beberapa file Excel berbasis NIP teks (OPEN-04) dengan pratinjau konflik, pencegahan duplikat, dan riwayat import.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="import-tab-wizard" class="import-tab import-tab--active">Panduan Import</button>
+      <button type="button" id="import-tab-history" class="import-tab">Riwayat Import</button>
+    </div>
+  </div>
+
+  <div class="ui-card__body">
+    <div id="import-rbac-banner" class="ui-banner ui-banner--info" hidden></div>
+
+    <div id="import-wizard-panel">
+      <div id="import-wizard-toolbar" class="import-wizard-toolbar">
+        <span class="text-muted">Tahapan Import Data Excel</span>
+        <button type="button" id="import-btn-reset-wizard" class="ui-btn ui-btn--outline ui-btn--sm">Mulai Ulang Import / Ubah Target Data</button>
+      </div>
+      <div class="import-stepper" role="list" aria-label="Tahapan Import">
+        <div id="import-stepper-1" class="import-step-pill import-step-pill--active" role="listitem">
+          <span class="import-step-num">1</span>
+          <span>Unggah &amp; Baca File</span>
+        </div>
+        <div id="import-stepper-2" class="import-step-pill" role="listitem">
+          <span class="import-step-num">2</span>
+          <span>Pemetaan Kolom</span>
+        </div>
+        <div id="import-stepper-3" class="import-step-pill" role="listitem">
+          <span class="import-step-num">3</span>
+          <span>Pratinjau &amp; Konflik</span>
+        </div>
+        <div id="import-stepper-4" class="import-step-pill" role="listitem">
+          <span class="import-step-num">4</span>
+          <span>Simpan &amp; Riwayat</span>
+        </div>
+      </div>
+
+      <!-- STEP 1: Upload & Parsing Excel -->
+      <div id="import-step-1">
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label for="import-process-type" class="ui-label">Target Data / Entitas Damus<span class="ui-label__required">*</span></label>
+            <select id="import-process-type" class="ui-select">
+              <option value="PENSIUN">Master Pensiun (OPEN-04 Multi-Sumber)</option>
+              <option value="MUTASI">Master Mutasi</option>
+              <option value="KP">Master KP (Provisional OPEN-02)</option>
+              <option value="PEGAWAI">Master Pegawai</option>
+            </select>
+            <div class="ui-field__hint">Tim Mukesra diizinkan import Mutasi; Pensiun/KP/Pegawai mengikuti kebijakan OPEN-06-IMPORT.</div>
+          </div>
+          <div class="ui-field">
+            <label for="import-mode" class="ui-label">Skenario Import<span class="ui-label__required">*</span></label>
+            <select id="import-mode" class="ui-select">
+              <option value="INITIAL">Mode 1 — Import Data Awal (Default)</option>
+              <option value="UPDATE">Mode 2 — Update Data (Timpa data NIP yang cocok)</option>
+            </select>
+            <div class="ui-field__hint">Gunakan Mode 2 jika ingin memperbarui data NIP yang sudah ada di database.</div>
+          </div>
+        </div>
+
+        <div id="import-sync-existing-wrap" class="import-sync-box" hidden>
+          <label>
+            <input id="import-sync-existing-only" type="checkbox">
+            <strong>Sinkronkan ke data NIP yang di database</strong> — Update parsial: hanya memperbarui baris yang NIP-nya ada di file DAN di database, serta hanya menimpa kolom yang dicentang tanpa mengubah kolom lain.
+          </label>
+        </div>
+
+        <div id="import-db-lookup-wrap" class="import-db-lookup-box" hidden>
+          <label>
+            <input id="import-use-db-pegawai-lookup" type="checkbox" checked>
+            <strong>Ambil referensi kolom kosong dari Database Master Pegawai</strong> — Otomatis melengkapi nama, No. HP, jabatan, golongan lama, unit kerja, instansi asal, dan LKSDM secara read-only berdasarkan NIP (prioritas: 1. File PRIMARY &rarr; 2. File PENDUKUNG &rarr; 3. DB Master Pegawai).
+          </label>
+        </div>
+
+        <div class="import-dropzone">
+          <p class="import-dropzone__title">Unggah File Excel (.xlsx)</p>
+          <p class="import-dropzone__hint">Maksimum 25 MB &amp; 25.000 baris per file (maks 6 sumber per batch). File besar otomatis diunggah bertahap (chunk 500 baris) &amp; NIP tetap string.</p>
+          <input id="import-file-input" type="file" accept=".xlsx" multiple class="sr-only">
+          <button type="button" id="import-btn-pick-files" class="ui-btn ui-btn--outline ui-btn--sm">Pilih File Excel (.xlsx)</button>
+        </div>
+
+        <div id="import-sources-list" class="import-source-list"></div>
+        <div id="import-step1-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+
+        <div class="import-step-actions">
+          <span class="text-muted">Tidak ada perubahan database pada tahap unggah &amp; baca file.</span>
+          <button type="button" id="import-btn-to-step2" class="ui-btn ui-btn--primary ui-btn--sm" disabled>Lanjut ke Pemetaan Kolom</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: Mapping Kolom Sumber Data -->
+      <div id="import-step-2" hidden>
+        <div class="import-preset-bar">
+          <label for="import-preset-select" class="ui-label">Templat Pemetaan:</label>
+          <select id="import-preset-select" class="ui-select">
+            <option value="">-- Pilih Templat --</option>
+          </select>
+          <button type="button" id="import-btn-apply-preset" class="ui-btn ui-btn--outline ui-btn--sm">Terapkan ke Sumber 1</button>
+          <button type="button" id="import-btn-autosuggest" class="ui-btn ui-btn--secondary ui-btn--sm">Deteksi Otomatis Semua</button>
+          <button type="button" id="import-btn-save-preset" class="ui-btn ui-btn--outline ui-btn--sm">Simpan Templat</button>
+          <button type="button" id="import-btn-delete-preset" class="ui-btn ui-btn--ghost ui-btn--sm">Hapus Templat</button>
+        </div>
+
+        <div id="import-checklist-summary" class="import-checklist-summary">0 / 0 kolom database terpetakan</div>
+        <div id="import-mapping-container"></div>
+        <div id="import-upload-progress" class="import-progress-box" hidden aria-live="polite">
+          <div class="import-progress-meta">
+            <span id="import-progress-text">Menyiapkan unggahan bertahap...</span>
+            <button type="button" id="import-btn-abort-upload" class="ui-btn ui-btn--danger ui-btn--sm">Batalkan Unggahan</button>
+          </div>
+          <div class="import-progress-bar">
+            <div id="import-progress-bar-fill" class="import-progress-fill"></div>
+          </div>
+          <div id="import-progress-detail" class="import-source-card__meta"></div>
+        </div>
+        <div id="import-step2-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+
+        <div class="import-step-actions">
+          <button type="button" id="import-btn-back-step1" class="ui-btn ui-btn--outline ui-btn--sm">Kembali</button>
+          <button type="button" id="import-btn-run-preview" class="ui-btn ui-btn--primary ui-btn--sm">Jalankan Pencocokan &amp; Pratinjau</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: Preview, Validasi, & Resolusi Konflik -->
+      <div id="import-step-3" hidden>
+        <div id="import-preview-kpi" class="import-kpi-grid"></div>
+
+        <div class="import-filter-bar">
+          <input id="import-preview-search" type="search" class="ui-input" placeholder="Cari NIP atau Nama...">
+          <select id="import-preview-status-filter" class="ui-select">
+            <option value="">Semua Status</option>
+            <option value="NEW">Data Baru</option>
+            <option value="MATCHED_SAME">Sama (Tidak Berubah)</option>
+            <option value="CONFLICT">Konflik Data</option>
+            <option value="DUPLICATE_CROSS_SOURCE">Duplikat Lintas File</option>
+            <option value="DUPLICATE_IN_FILE">Duplikat Dalam File</option>
+            <option value="INVALID">Tidak Valid (Error)</option>
+          </select>
+          <button type="button" id="import-btn-bulk-new" class="ui-btn ui-btn--outline ui-btn--sm">Pilih Semua Data Baru Valid</button>
+          <button type="button" id="import-btn-bulk-skip-invalid" class="ui-btn ui-btn--outline ui-btn--sm">Lewati Semua Tidak Valid / Duplikat</button>
+          <button type="button" id="import-btn-bulk-keep-damus" class="ui-btn ui-btn--outline ui-btn--sm">Pertahankan Data Damus</button>
+        </div>
+
+        <div id="import-ignore-errors-bar" class="import-ignore-errors-bar" hidden>
+          <span id="import-ignore-errors-text">Ditemukan baris error/tidak valid pada pratinjau.</span>
+          <button type="button" id="import-btn-ignore-errors" class="ui-btn ui-btn--danger ui-btn--sm">Abaikan Error &amp; Tetap Import Semua</button>
+        </div>
+        <div id="import-ignore-errors-active-box" class="import-ignore-active-box" role="status" hidden>
+          <span id="import-ignore-errors-banner" class="import-ignore-active-text"></span>
+          <button type="button" id="import-btn-disable-ignore-errors" class="ui-btn ui-btn--outline ui-btn--sm">Nonaktifkan Mode Abaikan Error</button>
+        </div>
+        <div id="import-step3-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+        <div id="import-preview-list" class="import-preview-list"></div>
+        <div class="import-pagination-bar">
+          <span id="import-preview-page-info">Halaman 1</span>
+          <div class="ui-table-actions">
+            <button type="button" id="import-preview-prev" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Sebelumnya</button>
+            <button type="button" id="import-preview-next" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Berikutnya</button>
+          </div>
+        </div>
+
+        <div class="import-step-actions">
+          <button type="button" id="import-btn-back-step2" class="ui-btn ui-btn--outline ui-btn--sm">Kembali ke Pemetaan</button>
+          <button type="button" id="import-btn-to-step4" class="ui-btn ui-btn--primary ui-btn--sm">Lanjut ke Konfirmasi Simpan</button>
+        </div>
+      </div>
+
+      <!-- STEP 4: Konfirmasi Commit & Hasil -->
+      <div id="import-step-4" hidden>
+        <div id="import-commit-summary" class="ui-card"></div>
+
+        <div class="ui-form-grid" style="margin-top: var(--space-4);">
+          <div class="ui-field">
+            <label for="import-commit-notes" class="ui-label">Catatan Persetujuan / Riwayat Import</label>
+            <input id="import-commit-notes" type="text" class="ui-input" maxlength="500" placeholder="Mis. Rekonsiliasi Nominatif & SIASN periode Jan 2027">
+          </div>
+          <div class="ui-field">
+            <label class="ui-label">Opsi Penyimpanan</label>
+            <div>
+              <label><input id="import-commit-autocreate-pegawai" type="checkbox"> Buat otomatis baris Master Pegawai untuk NIP baru</label>
+            </div>
+            <div>
+              <label><input id="import-commit-strict" type="checkbox"> Mode ketat (batalkan simpan bila ada baris tidak valid)</label>
+            </div>
+          </div>
+        </div>
+
+        <div id="import-step4-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+        <div id="import-commit-result" class="ui-banner ui-banner--success" role="status" hidden></div>
+
+        <div class="import-step-actions">
+          <div>
+            <button type="button" id="import-btn-back-step3" class="ui-btn ui-btn--outline ui-btn--sm">Kembali ke Pratinjau</button>
+            <button type="button" id="import-btn-cancel-batch" class="ui-btn ui-btn--danger ui-btn--sm">Batalkan Batch</button>
+          </div>
+          <button type="button" id="import-btn-commit" class="ui-btn ui-btn--success ui-btn--sm">Konfirmasi &amp; Simpan Import</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: Riwayat Import Log -->
+    <div id="import-history-panel" hidden>
+      <div class="import-filter-bar">
+        <select id="import-history-filter-type" class="ui-select">
+          <option value="">Semua Target</option>
+          <option value="PENSIUN">PENSIUN</option>
+          <option value="MUTASI">MUTASI</option>
+          <option value="KP">KP</option>
+          <option value="PEGAWAI">PEGAWAI</option>
+        </select>
+        <input id="import-history-filter-period" type="text" class="ui-input" placeholder="Periode (PRD-YYYY-MM)">
+        <button type="button" id="import-history-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang</button>
+      </div>
+
+      <div id="import-history-state"></div>
+
+      <div class="import-diff-wrap">
+        <table class="import-diff-table" aria-label="Riwayat Import Log">
+          <thead>
+            <tr>
+              <th>Import ID</th>
+              <th>Target</th>
+              <th>Periode</th>
+              <th>Sumber File</th>
+              <th>Status</th>
+              <th>Total / + / ~ / Skip</th>
+              <th>Pelaksana &amp; Waktu</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="import-history-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="import-step-actions">
+        <span id="import-history-page-info" class="text-muted">Halaman 1</span>
+        <div class="ui-table-actions">
+          <button type="button" id="import-history-prev" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Sebelumnya</button>
+          <button type="button" id="import-history-next" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Berikutnya</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

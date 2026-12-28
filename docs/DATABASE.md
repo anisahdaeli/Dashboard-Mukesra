@@ -136,14 +136,10 @@ Menyimpan data administrasi Pensiun per periode Bulan TMT (terpisah dari kolom v
 | `nama` | String | Ya | Sumber utama: **Nominatif Data Pensiun** (`OPEN-04`) |
 | `no_hp` | String (TEXT) | Tidak | Sumber utama: **SIMPEG** (`OPEN-04`) |
 | `jenis_pemberhentian` | String | Ya | Sumber utama: **Nominatif Data Pensiun** (`OPEN-04`) |
-| `jenis_detail_siasn` | String | Tidak | Referensi tambahan dari `SIASN_PEMBERHENTIAN` kol H |
-| `status_usulan_siasn` | String | Tidak | Referensi `Status Usulan` dari SIASN kol N |
 | `tmt_pensiun` | Date (ISO) | Ya | Sumber utama: **Nominatif Data Pensiun** (`OPEN-04`) |
-| `tmt_berhenti` | Date (ISO) | Tidak | Referensi dari SIASN kol Q jika tersedia |
 | `instansi_asal` | String | Tidak | Sumber utama: **Eks-Instansi** (`OPEN-04`) |
 | `unit_kerja` | String | Tidak | Sumber utama: **SIMPEG** (`OPEN-04`) |
 | `lksdm` | String (TEXT) | Tidak | Sumber utama: **SIMPEG** (`OPEN-04`) |
-| `no_pertek` | String | Tidak | Referensi No Pertek BKN |
 | `no_sk_pensiun` | String | Tidak | Sumber utama: **Inbox SIASN – SIASN Pemberhentian** (`OPEN-04`) |
 | `period_id` | String (FK) | Ya | `PRD-YYYY-MM` berdasarkan **Bulan `tmt_pensiun`** (`OPEN-05`) |
 | `process_type` | String | Ya | Konstanta `'PENSIUN'` |
@@ -169,9 +165,8 @@ Menyimpan data administrasi Pensiun per periode Bulan TMT (terpisah dari kolom v
 | `instansi_asal` | String | Tidak | Instansi asal sebelum BRIN |
 | `unit_kerja_existing` | String | Tidak | Unit kerja saat ini di BRIN |
 | `lksdm` | String (TEXT) | Tidak | Kode LKSDM (`'1'`–`'8'`) |
-| `no_sk_mutasi` | String | Tidak | Nomor SK Mutasi |
 | `sk_mutasi_doc_id` | String (FK) | Tidak | Referensi `DOCUMENT_RECORDS.document_id` (upload/link SK Mutasi) |
-| `sk_mutasi_url` | String | Tidak | URL/link SK Mutasi |
+| `sk_mutasi_url` | String | Tidak | URL/link Dokumen SK Mutasi |
 | `period_id` | String (FK) | Ya | `PRD-YYYY-MM` berdasarkan **Bulan `tmt_mutasi`** (`OPEN-05`) |
 | `process_type` | String | Ya | Konstanta `'MUTASI'` |
 | `source_record_id` | String | Tidak | Diisi `record_id` asal jika hasil *Carry Forward* |
@@ -262,7 +257,16 @@ Kolom: `period_id` (PK, format `PRD-YYYY-MM` berdasarkan **Bulan TMT**), `year`,
 Kolom: `snapshot_id` (PK), `period_id` (FK), `snapshot_type` (`CLOSE_SUMMARY`/`MANUAL_BACKUP`/`TEAM_SUMMARY`), `process_type`, `summary_json`, `total_records`, `unique_nip_count`, `created_at`, `created_by`.
 
 ### 4.12 `IMPORT_LOG`
-Kolom: `import_id` (PK), `period_id` (FK), `process_type`, `source_files_json`, `total_rows`, `valid_rows`, `review_rows`, `duplicate_rows`, `error_rows`, `inserted_count`, `updated_count`, `skipped_count`, `status` (`PREVIEWED`/`COMMITTED`/`CANCELLED`/`FAILED`), `imported_by`, `imported_at`, `summary_notes`.
+Kolom: `import_id` (PK), `period_id` (FK), `process_type`, `source_files_json` *(metadata file/sheet/role/rowCount tanpa PII)*, `total_rows`, `valid_rows`, `review_rows`, `duplicate_rows`, `error_rows`, `inserted_count`, `updated_count`, `skipped_count`, `status` (`STAGING`/`PREVIEWED`/`COMMITTED`/`PARTIAL`/`CANCELLED`/`FAILED`/`REJECTED`), `imported_by`, `imported_at`, `summary_notes`.
+
+- **Staging sementara skala besar (Fase 6 — non-kanonik)**: Menggunakan sheet sementara tersembunyi **`_IMPORT_STAGING_CHUNKS`** (`batch_id`, `record_kind`, `source_id`, `chunk_index`, `payload_json`, `updated_at`, format Plain Text `'@'`, otomatis dibuat/disembunyikan oleh `DB_Repository.gs` di bawah `LockService`). Nilai JSON panjang otomatis dipecah per **`45.000` karakter/sel** (`DB_IMPORT_STAGING_CELL_MAX_CHARS_`) agar aman di bawah batas `50.000` karakter Google Sheets, dan seluruh baris milik `batch_id` dihapus otomatis saat `importCommit` atau `cancelImportBatch` selesai. **Tidak mengubah 17 sheet kanonik di `APP_SHEET_NAMES`/`DB_Schema.gs`.**
+- **Jejak Rollback / Change Log Import (Fase 6 — non-kanonik)**: Menggunakan sheet tersembunyi **`_IMPORT_ROLLBACK_LOG`** (`batch_id`, `record_kind`, `chunk_index`, `payload_json`, `updated_at`, format Plain Text `'@'`, split otomatis `45.000` karakter/sel di bawah `LockService`). Menyimpan record per `batch_id` dalam 4 jenis `record_kind`:
+  - `META`: `importMode`, `syncExistingOnly`, `selectedFields`, `mappings`, `sourceMeta`, `ignoreErrorsMode`, `ignoredErrorsCount`, `committedAt`, `committedBy`.
+  - `INSERTED_IDS`: daftar chunked PK (`pegawai_id`/`record_id`) yang ditambahkan (`INSERT`) oleh batch tersebut.
+  - `AUTO_PEGAWAI_IDS`: daftar `pegawai_id` yang dibuat otomatis pada `MASTER_PEGAWAI` (hanya dihapus saat rollback jika tidak lagi dirujuk oleh tabel proses lain).
+  - `UPDATED_SNAPSHOTS`: daftar chunked `{ id, prevRecord }` nilai lengkap baris **sebelum** `UPDATE` agar aksi `Hapus/Rollback` di Riwayat Import Log dapat mengembalikan data ke kondisi semula.
+  - Baris `_IMPORT_ROLLBACK_LOG` untuk `batch_id` dibersihkan setelah rollback selesai; jejak tindakan rollback dicatat permanen pada `AUDIT_LOG` (*append-only*). **Tetap menjaga tepat 17 sheet kanonik.**
+- **Preset mapping kustom (Fase 6)**: Disimpan di sheet **`CONFIG`** eksisting dengan prefiks `config_key` = `IMPORT_MAPPING_PRESET::{presetId}` (JSON metadata + peta kolom, soft delete `{ deleted: true }`).
 
 ### 4.13 `AUDIT_LOG` (*Append-Only*)
 Kolom: `audit_id` (PK), `timestamp`, `actor_username`, `actor_role`, `action_type` (`LOGIN`, `LOGIN_FAILED`, `LOGOUT`, `CREATE`, `UPDATE`, `IMPORT`, `VERIFY`, `UPLOAD_DOC`, `FINALIZE`, `REOPEN`, `PERIOD_CHANGE`, `RBAC_CHANGE`, `USER_CHANGE`, `EXPORT`), `entity_type`, `entity_id`, `nip`, `process_type`, `period_id`, `field_name`, `old_value`, `new_value`, `reason`, `request_id`.
@@ -308,3 +312,34 @@ Berdasarkan keputusan resmi pengguna (`OPEN-04`), **`SIMPEG 26112026` BUKAN sumb
 | **No. SK Pensiun** | **Inbox SIASN – SIASN Pemberhentian** | `No SK` (kol `P`, `SIASN_PEMBERHENTIAN`) | Nomor SK pemberhentian |
 
 *(Temuan Template Lama: Pada sheet `Mutasi 2027` di `DATA NOMINATIF TAHUN 2027.xlsx`, kolom 12 `DOKUMEN SK MUTASI` masih memuat rumus sisa salinan `VLOOKUP` ke `SIASN_PEMBERHENTIAN`; pada aplikasi web kolom ini diperbaiki menjadi upload/link dokumen SK Mutasi sesungguhnya.)*
+
+---
+
+## 6. Audit Kolom Utama vs Kolom Tambahan (`_`) — `MASTER_PENSIUN` & `MASTER_MUTASI` *(Status: `EXECUTED` di `DB_Schema.gs`)*
+
+> **Status Eksekusi (28 Des 2026):** Atas persetujuan eksplisit pengguna, **5 kolom legacy** (`jenis_detail_siasn`, `status_usulan_siasn`, `tmt_berhenti`, `no_pertek` pada `MASTER_PENSIUN`; `no_sk_mutasi` pada `MASTER_MUTASI`) telah **dihapus fisik dari `DB_Schema.gs`, backend, frontend, dan test**. Untuk menghapus 5 kolom tersebut secara fisik dari Spreadsheet `DB_MUKESRA_DEV` nyata, jalankan fungsi **`runDropLegacyColumnsDev()`** dari Apps Script Editor DEV (menghapus dari kanan ke kiri + menerapkan ulang format Plain Text `'@'` + idempoten + ditolak di `PROD`).
+
+### 6.1 Kolom Utama Bisnis (Acuan UI & Checklist Mapping)
+- **`MASTER_PENSIUN` (10 kolom utama):** `NO` *(nomor urut UI)*, `NIP`, `NAMA`, `NO HP`, `JENIS PEMBERHENTIAN`, `TMT PENSIUN`, `INSTANSI ASAL`, `UNIT KERJA`, `LKSDM`, `NO SK PENSIUN`.
+- **`MASTER_MUTASI` (12 kolom utama):** `NO` *(nomor urut UI)*, `NIP`, `NAMA`, `NO HP`, `JABATAN`, `INSTANSI PENERIMA`, `TMT MUTASI`, `TMT SK PEMBERHENTIAN`, `INSTANSI ASAL`, `UNIT KERJA EXISTING`, `LKSDM`, `DOKUMEN SK MUTASI` (`sk_mutasi_url`).
+
+### 6.2 Hasil Audit Kolom Tambahan pada `MASTER_PENSIUN` (20 kolom non-utama)
+| Kolom | Kategori | Dipakai Oleh / Fungsi | Rekomendasi |
+| --- | --- | --- | --- |
+| `record_id`, `pegawai_id`, `period_id`, `process_type` | Teknis Inti | Primary/Foreign Key, composite key `(period_id, process_type, nip)`, `DB_Lock`, `RBAC_Guard`, `Master_*`, `Import_*` | **WAJIB DIPERTAHANKAN** |
+| `record_status`, `finalized_at`, `finalized_by`, `reopen_reason` | Teknis Workflow | Kunci `FINAL`, audit finalisasi/reopen (`OPEN-05`), `RBAC_Guard`, `Component_Table`, `Import_Validator` | **WAJIB DIPERTAHANKAN** |
+| `source_record_id`, `data_source` | Teknis Lineage | Carry-forward antar-periode (`OPEN-05`) & penanda sumber `MANUAL`/`IMPORT` | **WAJIB DIPERTAHANKAN** |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `version` | Teknis Audit & Lock | Audit trail & optimistic concurrency locking (`DB_Lock`/`DB_Repository`) | **WAJIB DIPERTAHANKAN** |
+| `keterangan` | Catatan Operasional | Form manual `Page_Pensiun.html`, `Master_Pensiun.gs`, `RBAC_Guard` | **PERTAHANKAN (Opsional UI)** |
+| `jenis_detail_siasn`, `status_usulan_siasn`, `tmt_berhenti`, `no_pertek` | Tambahan SIASN | Sebelumnya hanya dipetakan dari preset `BUILTIN-SIASN-PENSIUN` & `Master_Pensiun.gs`; **tidak dipakai** di verifikasi/RBAC/audit | **`DIHAPUS FISIK`** *(28 Des 2026 — jalankan `runDropLegacyColumnsDev()` di Spreadsheet DEV)* |
+
+### 6.3 Hasil Audit Kolom Tambahan pada `MASTER_MUTASI` (18 kolom non-utama)
+| Kolom | Kategori | Dipakai Oleh / Fungsi | Rekomendasi |
+| --- | --- | --- | --- |
+| `record_id`, `pegawai_id`, `period_id`, `process_type` | Teknis Inti | Primary/Foreign Key, composite key, `DB_Lock`, `RBAC_Guard`, `Master_Mutasi`, `Import_*` | **WAJIB DIPERTAHANKAN** |
+| `record_status`, `finalized_at`, `finalized_by`, `reopen_reason` | Teknis Workflow | Kunci `FINAL`, workflow finalisasi/reopen (`OPEN-05`), `RBAC_Guard` | **WAJIB DIPERTAHANKAN** |
+| `source_record_id`, `data_source` | Teknis Lineage | Carry-forward antar-periode & penanda sumber `MANUAL`/`IMPORT` | **WAJIB DIPERTAHANKAN** |
+| `sk_mutasi_doc_id` | Teknis Dokumen | Foreign Key ke `DOCUMENT_RECORDS.document_id` (Fase 7 upload SK Mutasi ke Drive) | **WAJIB DIPERTAHANKAN** |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `version` | Teknis Audit & Lock | Audit trail & optimistic concurrency locking (`DB_Lock`/`DB_Repository`) | **WAJIB DIPERTAHANKAN** |
+| `keterangan` | Catatan Operasional | Form manual `Page_Mutasi.html`, `Master_Mutasi.gs`, `RBAC_Guard` | **PERTAHANKAN (Opsional UI)** |
+| `no_sk_mutasi` | Tambahan Opsional | Sebelumnya terpisah dari `sk_mutasi_url` / `DOKUMEN SK MUTASI`; kini digantikan oleh `sk_mutasi_url` & `sk_mutasi_doc_id` | **`DIHAPUS FISIK`** *(28 Des 2026 — jalankan `runDropLegacyColumnsDev()` di Spreadsheet DEV)* |

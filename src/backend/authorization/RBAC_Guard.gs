@@ -63,9 +63,30 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
   updateKP: Object.freeze({ resource: 'MASTER_KP', action: 'UPDATE' }),
 
   // Import & Rekonsiliasi (API_CONTRACT 3.5 — dynamic IMPORT_MUTASI vs IMPORT_PENSIUN)
+  parseImportFile: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  listImportMappingPresets: Object.freeze({
+    resource: 'IMPORT_MUTASI',
+    action: 'IMPORT',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
+  saveImportMappingPreset: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  deleteImportMappingPreset: Object.freeze({
+    resource: 'IMPORT_MUTASI',
+    action: 'IMPORT',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
+  importInitBatch: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importUploadChunk: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importFinalizePreview: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: false, skipRecordLockCheck: true }),
+  getImportPreviewPage: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
   importPreview: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
   resolveImportConflicts: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
   importCommit: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
+  cancelImportBatch: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
   getImportHistory: Object.freeze({
     resource: 'IMPORT_MUTASI',
     action: 'IMPORT',
@@ -73,6 +94,15 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
+  getImportBatchDetail: Object.freeze({
+    resource: 'IMPORT_MUTASI',
+    action: 'IMPORT',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
+  updateImportLogMetadata: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  deleteImportBatchAndRollback: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
 
   // Verification Workflow (API_CONTRACT 3.6)
   getVerificationQueue: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW' }),
@@ -741,11 +771,22 @@ function resolveRouteGuardPolicy_(routeDef, payload) {
 
   if (known.dynamic === 'IMPORT') {
     var proc = String(payload.processType || payload.process_type || '').trim().toUpperCase();
+    var importId = String(payload.importId || payload.import_id || '').trim();
+    if (importId && typeof dbFindById === 'function') {
+      try {
+        var logRow = dbFindById(APP_SHEET_NAMES.IMPORT_LOG, importId, { useCache: false });
+        if (logRow && logRow.process_type) {
+          proc = String(logRow.process_type).trim().toUpperCase();
+        }
+      } catch (lookupErr) {
+        // Fallback ke nilai payload bila pembacaan log gagal (service akan menolak bila invalid).
+      }
+    }
     return {
       resource: proc === APP_PROCESS_TYPES.MUTASI ? RBAC_RESOURCES.IMPORT_MUTASI : RBAC_RESOURCES.IMPORT_PENSIUN,
       action: RBAC_ACTIONS.IMPORT,
       allowedRoles: null,
-      skipPeriodCheck: false,
+      skipPeriodCheck: known.skipPeriodCheck === true,
       skipRecordLockCheck: true,
       error: null
     };

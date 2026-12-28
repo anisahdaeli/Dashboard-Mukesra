@@ -196,7 +196,6 @@ function makeHarness() {
     ['mutasi-input-tmt', 'tmtMutasi'],
     ['mutasi-input-tmt-sk', 'tmtSkPemberhentian'],
     ['mutasi-input-jabatan', 'jabatan'],
-    ['mutasi-input-no-sk', 'noSkMutasi'],
     ['mutasi-input-sk-url', 'skMutasiUrl'],
     ['mutasi-input-ket', 'keterangan']
   ].forEach(([id, nm]) => {

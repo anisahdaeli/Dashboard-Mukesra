@@ -946,3 +946,112 @@ function resolveColumnIndexesByHeader_(headers, columnNames) {
   }
   return result;
 }
+
+/** @const {Object<string, Array<string>>} */
+var DB_APPROVED_LEGACY_COLUMNS_TO_DROP_ = Object.freeze({
+  MASTER_PENSIUN: Object.freeze(['jenis_detail_siasn', 'status_usulan_siasn', 'tmt_berhenti', 'no_pertek']),
+  MASTER_MUTASI: Object.freeze(['no_sk_mutasi'])
+});
+
+/**
+ * Menghapus secara fisik 5 kolom legacy yang telah disetujui pengguna pada DB DEV
+ * (hapus dari kanan ke kiri, lalu terapkan ulang format Plain Text '@' pada kolom NIP/HP/LKSDM).
+ * Ditolak secara default di environment PROD.
+ *
+ * @param {Object=} options { spreadsheet?, dryRun?: boolean, allowProd?: boolean }.
+ * @return {Object} Ringkasan kolom yang dihapus & hasil validasi skema pasca-migrasi.
+ */
+function dropApprovedLegacyColumnsDev(options) {
+  var opts = (options && typeof options === 'object') ? options : {};
+  var dryRun = opts.dryRun === true;
+  var env = getAppEnvironment();
+
+  if (isProductionEnvironment() && opts.allowProd !== true) {
+    throw createApiException(
+      API_ERROR_CODES.RBAC_FORBIDDEN,
+      'Penghapusan kolom fisik hanya diizinkan pada lingkungan DEV/STG tanpa persetujuan eksplisit PROD.',
+      'env'
+    );
+  }
+
+  var runDrop_ = function () {
+    var spreadsheet = resolveMigrationSpreadsheet_(opts.spreadsheet);
+    var droppedBySheet = {};
+    var totalDropped = 0;
+    var sheetNames = Object.keys(DB_APPROVED_LEGACY_COLUMNS_TO_DROP_);
+
+    for (var s = 0; s < sheetNames.length; s++) {
+      var sheetName = sheetNames[s];
+      var colsToDrop = DB_APPROVED_LEGACY_COLUMNS_TO_DROP_[sheetName];
+      var sheet = spreadsheet.getSheetByName(sheetName);
+      if (!sheet) {
+        droppedBySheet[sheetName] = [];
+        continue;
+      }
+      var lastRow = sheet.getLastRow();
+      var lastCol = sheet.getLastColumn();
+      if (lastRow < 1 || lastCol < 1) {
+        droppedBySheet[sheetName] = [];
+        continue;
+      }
+      var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+      var matches = [];
+      for (var c = 0; c < colsToDrop.length; c++) {
+        var colName = colsToDrop[c];
+        var idx0 = findHeaderIndex_(headers, colName);
+        if (idx0 !== -1) {
+          matches.push({ name: colName, colIndex1Based: idx0 + 1 });
+        }
+      }
+      // Urutkan indeks menurun (kanan ke kiri) agar penghapusan tidak menggeser indeks target berikutnya.
+      matches.sort(function (a, b) { return b.colIndex1Based - a.colIndex1Based; });
+
+      var droppedNames = [];
+      for (var m = 0; m < matches.length; m++) {
+        if (!dryRun && typeof sheet.deleteColumn === 'function') {
+          sheet.deleteColumn(matches[m].colIndex1Based);
+        }
+        droppedNames.push(matches[m].name);
+        totalDropped += 1;
+      }
+
+      if (!dryRun && droppedNames.length > 0) {
+        var ptIndexes = getDbPlainTextColumnIndexes(sheetName);
+        if (ptIndexes.length > 0) {
+          applyMigrationPlainTextByIndexes_(sheet, ptIndexes);
+        }
+      }
+      droppedBySheet[sheetName] = droppedNames;
+    }
+
+    if (!dryRun && totalDropped > 0 && typeof invalidateDbCache === 'function') {
+      try { invalidateDbCache(); } catch (err) { /* ignore */ }
+    }
+
+    return {
+      dryRun: dryRun,
+      env: env,
+      droppedBySheet: droppedBySheet,
+      totalDroppedColumns: totalDropped,
+      postValidation: validateDatabaseSchema({ spreadsheet: spreadsheet })
+    };
+  };
+
+  if (dryRun) {
+    return runDrop_();
+  }
+  return withDbScriptLock(runDrop_);
+}
+
+/**
+ * Fungsi publik untuk dijalankan langsung 1-klik dari Apps Script Editor DEV
+ * guna menghapus fisik 5 kolom legacy pada Spreadsheet DB_MUKESRA_DEV.
+ * @return {Object}
+ */
+function runDropLegacyColumnsDev() {
+  var result = dropApprovedLegacyColumnsDev({ dryRun: false });
+  if (typeof console !== 'undefined' && console.log) {
+    console.log(JSON.stringify(result, null, 2));
+  }
+  return result;
+}

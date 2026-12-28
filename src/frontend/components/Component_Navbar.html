@@ -36,6 +36,10 @@
       <span id="navbar-user-role" class="navbar-user__role">-</span>
     </div>
 
+    <button type="button" id="navbar-login-btn" class="ui-btn ui-btn--primary ui-btn--sm" hidden>
+      Masuk (Login)
+    </button>
+
     <button type="button" id="navbar-logout-btn" class="ui-btn ui-btn--outline ui-btn--sm">
       Keluar
     </button>
@@ -58,6 +62,7 @@
       onMenuToggle: null,
       onPeriodChange: null,
       onLogout: null,
+      onLoginClick: null,
       onNotificationClick: null
     };
 
@@ -72,16 +77,34 @@
       }
     }
 
-    function setUser(user, role) {
+    function setUser(user, role, options) {
+      var opts = options || {};
       var root = byId('navbar-root');
+      var loginBtn = byId('navbar-login-btn');
+      var logoutBtn = byId('navbar-logout-btn');
+      var notifBtn = byId('navbar-notif-btn');
       if (root) {
-        root.hidden = !user;
+        root.hidden = !user && !opts.publicMode;
       }
       if (!user) {
-        setText_('navbar-user-name', '-');
-        setText_('navbar-user-role', '-');
+        if (opts.publicMode) {
+          setText_('navbar-user-name', 'Mode Pengunjung');
+          setText_('navbar-user-role', 'Monitoring Publik');
+          if (loginBtn) loginBtn.hidden = false;
+          if (logoutBtn) logoutBtn.hidden = true;
+          if (notifBtn) notifBtn.hidden = true;
+        } else {
+          setText_('navbar-user-name', '-');
+          setText_('navbar-user-role', '-');
+          if (loginBtn) loginBtn.hidden = true;
+          if (logoutBtn) logoutBtn.hidden = false;
+          if (notifBtn) notifBtn.hidden = false;
+        }
         return;
       }
+      if (loginBtn) loginBtn.hidden = true;
+      if (logoutBtn) logoutBtn.hidden = false;
+      if (notifBtn) notifBtn.hidden = false;
       var displayName = user.nama || user.username || '-';
       var roleLabel = role ? (role.roleName || role.roleCode || '') : (user.roleCode || '');
       if (user.teamCode) {
@@ -178,6 +201,7 @@
       if (typeof opts.onMenuToggle === 'function') state.onMenuToggle = opts.onMenuToggle;
       if (typeof opts.onPeriodChange === 'function') state.onPeriodChange = opts.onPeriodChange;
       if (typeof opts.onLogout === 'function') state.onLogout = opts.onLogout;
+      if (typeof opts.onLoginClick === 'function') state.onLoginClick = opts.onLoginClick;
       if (typeof opts.onNotificationClick === 'function') state.onNotificationClick = opts.onNotificationClick;
 
       if (state.initialized) {
@@ -192,6 +216,15 @@
             state.onMenuToggle();
           } else if (global.MukesraSidebar && typeof global.MukesraSidebar.toggleMobile === 'function') {
             global.MukesraSidebar.toggleMobile();
+          }
+        });
+      }
+
+      var loginBtn = byId('navbar-login-btn');
+      if (loginBtn) {
+        loginBtn.addEventListener('click', function () {
+          if (typeof state.onLoginClick === 'function') {
+            state.onLoginClick();
           }
         });
       }
@@ -250,6 +283,7 @@
       onMenuToggle: function (fn) { state.onMenuToggle = typeof fn === 'function' ? fn : null; },
       onPeriodChange: function (fn) { state.onPeriodChange = typeof fn === 'function' ? fn : null; },
       onLogout: function (fn) { state.onLogout = typeof fn === 'function' ? fn : null; },
+      onLoginClick: function (fn) { state.onLoginClick = typeof fn === 'function' ? fn : null; },
       onNotificationClick: function (fn) { state.onNotificationClick = typeof fn === 'function' ? fn : null; }
     });
   })(typeof window !== 'undefined' ? window : this);

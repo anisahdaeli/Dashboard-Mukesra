@@ -1,41 +1,121 @@
 <script>
   /**
-   * Orkestrator frontend SPA Dashboard Mukesra BRIN (Design System Fase 4).
-   * Fase 4 — UI/UX Design System · Modul 4.5 (Integrasi Shell, Komponen, & State)
-   *
-   * Mengintegrasikan MukesraAuth, MukesraRBAC, MukesraSidebar, MukesraNavbar,
-   * MukesraRouter, MukesraModal, MukesraForm, MukesraTable, MukesraLoading,
-   * dan MukesraToast tanpa merusak modul Fase 1–3.
+   * Orkestrator frontend SPA Dashboard Mukesra BRIN (Damus).
+   * Mendukung:
+   * - Halaman awal default Monitoring Publik (non-login, tanpa NIP/No. HP/No. SK dari backend)
+   *   dengan tombol Masuk (Login) di navbar.
+   * - Tab Dashboard Utama berurutan: Master Pensiun (default) -> Master Mutasi -> Master KP
+   *   dengan filter/pencarian independen, cache per tab, dan loading ringan tanpa refresh penuh.
+   * - Isolasi & pembersihan total state sesi saat logout maupun ganti akun (cegah kebocoran error).
    */
   (function (global) {
     'use strict';
 
+    var DASH_TABS = [
+      { key: 'pensiun', processType: 'PENSIUN', label: 'Master Pensiun', action: 'getPensiunList' },
+      { key: 'mutasi', processType: 'MUTASI', label: 'Master Mutasi', action: 'getMutasiList' },
+      { key: 'kp', processType: 'KP', label: 'Master KP', action: 'getKPList' }
+    ];
+
+    var DASH_COLUMNS = {
+      pensiun: {
+        pub: [
+          { key: 'jenis_pemberhentian', label: 'Jenis Pemberhentian' },
+          { key: 'tmt_pensiun', label: 'TMT Pensiun' },
+          { key: 'instansi_asal', label: 'Instansi Asal' },
+          { key: 'unit_kerja', label: 'Unit Kerja' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true }
+        ],
+        auth: [
+          { key: 'no_hp', label: 'No. HP', plainText: true },
+          { key: 'jenis_pemberhentian', label: 'Jenis Pemberhentian' },
+          { key: 'tmt_pensiun', label: 'TMT Pensiun' },
+          { key: 'instansi_asal', label: 'Instansi Asal' },
+          { key: 'unit_kerja', label: 'Unit Kerja' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true },
+          { key: 'no_sk_pensiun', label: 'No. SK Pensiun' }
+        ]
+      },
+      mutasi: {
+        pub: [
+          { key: 'jabatan', label: 'Jabatan' },
+          { key: 'instansi_penerima', label: 'Instansi Penerima' },
+          { key: 'tmt_mutasi', label: 'TMT Mutasi' },
+          { key: 'instansi_asal', label: 'Instansi Asal' },
+          { key: 'unit_kerja_existing', label: 'Unit Kerja Existing' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true }
+        ],
+        auth: [
+          { key: 'no_hp', label: 'No. HP', plainText: true },
+          { key: 'jabatan', label: 'Jabatan' },
+          { key: 'instansi_penerima', label: 'Instansi Penerima' },
+          { key: 'tmt_mutasi', label: 'TMT Mutasi' },
+          { key: 'tmt_sk_pemberhentian', label: 'TMT SK Pemberhentian' },
+          { key: 'instansi_asal', label: 'Instansi Asal' },
+          { key: 'unit_kerja_existing', label: 'Unit Kerja Existing' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true },
+          { key: 'sk_mutasi_url', label: 'Dokumen SK Mutasi' }
+        ]
+      },
+      kp: {
+        pub: [
+          { key: 'jenis_kp', label: 'Jenis KP' },
+          { key: 'tmt_kp', label: 'TMT KP' },
+          { key: 'golongan_lama', label: 'Golongan Lama' },
+          { key: 'golongan_baru', label: 'Golongan Baru' },
+          { key: 'unit_kerja', label: 'Unit Kerja' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true }
+        ],
+        auth: [
+          { key: 'no_hp', label: 'No. HP', plainText: true },
+          { key: 'jabatan', label: 'Jabatan' },
+          { key: 'jenis_kp', label: 'Jenis KP' },
+          { key: 'tmt_kp', label: 'TMT KP' },
+          { key: 'golongan_lama', label: 'Golongan Lama' },
+          { key: 'golongan_baru', label: 'Golongan Baru' },
+          { key: 'instansi_asal', label: 'Instansi Asal' },
+          { key: 'unit_kerja', label: 'Unit Kerja' },
+          { key: 'lksdm', label: 'LKSDM', plainText: true },
+          { key: 'no_sk_kp', label: 'No. SK KP' }
+        ]
+      }
+    };
+
     var state = {
       initialized: false,
       bootstrap: {},
-      previewTable: null
+      lastUserId: null,
+      lastAuthMode: null,
+      showingLoginForm: false,
+      activeDashTab: 'pensiun',
+      dashTables: {},
+      tabLoaded: {},
+      tabLoading: {},
+      kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
     };
 
-    function doc_() {
-      return global.document || null;
-    }
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
 
-    function byId(id) {
-      var d = doc_();
-      return d ? d.getElementById(id) : null;
-    }
-
-    function setShellAttrs_(isAuthenticated) {
+    function setShellAttrs_(isAuthenticated, publicMode) {
       var shell = byId('app-shell');
       if (!shell) return;
       shell.setAttribute('data-authenticated', isAuthenticated ? 'true' : 'false');
+      shell.setAttribute('data-public-mode', publicMode ? 'true' : 'false');
       shell.setAttribute('data-shell-ready', 'true');
     }
 
-    function buildKpiCard_(label, value, meta, variant) {
+    function getEntryPanel_() {
+      var d = doc_();
+      return d && typeof d.querySelector === 'function' ? d.querySelector('#app-main > .entry-panel') : null;
+    }
+
+    function buildKpiCard_(idKey, label, value, meta, variant) {
       var d = doc_();
       var card = d.createElement('div');
       card.className = variant ? ('ui-kpi-card ui-kpi-card--' + variant) : 'ui-kpi-card';
+      card.setAttribute('data-kpi-card', idKey);
 
       var lbl = d.createElement('div');
       lbl.className = 'ui-kpi-card__label';
@@ -43,6 +123,7 @@
       card.appendChild(lbl);
 
       var val = d.createElement('div');
+      val.id = 'dash-kpi-val-' + idKey;
       val.className = 'ui-kpi-card__value';
       val.textContent = String(value);
       card.appendChild(val);
@@ -53,6 +134,162 @@
       card.appendChild(metaEl);
 
       return card;
+    }
+
+    function updateKpiDisplay_(kpiObj) {
+      if (!kpiObj || typeof kpiObj !== 'object') return;
+      state.kpi = Object.assign({}, state.kpi, kpiObj);
+      var map = {
+        total: state.kpi.totalAll || 0,
+        proses: state.kpi.dalamProses || 0,
+        selesai: state.kpi.terverifikasi || 0,
+        revisi: state.kpi.perluPerbaikan || 0
+      };
+      Object.keys(map).forEach(function (k) {
+        var el = byId('dash-kpi-val-' + k);
+        if (el) el.textContent = String(map[k]);
+      });
+      var cp = byId('dash-chart-pensiun');
+      var cm = byId('dash-chart-mutasi');
+      var ck = byId('dash-chart-kp');
+      if (cp) cp.textContent = 'Master Pensiun: ' + (state.kpi.totalPensiun || 0) + ' berkas';
+      if (cm) cm.textContent = 'Master Mutasi: ' + (state.kpi.totalMutasi || 0) + ' berkas';
+      if (ck) ck.textContent = 'Master KP: ' + (state.kpi.totalKp || 0) + ' berkas';
+    }
+
+    function setTabLoadingLabel_(tabKey, isLoading) {
+      var el = byId('dash-tab-loading-' + tabKey);
+      if (!el) return;
+      el.hidden = !isLoading;
+      el.textContent = isLoading ? 'Memuat data...' : '';
+    }
+
+    function getTabMeta_(tabKey) {
+      for (var i = 0; i < DASH_TABS.length; i++) {
+        if (DASH_TABS[i].key === tabKey) return DASH_TABS[i];
+      }
+      return DASH_TABS[0];
+    }
+
+    function loadDashboardTab_(tabKey, query, forceReload) {
+      var meta = getTabMeta_(tabKey);
+      var api = global.MukesraAPI;
+      var table = state.dashTables[meta.key];
+      if (!api || !table) return Promise.resolve(null);
+      if (!forceReload && !query && state.tabLoaded[meta.key]) {
+        return Promise.resolve(null);
+      }
+
+      var isAuth = Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated());
+      var q = query || {};
+      state.tabLoading[meta.key] = true;
+      setTabLoadingLabel_(meta.key, true);
+      if (!state.tabLoaded[meta.key]) {
+        table.setLoading(true);
+      }
+
+      var reqPromise = isAuth
+        ? api.request(meta.action, {
+          search: q.search || '',
+          filters: q.filters || {},
+          sortBy: q.sortBy || 'record_id',
+          sortDir: q.sortDir || 'asc',
+          page: q.page || 1,
+          pageSize: q.pageSize || 10
+        })
+        : api.request('getPublicMonitoringDashboard', {
+          processType: meta.processType,
+          search: q.search || '',
+          filters: q.filters || {},
+          sortBy: q.sortBy || 'record_id',
+          sortDir: q.sortDir || 'asc',
+          page: q.page || 1,
+          pageSize: q.pageSize || 10
+        }, { sessionToken: null });
+
+      return reqPromise.then(function (res) {
+        state.tabLoading[meta.key] = false;
+        state.tabLoaded[meta.key] = true;
+        setTabLoadingLabel_(meta.key, false);
+        var data = (res && res.data) || {};
+        var pag = (res && res.meta && res.meta.pagination) || {};
+        if (data.kpi) updateKpiDisplay_(data.kpi);
+        if (!isAuth && data.activePeriod && global.MukesraNavbar) {
+          global.MukesraNavbar.setActivePeriod(data.activePeriod);
+        }
+        table.setData(Array.isArray(data.items) ? data.items : [], pag);
+        return res;
+      }).catch(function (err) {
+        state.tabLoading[meta.key] = false;
+        setTabLoadingLabel_(meta.key, false);
+        table.setError(
+          (err && err.message) ? err.message : ('Gagal memuat ' + meta.label + '.'),
+          function () { loadDashboardTab_(meta.key, q, true); }
+        );
+        return null;
+      });
+    }
+
+    function createDashTableForMode_(tabKey, isAuth, role, user, activePeriod) {
+      var mount = byId('dash-table-mount-' + tabKey);
+      var meta = getTabMeta_(tabKey);
+      if (!mount || !global.MukesraTable || typeof global.MukesraTable.create !== 'function') return null;
+      var colDefs = isAuth ? DASH_COLUMNS[tabKey].auth : DASH_COLUMNS[tabKey].pub;
+      var table = global.MukesraTable.create(mount, {
+        tableId: 'dash-' + tabKey + (isAuth ? '-auth' : '-pub'),
+        title: meta.label,
+        subtitle: isAuth
+          ? ('Pemantauan & lembar kerja ' + meta.label + ' sesuai hak akses peran Anda.')
+          : ('Progres kelengkapan berkas tim (Mode Publik — tanpa NIP, No. HP, atau No. SK).'),
+        columns: colDefs,
+        rows: [],
+        serverSide: true,
+        pageSize: 10,
+        roleCode: isAuth ? ((role && role.roleCode) || (user && user.roleCode) || '') : '',
+        userTeamCode: isAuth ? ((user && user.teamCode) || '') : '',
+        periodStatus: (activePeriod && activePeriod.periodStatus) || 'AKTIF',
+        periodLabel: (activePeriod && activePeriod.label) || '',
+        hideNipColumn: !isAuth,
+        hideExport: !isAuth,
+        hideDetailAction: !isAuth,
+        hideModeToggle: true,
+        readOnlyPublic: !isAuth,
+        onDetailClick: isAuth ? function (row) {
+          if (global.MukesraMasterData && typeof global.MukesraMasterData.openPegawaiDetail === 'function') {
+            global.MukesraMasterData.openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
+          }
+        } : null,
+        onQueryChange: function (q) {
+          loadDashboardTab_(tabKey, q, true);
+        }
+      });
+      state.dashTables[tabKey] = table;
+      return table;
+    }
+
+    function rebuildAllDashTables_(isAuth, role, user, activePeriod) {
+      state.dashTables = {};
+      state.tabLoaded = {};
+      state.tabLoading = {};
+      DASH_TABS.forEach(function (t) {
+        createDashTableForMode_(t.key, isAuth, role, user, activePeriod);
+      });
+    }
+
+    function switchDashboardTab(tabKey, forceReload) {
+      var target = getTabMeta_(tabKey).key;
+      state.activeDashTab = target;
+      DASH_TABS.forEach(function (t) {
+        var btn = byId('dash-tab-' + t.key);
+        var panel = byId('dash-panel-' + t.key);
+        var active = t.key === target;
+        if (btn) {
+          btn.className = active ? 'dash-tab dash-tab--active' : 'dash-tab';
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (panel) panel.hidden = !active;
+      });
+      return loadDashboardTab_(target, null, Boolean(forceReload));
     }
 
     function ensureDashboardWorkspace_() {
@@ -66,89 +303,57 @@
 
       var section = d.createElement('section');
       section.id = 'dashboard-workspace';
-      section.setAttribute('aria-label', 'Ringkasan dan Komponen Design System');
+      section.setAttribute('aria-label', 'Dashboard Utama Damus');
       section.hidden = true;
 
-      // KPI Summary Shell (SLA disembunyikan sampai OPEN-05-SLA dikonfirmasi)
+      // Banner Mode Pengunjung Publik
+      var pubBanner = d.createElement('div');
+      pubBanner.id = 'dashboard-public-banner';
+      pubBanner.className = 'ui-banner ui-banner--info dash-public-banner';
+      pubBanner.textContent = 'Mode Monitoring Publik aktif: hanya status kelengkapan berkas tim yang ditampilkan. Data pribadi (NIP, No. HP, No. SK) disembunyikan oleh server. Klik "Masuk (Login)" di kanan atas untuk mengerjakan lembar kerja.';
+      pubBanner.hidden = true;
+      section.appendChild(pubBanner);
+
+      // KPI Summary
       var kpiGrid = d.createElement('div');
+      kpiGrid.id = 'dashboard-kpi-grid';
       kpiGrid.className = 'ui-kpi-grid';
-      kpiGrid.appendChild(buildKpiCard_('Pensiun (Dummy)', '3', 'Sampel UI pratinjau', 'primary'));
-      kpiGrid.appendChild(buildKpiCard_('Dalam Proses', '1', 'Sebagian tim selesai', 'info'));
-      kpiGrid.appendChild(buildKpiCard_('Terverifikasi (FINAL)', '1', 'Seluruh 6 tim selesai', 'success'));
-      kpiGrid.appendChild(buildKpiCard_('Perlu Perbaikan', '1', 'Menunggu tindak lanjut', 'warning'));
+      kpiGrid.appendChild(buildKpiCard_('total', 'Total Berkas Aktif', '0', 'Pensiun + Mutasi + KP', 'primary'));
+      kpiGrid.appendChild(buildKpiCard_('proses', 'Dalam Proses', '0', 'Sebagian tim selesai', 'info'));
+      kpiGrid.appendChild(buildKpiCard_('selesai', 'Terverifikasi (Final)', '0', 'Seluruh tim selesai', 'success'));
+      kpiGrid.appendChild(buildKpiCard_('revisi', 'Perlu Perbaikan', '0', 'Menunggu tindak lanjut', 'warning'));
       section.appendChild(kpiGrid);
 
-      // Quick Demo Bar untuk Komponen Fase 4.3 & 4.5
-      var demoCard = d.createElement('div');
-      demoCard.className = 'ui-card';
-      demoCard.style.marginBottom = '1.25rem';
-
-      var demoHeader = d.createElement('div');
-      demoHeader.className = 'ui-card__header';
-      var demoTitleWrap = d.createElement('div');
-      var demoTitle = d.createElement('h3');
-      demoTitle.className = 'ui-card__title';
-      demoTitle.textContent = 'Design System Fase 4 — Panel Aksi Cepat';
-      var demoSub = d.createElement('p');
-      demoSub.className = 'ui-card__subtitle';
-      demoSub.textContent = 'Komponen reusable aktif (data dummy sintetis; metrik SLA opsional menunggu OPEN-05-SLA).';
-      demoTitleWrap.appendChild(demoTitle);
-      demoTitleWrap.appendChild(demoSub);
-      demoHeader.appendChild(demoTitleWrap);
-      demoCard.appendChild(demoHeader);
-
-      var demoBody = d.createElement('div');
-      demoBody.className = 'ui-card__body';
-      var actionRow = d.createElement('div');
-      actionRow.className = 'ui-table-actions';
-
-      var btnToast = d.createElement('button');
-      btnToast.type = 'button';
-      btnToast.className = 'ui-btn ui-btn--secondary ui-btn--sm';
-      btnToast.textContent = 'Uji Toast Notifikasi';
-      btnToast.addEventListener('click', function () {
-        if (global.MukesraToast) {
-          global.MukesraToast.success('Komponen toast aktif dan konsisten dengan token tema.');
-        }
+      // Slot Statistik & Grafik (siap dikembangkan pada Fase 9)
+      var chartSlot = d.createElement('div');
+      chartSlot.id = 'dashboard-chart-slot';
+      chartSlot.className = 'dash-chart-slot';
+      var chartTitle = d.createElement('div');
+      chartTitle.className = 'ui-label';
+      chartTitle.textContent = 'Ringkasan Statistik Proses (Slot Grafik Fase 9)';
+      chartSlot.appendChild(chartTitle);
+      var chartGrid = d.createElement('div');
+      chartGrid.className = 'dash-chart-slot__grid';
+      [
+        ['dash-chart-pensiun', 'Master Pensiun: 0 berkas'],
+        ['dash-chart-mutasi', 'Master Mutasi: 0 berkas'],
+        ['dash-chart-kp', 'Master KP: 0 berkas']
+      ].forEach(function (pair) {
+        var box = d.createElement('div');
+        box.id = pair[0];
+        box.className = 'dash-chart-stat';
+        box.textContent = pair[1];
+        chartGrid.appendChild(box);
       });
-      actionRow.appendChild(btnToast);
+      chartSlot.appendChild(chartGrid);
+      section.appendChild(chartSlot);
 
-      var btnModal = d.createElement('button');
-      btnModal.type = 'button';
-      btnModal.className = 'ui-btn ui-btn--outline ui-btn--sm';
-      btnModal.textContent = 'Uji Modal Konfirmasi';
-      btnModal.addEventListener('click', function () {
-        if (global.MukesraModal) {
-          global.MukesraModal.confirm({
-            title: 'Pratinjau Modal Konfirmasi',
-            message: 'Contoh modal beralasan yang dapat dipakai ulang oleh Fase 5–10.',
-            requireReason: true,
-            minReasonLength: 3,
-            reasonLabel: 'Alasan Uji'
-          }).then(function (res) {
-            if (res && res.confirmed && global.MukesraToast) {
-              global.MukesraToast.info('Modal dikonfirmasi dengan alasan: ' + res.reason);
-            }
-          });
-        }
-      });
-      actionRow.appendChild(btnModal);
-
-      var btnLoad = d.createElement('button');
-      btnLoad.type = 'button';
-      btnLoad.className = 'ui-btn ui-btn--ghost ui-btn--sm';
-      btnLoad.textContent = 'Uji Loading Overlay';
-      btnLoad.addEventListener('click', function () {
-        if (global.MukesraLoading) {
-          global.MukesraLoading.show('Memeriksa tampilan loading...');
-          if (typeof global.setTimeout === 'function') {
-            global.setTimeout(function () {
-              global.MukesraLoading.hide();
-            }, 600);
-          }
-        }
-      });
-      actionRow.appendChild(btnLoad);
+      // Panel Aksi Cepat (hanya tampil setelah login)
+      var roleActions = d.createElement('div');
+      roleActions.id = 'dashboard-role-actions';
+      roleActions.className = 'ui-table-actions';
+      roleActions.hidden = true;
+      roleActions.style.marginBottom = '0.75rem';
 
       var btnDetailNip = d.createElement('button');
       btnDetailNip.type = 'button';
@@ -160,7 +365,7 @@
           global.MukesraMasterData.openPegawaiDetail({});
         }
       });
-      actionRow.appendChild(btnDetailNip);
+      roleActions.appendChild(btnDetailNip);
 
       var btnMasterPeg = d.createElement('button');
       btnMasterPeg.type = 'button';
@@ -169,43 +374,151 @@
       btnMasterPeg.textContent = 'Master Pegawai';
       btnMasterPeg.hidden = true;
       btnMasterPeg.addEventListener('click', function () {
-        if (global.MukesraRouter) {
-          global.MukesraRouter.navigate('pegawai');
-        }
+        if (global.MukesraRouter) global.MukesraRouter.navigate('pegawai');
       });
-      actionRow.appendChild(btnMasterPeg);
+      roleActions.appendChild(btnMasterPeg);
 
-      demoBody.appendChild(actionRow);
-      demoCard.appendChild(demoBody);
-      section.appendChild(demoCard);
+      var btnImport = d.createElement('button');
+      btnImport.type = 'button';
+      btnImport.id = 'dash-btn-import';
+      btnImport.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+      btnImport.textContent = 'Import & Rekonsiliasi';
+      btnImport.hidden = true;
+      btnImport.addEventListener('click', function () {
+        if (global.MukesraRouter) global.MukesraRouter.navigate('import');
+      });
+      roleActions.appendChild(btnImport);
+      section.appendChild(roleActions);
 
-      // Container Spreadsheet Table Preview (Modul 4.4)
-      var tableMount = d.createElement('div');
-      tableMount.id = 'design-system-table-preview';
-      section.appendChild(tableMount);
+      // Tab Dashboard Utama: Master Pensiun (default) -> Master Mutasi -> Master KP
+      var tabsBar = d.createElement('div');
+      tabsBar.className = 'dash-tabs-bar';
+      var tabsList = d.createElement('div');
+      tabsList.id = 'dashboard-process-tabs';
+      tabsList.className = 'dash-tabs-list';
+      tabsList.setAttribute('role', 'tablist');
+      tabsList.setAttribute('aria-label', 'Tab Dashboard Utama');
+      DASH_TABS.forEach(function (t, idx) {
+        var btn = d.createElement('button');
+        btn.type = 'button';
+        btn.id = 'dash-tab-' + t.key;
+        btn.className = idx === 0 ? 'dash-tab dash-tab--active' : 'dash-tab';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+        btn.setAttribute('data-dash-tab', t.key);
+        btn.textContent = t.label;
+        btn.addEventListener('click', function () {
+          switchDashboardTab(t.key, false);
+        });
+        tabsList.appendChild(btn);
+      });
+      tabsBar.appendChild(tabsList);
 
-      var entryPanel = typeof d.querySelector === 'function' ? d.querySelector('#app-main > .entry-panel') : null;
+      var refreshBtn = d.createElement('button');
+      refreshBtn.type = 'button';
+      refreshBtn.id = 'dash-btn-refresh-tab';
+      refreshBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+      refreshBtn.textContent = 'Muat Ulang Tab';
+      refreshBtn.addEventListener('click', function () {
+        switchDashboardTab(state.activeDashTab, true);
+      });
+      tabsBar.appendChild(refreshBtn);
+      section.appendChild(tabsBar);
+
+      DASH_TABS.forEach(function (t, idx) {
+        var panel = d.createElement('div');
+        panel.id = 'dash-panel-' + t.key;
+        panel.setAttribute('role', 'tabpanel');
+        panel.hidden = idx !== 0;
+
+        var loadHint = d.createElement('div');
+        loadHint.id = 'dash-tab-loading-' + t.key;
+        loadHint.className = 'dash-tab-loading';
+        loadHint.hidden = true;
+        panel.appendChild(loadHint);
+
+        var mount = d.createElement('div');
+        mount.id = 'dash-table-mount-' + t.key;
+        panel.appendChild(mount);
+        section.appendChild(panel);
+      });
+
+      var entryPanel = getEntryPanel_();
       if (entryPanel && typeof main.insertBefore === 'function') {
         main.insertBefore(section, entryPanel);
       } else {
         main.appendChild(section);
       }
-
-      if (global.MukesraTable && typeof global.MukesraTable.create === 'function') {
-        state.previewTable = global.MukesraTable.create(tableMount, {
-          tableId: 'ds-preview-pensiun',
-          title: 'Pratinjau Tabel Master Pensiun (Data Dummy)',
-          subtitle: '16 fitur wajib tabel spreadsheet & Mode Detail Pegawai — data sintetis non-PII.',
-          rows: global.MukesraTable.getSampleMasterDataset(),
-          pageSize: 10
-        });
-      }
-
       return section;
+    }
+
+    function openLoginOverlay_() {
+      state.showingLoginForm = true;
+      var ws = byId('dashboard-workspace');
+      if (ws) ws.hidden = true;
+      var loginSec = byId('auth-login-section');
+      if (loginSec) loginSec.hidden = false;
+      var cancelBtn = byId('auth-cancel-login');
+      if (cancelBtn) cancelBtn.hidden = false;
+      var errBox = byId('auth-error');
+      if (errBox) {
+        errBox.textContent = '';
+        errBox.hidden = true;
+      }
+      var userInp = byId('auth-username');
+      if (userInp && typeof userInp.focus === 'function') {
+        try { userInp.focus(); } catch (e) {}
+      }
+    }
+
+    function closeLoginOverlay_() {
+      state.showingLoginForm = false;
+      var loginSec = byId('auth-login-section');
+      if (loginSec) loginSec.hidden = true;
+      var cancelBtn = byId('auth-cancel-login');
+      if (cancelBtn) cancelBtn.hidden = true;
+      var ws = byId('dashboard-workspace');
+      if (ws) ws.hidden = false;
+    }
+
+    function clearAllSessionUiState_() {
+      state.tabLoaded = {};
+      state.tabLoading = {};
+      state.activeDashTab = 'pensiun';
+      state.showingLoginForm = false;
+      if (global.MukesraModal && typeof global.MukesraModal.close === 'function') {
+        global.MukesraModal.close();
+      }
+      if (global.MukesraToast && typeof global.MukesraToast.clearAll === 'function') {
+        global.MukesraToast.clearAll();
+      }
+      if (global.MukesraImport && typeof global.MukesraImport.resetWizard === 'function') {
+        global.MukesraImport.resetWizard({ confirm: false, silent: true, cancelServer: false });
+      }
+      if (global.MukesraImport && typeof global.MukesraImport.hideSection === 'function') {
+        global.MukesraImport.hideSection();
+      }
+      if (global.MukesraMasterData && typeof global.MukesraMasterData.resetSessionState === 'function') {
+        global.MukesraMasterData.resetSessionState();
+      }
+      if (global.MukesraMasterForms && typeof global.MukesraMasterForms.resetSessionState === 'function') {
+        global.MukesraMasterForms.resetSessionState();
+      }
+      if (global.MukesraRBAC && typeof global.MukesraRBAC.resetSessionState === 'function') {
+        global.MukesraRBAC.resetSessionState();
+      }
+      var authErr = byId('auth-error');
+      if (authErr) {
+        authErr.textContent = '';
+        authErr.hidden = true;
+      }
+      var healthRes = byId('health-check-result');
+      if (healthRes) healthRes.textContent = '';
     }
 
     function syncAuthToShell_(user, role, contextMeta) {
       var isAuth = Boolean(user);
+      var currentUserId = isAuth ? String(user.userId || user.username || '') : null;
       var meta = contextMeta || {};
       var allowedMenus = Array.isArray(meta.allowedMenus)
         ? meta.allowedMenus
@@ -217,80 +530,107 @@
           ? global.MukesraAuth.getActivePeriod()
           : null);
 
-      setShellAttrs_(isAuth);
+      var sessionChanged = (state.lastUserId !== currentUserId) || (state.lastAuthMode !== isAuth);
+      if (sessionChanged) {
+        clearAllSessionUiState_();
+        state.lastUserId = currentUserId;
+        state.lastAuthMode = isAuth;
+      }
+
+      setShellAttrs_(isAuth, !isAuth);
+      var workspace = ensureDashboardWorkspace_();
+      var entryPanel = getEntryPanel_();
+      if (entryPanel) entryPanel.hidden = true;
 
       if (global.MukesraNavbar) {
-        global.MukesraNavbar.setUser(user, role);
-        global.MukesraNavbar.setActivePeriod(activePeriod);
+        global.MukesraNavbar.setUser(user, role, { publicMode: !isAuth });
+        if (isAuth) {
+          global.MukesraNavbar.setActivePeriod(activePeriod);
+        } else {
+          global.MukesraNavbar.setPageMeta({ title: 'Dashboard Utama', groupLabel: 'Monitoring Publik' });
+        }
       }
       if (global.MukesraSidebar) {
         global.MukesraSidebar.setRoleInfo(role, user, state.bootstrap.appVersion || '');
         global.MukesraSidebar.setMenus(isAuth ? allowedMenus : [], 'dashboard');
-        if (!isAuth) {
-          global.MukesraSidebar.closeMobile();
-        }
+        if (!isAuth) global.MukesraSidebar.closeMobile();
       }
 
-      var workspace = ensureDashboardWorkspace_();
+      var pubBanner = byId('dashboard-public-banner');
+      var roleActions = byId('dashboard-role-actions');
+      var masterPegBtn = byId('dash-btn-master-pegawai');
+      var importBtn = byId('dash-btn-import');
+      var loginSec = byId('auth-login-section');
+      var cancelLoginBtn = byId('auth-cancel-login');
+
       if (!isAuth) {
-        if (workspace) workspace.hidden = true;
+        if (pubBanner) pubBanner.hidden = false;
+        if (roleActions) roleActions.hidden = true;
+        if (masterPegBtn) masterPegBtn.hidden = true;
+        if (importBtn) importBtn.hidden = true;
+        if (loginSec) loginSec.hidden = true;
+        if (cancelLoginBtn) cancelLoginBtn.hidden = false;
         var moduleView = byId('router-module-view');
         if (moduleView) moduleView.hidden = true;
+        if (workspace) workspace.hidden = false;
+        if (sessionChanged || !state.dashTables.pensiun) {
+          rebuildAllDashTables_(false, null, null, null);
+        }
+        switchDashboardTab('pensiun', sessionChanged);
         return;
       }
 
-      if (state.previewTable) {
-        state.previewTable.setRoleContext({
-          roleCode: (role && role.roleCode) || (user && user.roleCode) || '',
-          teamCode: (user && user.teamCode) || ''
-        });
-        state.previewTable.setPeriodContext(activePeriod);
-      }
+      if (pubBanner) pubBanner.hidden = true;
+      if (roleActions) roleActions.hidden = false;
+      if (loginSec) loginSec.hidden = true;
+      if (cancelLoginBtn) cancelLoginBtn.hidden = true;
+      var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
+      var canManage = ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(rCode) !== -1;
+      if (masterPegBtn) masterPegBtn.hidden = !canManage;
+      if (importBtn) importBtn.hidden = !canManage;
 
-      var masterPegBtn = byId('dash-btn-master-pegawai');
-      if (masterPegBtn) {
-        var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
-        masterPegBtn.hidden = ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(rCode) === -1;
+      if (sessionChanged || !state.dashTables.pensiun) {
+        rebuildAllDashTables_(true, role, user, activePeriod);
       }
 
       var targetPage = state.bootstrap.initialPage || 'dashboard';
       if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
         global.MukesraRouter.navigate(targetPage, {}, { replace: true, silent: true });
-      } else if (workspace) {
+      }
+      if (workspace && targetPage === 'dashboard') {
         workspace.hidden = false;
       }
+      switchDashboardTab(state.activeDashTab, sessionChanged);
     }
 
     function init(bootstrapConfig) {
       state.bootstrap = bootstrapConfig || global.MUKESRA_BOOTSTRAP || {};
-      if (state.initialized) {
-        return;
-      }
+      if (state.initialized) return;
       state.initialized = true;
 
-      if (global.MukesraModal && typeof global.MukesraModal.init === 'function') {
-        global.MukesraModal.init();
-      }
-      if (global.MukesraSidebar && typeof global.MukesraSidebar.init === 'function') {
-        global.MukesraSidebar.init();
-      }
+      if (global.MukesraModal && typeof global.MukesraModal.init === 'function') global.MukesraModal.init();
+      if (global.MukesraSidebar && typeof global.MukesraSidebar.init === 'function') global.MukesraSidebar.init();
       if (global.MukesraNavbar && typeof global.MukesraNavbar.init === 'function') {
-        global.MukesraNavbar.init();
+        global.MukesraNavbar.init({ onLoginClick: openLoginOverlay_ });
       }
-      if (global.MukesraRouter && typeof global.MukesraRouter.init === 'function') {
-        global.MukesraRouter.init();
-      }
-      if (global.MukesraMasterData && typeof global.MukesraMasterData.init === 'function') {
-        global.MukesraMasterData.init();
-      }
-      if (global.MukesraMasterForms && typeof global.MukesraMasterForms.init === 'function') {
-        global.MukesraMasterForms.init();
-      }
+      if (global.MukesraRouter && typeof global.MukesraRouter.init === 'function') global.MukesraRouter.init();
+      if (global.MukesraMasterData && typeof global.MukesraMasterData.init === 'function') global.MukesraMasterData.init();
+      if (global.MukesraMasterForms && typeof global.MukesraMasterForms.init === 'function') global.MukesraMasterForms.init();
+      if (global.MukesraImport && typeof global.MukesraImport.init === 'function') global.MukesraImport.init();
 
-      setShellAttrs_(Boolean(
-        global.MukesraAuth && typeof global.MukesraAuth.isAuthenticated === 'function'
-        && global.MukesraAuth.isAuthenticated()
-      ));
+      var cancelLoginBtn = byId('auth-cancel-login');
+      if (cancelLoginBtn) cancelLoginBtn.addEventListener('click', closeLoginOverlay_);
+
+      if (global.MukesraRouter && typeof global.MukesraRouter.onRouteChange === 'function') {
+        global.MukesraRouter.onRouteChange(function (pageId) {
+          var ep = getEntryPanel_();
+          if (ep) ep.hidden = true;
+          if (pageId === 'dashboard' && global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated()) {
+            var ws = byId('dashboard-workspace');
+            if (ws) ws.hidden = false;
+          }
+        });
+      }
 
       if (global.MukesraAuth && typeof global.MukesraAuth.onAuthChange === 'function') {
         global.MukesraAuth.onAuthChange(syncAuthToShell_);
@@ -306,13 +646,21 @@
                 : null
             }
           );
+        } else {
+          syncAuthToShell_(null, null, {});
         }
+      } else {
+        syncAuthToShell_(null, null, {});
       }
     }
 
     global.MukesraApp = Object.freeze({
       init: init,
-      getPreviewTable: function () { return state.previewTable; },
+      switchDashboardTab: switchDashboardTab,
+      openLoginOverlay: openLoginOverlay_,
+      closeLoginOverlay: closeLoginOverlay_,
+      clearAllSessionUiState: clearAllSessionUiState_,
+      getPreviewTable: function () { return state.dashTables[state.activeDashTab] || state.dashTables.pensiun || null; },
       getBootstrap: function () { return Object.assign({}, state.bootstrap); }
     });
   })(typeof window !== 'undefined' ? window : this);

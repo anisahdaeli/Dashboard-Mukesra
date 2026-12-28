@@ -11,6 +11,13 @@
 
 ## 1. Mekanisme Pemanggilan & Amplop Standar
 
+### 1.0 Pemisahan Endpoint Publik (Non-Login) vs Terautentikasi (`2026-12-28`)
+- **`getPublicMonitoringDashboard`** (`requiresAuth: false`, *read-only*):
+  - **Payload:** `{ processType: 'PENSIUN'|'MUTASI'|'KP', search?, filters?, periodId?, sortBy?, sortDir?, page?, pageSize? }` (`search` hanya mencocokkan kolom non-sensitif; **tidak** mencocokkan `nip`/`no_hp`/`no_sk`).
+  - **Response `data`:** `{ publicMode: true, nameMasked: boolean, processType, activePeriod: { periodId, label, periodStatus }|null, kpi: { totalPensiun, totalMutasi, totalKp, totalAll, terverifikasi, dalamProses, perluPerbaikan, belumDiverifikasi }, items: [...] }`.
+  - **Strict Allowlist `items[]`:** hanya `record_id`, `process_type`, `period_id`, `nama` (opsional di-mask bila `CONFIG.PUBLIC_MASK_NAMA = 'true'`), `record_status`, `derived_status`, `verificationProgress`, field proses non-sensitif, dan `verifications[team]` = `{ teamCode, isChecked, needsRevision, derivedStatus }`. **Dilarang mengandung:** `nip`, `no_hp`, `email`, `no_sk_pensiun`, `no_sk_kp`, `sk_mutasi_url`, `sk_kp_url`, `evidenceRef`, `documentUrl`, `activeDocumentId`, `verifiedBy`, `notes`.
+- **Aksi Import Tambahan (`resolveImportConflicts`):** mendukung `bulkAction: 'DISABLE_IGNORE_ERRORS'` untuk menonaktifkan `ignoreErrorsMode` dan mengembalikan baris `INVALID`/`DUPLICATE_IN_FILE` ke keputusan `SKIP`.
+
 Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run`) menuju satu pintu masuk gateway `dispatchApiRequest(requestEnvelope)` di `App_Router.gs`.
 
 ### 1.1 Format Request Envelope
@@ -142,10 +149,22 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 ### 3.5 Import & Rekonsiliasi Excel (Agent 07 — `OPEN-04`, `OPEN-06`)
 | Action | Input Utama | Output `data` | Role Diizinkan |
 | --- | --- | --- | --- |
-| `importPreview` | `{ processType, sources[], mappings }` | `{ importId, summary, conflicts[], duplicates[], errors[] }` | `SUPER_ADMIN`, `ADMIN`, dan `TIM_MUKESRA` *(khusus **Mutasi**; Pensiun/Umum: `OPEN-06-IMPORT`)* |
-| `resolveImportConflicts` | `{ importId, resolutions[] }` | `{ importId, remainingConflicts }` | Sama dengan `importPreview` |
-| `importCommit` | `{ importId, confirmOverwriteNotes }` | `{ importId, inserted, updated, skipped }` | Sama dengan `importPreview` |
-| `getImportHistory` | `{ periodId?, processType?, page, pageSize }` | `{ items }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `parseImportFile` | `{ processType, sourceRole?, fileName, base64Content, sheetName?, headerRow?, includeAllRows? }` | `{ fileName, sheets[], selectedSheet, headers[], totalDataRows, sampleRows[], rows[], suggestedMappings }` | `SUPER_ADMIN`, `ADMIN`, dan `TIM_MUKESRA` *(khusus `MUTASI`; lainnya: `OPEN-06-IMPORT`)* |
+| `listImportMappingPresets` | `{ processType? }` | `{ presets[], targetEntities (termasuk isPrimary, lookupableFields, staticDefaultFields), sourceRoles[] (termasuk NOMINATIF_PROYEKSI_BUP), dbPegawaiSourceId, masterPegawaiLookupMap, staticDefaultFields, open04Priority }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `saveImportMappingPreset` | `{ presetId?, name, processType, sourceRole?, mappings }` | `{ preset }` | Sama dengan `parseImportFile` |
+| `deleteImportMappingPreset` | `{ presetId }` *(hanya kustom; tolak `BUILTIN-*`)* | `{ deleted: true, presetId }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `importInitBatch` | `{ processType, importMode?: 'INITIAL\|UPDATE', syncExistingOnly?: boolean, useMasterPegawaiLookup?: boolean, masterPegawaiLookupFields?: string[], sourceDefaults?: Object, allowReviewFallback?: boolean, selectedFields?: string[], fieldSourcePrefs?: Object (mendukung '__DB_MASTER_PEGAWAI__'), sourcesMeta[] ({ sourceId, sourceRole, sourceMode: 'PRIMARY\|PENDUKUNG\|ENRICHMENT', priorityOrder, fileName, sheetName, headerRow, headers[], totalDataRows }), mappings }` | `{ importId, status: 'STAGING', chunkSizeRows, maxRowsPerSource, maxTotalRows }` | Sama dengan `parseImportFile` |
+| `importUploadChunk` | `{ importId, sourceId, chunkIndex, totalChunks, rows[] (maks 1.000 baris/req, proyeksi kolom termapping) }` | `{ importId, sourceId, chunkIndex, receivedRows }` | Sama dengan `importPreview` *(berdasarkan `IMPORT_LOG.process_type`)* |
+| `importFinalizePreview` | `{ importId, pageSize? (default 50) }` | `{ importId, targetSheet, summary, canCommit, items[], conflicts[], duplicates[], errors[], pagination }` | Sama dengan `importPreview` *(enforce cek periode & tulis preview ke `_IMPORT_STAGING_CHUNKS`)* |
+| `getImportPreviewPage` | `{ importId, page?, pageSize?, statusFilter?, search?, sourceFilter? }` | `{ importId, items[], summary, canCommit, pagination }` | Sama dengan `importPreview` |
+| `importPreview` | `{ processType, importMode?: 'INITIAL\|UPDATE', syncExistingOnly?: boolean, useMasterPegawaiLookup?: boolean, masterPegawaiLookupFields?: string[], sourceDefaults?: Object, allowReviewFallback?: boolean, selectedFields?: string[], fieldSourcePrefs?: Object (mendukung '__DB_MASTER_PEGAWAI__'), sources[], mappings }` *(kompatibel batch kecil)* | `{ importId, targetSheet, importMode, syncExistingOnly, useMasterPegawaiLookup, sourceDefaults, ignoreErrorsMode, summary (termasuk dbPegawaiEnrichedCount, dbPegawaiNotFoundCount, staticDefaultCount, needsReviewCategoryCount), canCommit, items[] (dbPegawaiLookupStatus, dbPegawaiLookupFields, staticDefaultFields, fieldDiffs[].sourceTag), conflicts[], duplicates[], errors[] }` | Sama dengan `parseImportFile` |
+| `resolveImportConflicts` | `{ importId, resolutions[]?, bulkAction?: 'SELECT_ALL_NEW_VALID\|SKIP_ALL_INVALID\|KEEP_DAMUS_ALL_CONFLICTS\|IGNORE_ERRORS_IMPORT_ALL', paginate?, page?, pageSize? }` | Batch hasil rekonsiliasi terbarui (`summary`, `canCommit`, `ignoreErrorsMode`, `items[]`; otomatis terpaginasi bila `paginate: true` atau `items > 100`) | Sama dengan `importPreview` *(berdasarkan `process_type` tersimpan di `IMPORT_LOG`)* |
+| `importCommit` | `{ importId, resolutions[]?, autoCreateMissingPegawai?, strictMode?, ignoreErrors?, confirmOverwriteNotes? }` | `{ importId, importMode, syncExistingOnly, ignoreErrorsMode, ignoredErrorsCount, status, inserted, updated, skipped, createdPegawai, createdVerificationRows, committedAt, committedBy }` | Sama dengan `importPreview` *(anti-spoofing `IMPORT_LOG.process_type` + idempotency + simpan snapshot `_IMPORT_ROLLBACK_LOG`)* |
+| `cancelImportBatch` | `{ importId }` | `{ importId, status: 'CANCELLED' }` | Sama dengan `importPreview` |
+| `getImportHistory` | `{ periodId?, processType?, status?, page, pageSize }` | `{ items[] }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `getImportBatchDetail` | `{ importId }` | `{ batch, hasActiveStaging, hasRollbackSnapshot, rollbackMeta }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `updateImportLogMetadata` | `{ importId, summaryNotes }` | `{ importId, summary_notes }` | Sama dengan `importPreview` *(RBAC backend + catat `AUDIT_LOG`)* |
+| `deleteImportBatchAndRollback` | `{ importId, reason? }` | `{ importId, processType, targetSheet, previousStatus, deletedInserted, restoredUpdated, removedVerifications, deletedAutoPegawai }` | Sama dengan `importPreview` *(`LockService`, tolak record `FINAL`/terverifikasi, restore `UPDATE`, hapus `INSERT`+verifikasi awal+auto-pegawai, hapus baris `IMPORT_LOG`, catat `AUDIT_LOG`)* |
 
 ### 3.6 Verification Workflow (Agent 08 — `OPEN-01`, `OPEN-05`)
 | Action | Input Utama | Output `data` | Role Diizinkan |

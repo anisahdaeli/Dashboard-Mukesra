@@ -58,6 +58,14 @@ flowchart TD
 
 ### Alur Komunikasi Modul Wajib
 
+- **Mode Monitoring Publik (Belum Login)**:
+  - Frontend memuat **Dashboard Utama** (`Master Pensiun` → `Master Mutasi` → `Master KP`) dengan `sessionToken: null` menuju route publik read-only **`getPublicMonitoringDashboard`** (`requiresAuth: false`).
+  - Backend menerapkan **strict allowlist sanitizer** (`sanitizePublicProcessItem_` di `Master_Pensiun.gs`): tidak pernah mengirim `nip`, `no_hp`, `email`, `no_sk_pensiun`, `no_sk_kp`, `sk_mutasi_url`, `sk_kp_url`, `evidenceRef`, `documentUrl`, `verifiedBy`, atau `notes`. Pencarian publik hanya mencocokkan kolom non-sensitif.
+  - Penyamaran nama sebagian (`B*** S***`) dikendalikan via `CONFIG.PUBLIC_MASK_NAMA === 'true'` (**direkomendasikan aktif bila deployment Web App diset *Anyone***).
+- **Mode Terautentikasi & Isolasi State Sesi**:
+  - Endpoint privat (`getPensiunList`, `getMutasiList`, `getKPList`, `getPegawaiDetail`, dll.) tetap mewajibkan sesi valid & RBAC di backend (`AUTH_UNAUTHENTICATED` / `RBAC_FORBIDDEN`).
+  - Saat **logout** maupun **pergantian akun**, `Script_App.html` (`clearAllSessionUiState_()`) wajib membersihkan seluruh state sementara frontend (`MukesraImport.resetWizard`, `MukesraMasterData.resetSessionState`, `MukesraMasterForms.resetSessionState`, `MukesraRBAC.resetSessionState`, `MukesraModal.close`, `MukesraToast.clearAll`, dan cache tab dashboard) agar pesan error atau data sesi sebelumnya tidak pernah bocor ke pengguna berikutnya.
+
 Setiap permintaan mutasi maupun pembacaan dari frontend wajib melewati jalur standar tanpa pintasan:
 
 `Frontend (Script_API.html)` → `API Gateway (App_Router.gs)` → `Authentication (Auth_Service.gs)` → `Authorization (RBAC_Guard.gs)` → `Business Service` → `Database Repository (DB_Repository.gs)` → `Audit Log (Audit_Logger.gs)`
@@ -107,8 +115,8 @@ DASHBOARD-MUKESRA/
 │   │   ├── Index.html              # Shell SPA utama
 │   │   ├── pages/                  # Page_*.html (Login, Users, Pegawai, Pensiun, Mutasi, KP, ...)
 │   │   ├── components/             # Component_*.html (Sidebar, Navbar, Modal, Form, Table, Loading, Toast)
-│   │   ├── styles/                 # Styles_Theme.html, Styles_Base/Layout/Components/Table/Responsive/Login.html
-│   │   └── scripts/                # Script_App, Script_API, Script_Auth, Script_RBAC, Script_Router, Script_MasterData, Script_MasterForms
+│   │   ├── styles/                 # Styles_Theme.html, Styles_Base/Layout/Components/Table/Responsive/Login/Import.html
+│   │   └── scripts/                # Script_App, Script_API, Script_Auth, Script_RBAC, Script_Router, Script_MasterData, Script_MasterForms, Script_Import
 │   └── config/                     # Env_Development.gs, Env_Production.gs (tanpa rahasia di repo publik)
 ├── tests/                          # Unit, integration, dan acceptance tests (data dummy)
 │   ├── unit/
@@ -137,6 +145,14 @@ Google Apps Script editor tidak mendukung sub-folder bertingkat. Oleh karena itu
 2. Penamaan file wajib **unik secara global** dengan prefix modul (`DB_`, `Auth_`, `RBAC_`, `Master_`, `Import_`, `Verification_`, `Document_`, `Period_`, `Dashboard_`, `Report_`, `Notification_`, `Audit_`, `Page_`, `Component_`, `Styles_`, `Script_`, `Test_`, `Deploy_`).
 3. Saat sinkronisasi melalui `clasp` (atau skrip build/copy pada folder `deployment/`), seluruh file `.gs` dan `.html` diratakan (*flattened*) ke satu direktori staging deployment bersama `appsscript.json`.
 4. `Code.gs` hanya berfungsi sebagai *entry point* (`doGet()`, `include()`, dan penghubung ke `App_Router.gs`), bukan tempat menumpuk logika bisnis.
+
+### 2.4 Alur Import & Rekonsiliasi Multi-Sumber Excel (Fase 6)
+
+`Upload (.xlsx, maks 25 MB / 25.000 baris per sumber / 50.000 total; status PRIMARY vs PENDUKUNG + urutan prioritas ↑/↓; Skenario INITIAL vs UPDATE + Update Parsial "Sinkronkan ke data NIP yang di database")` → `Parse Client-Side (Browser DecompressionStream, proyeksi kolom termapping; server Import_Parser.gs fallback maks 5 MB)` → `Checklist Mapping Dinamis Berbasis DB_Schema.gs (Import_Mapping.gs: auto-detect + override, checkbox kolom & sumber referensi termasuk opsi "Lookup Database Master Pegawai" read-only untuk PENSIUN/MUTASI/KP, indikator terang/aktif vs abu-abu/redup + preset CONFIG)` → `Chunked Staging (importInitBatch → importUploadChunk 500 baris/req → hidden temp sheet _IMPORT_STAGING_CHUNKS split 45.000 char/sel, LockService, tombol batal)` → `Matching, Priority Merge & Lookup NIP (importFinalizePreview → Import_Reconciliation.gs: prioritas 1. PRIMARY teratas → 2. PENDUKUNG → 3. Database Master Pegawai [batch read 1×, read-only, tag 'DB Pegawai', status informatif 'NOT_FOUND_IN_MASTER_PEGAWAI' jika NIP belum ada], orphan & invalid PENDUKUNG di-skip, OPEN-04)` → `Preview Terpaginasi (getImportPreviewPage, 50 baris/hal), Resolusi Konflik, & Aksi Opsional "Abaikan Error & Tetap Import Semua" (IGNORE_ERRORS_IMPORT_ALL)` → `Commit Terkontrol (Import_Service.gs: LockService + idempotency + batch write slice 2.000 baris + delegasi ensureInitialVerificationRecordsBatch_ + jejak rollback ke hidden sheet _IMPORT_ROLLBACK_LOG + purge staging)` → `IMPORT_LOG (Aksi: Detail, Edit, Hapus/Rollback Penuh) & AUDIT_LOG`.
+
+> **Strategi Partial DOM Update & Scroll Retention (`MukesraScrollState` di `Component_Table.html`)**: Untuk mencegah lompatan `scrollTop = 0` dan reset `scrollLeft` horizontal, aksi edit sel pada tabel (`markDirty_`) memperbarui slot `.ui-table-dirty-slot`, kelas baris kotor, dan badge `"Diubah"` secara *in-place* tanpa membuat ulang `.ui-table-viewport`. Reorder file `PRIMARY`/`PENDUKUNG`, perubahan status file, toggle checklist mapping & DB lookup, serta resolusi konflik satu baris pada `Script_Import.html` melakukan *in-place DOM patch* disertai highlight singkat. Render ulang tabel/halaman (`Component_Table`, `Script_Import`, `Script_MasterData`, `Script_RBAC`) dibungkus `MukesraScrollState.preserve()` dengan pemulihan `scrollLeft`/`scrollTop`/`window.scrollY`/fokus (sinkron + `requestAnimationFrame`), sementara `updateMasterPegawai` mempertahankan halaman aktif.
+
+> **Penanganan Error Transport (`Script_API.html`)**: Kegagalan `google.script.run` diklasifikasikan eksplisit menjadi payload terlalu besar (`HTTP 400`/`413` → `VALIDATION_ERROR`), timeout GAS, sesi/auth (`401`/`403` → `AUTH_UNAUTHENTICATED`), atau error jaringan sambil menyertakan pesan teknis asli dan log non-PII `[MUKESRA_RPC_FAILURE]`.
 
 ---
 

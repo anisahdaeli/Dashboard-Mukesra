@@ -27,13 +27,18 @@
       pegawaiTotalPages: 1,
       pegawaiTotalItems: 0,
       pegawaiItems: [],
+      pegawaiFrozen: true,
       detailSnapshot: null,
+      detailActiveTab: 'ringkasan',
+      detailLastFocus: null,
       tables: {
         pensiun: null,
         mutasi: null,
         kp: null
       }
     };
+
+    var DETAIL_TABS = ['ringkasan', 'pensiun', 'mutasi', 'kp'];
 
     function doc_() {
       return global.document || null;
@@ -103,6 +108,7 @@
       var stateBox = byId('pegawai-state-container');
       var d = doc_();
       if (!tbody || !d) return;
+      var renderFn_ = function () {
       clearEl_(tbody);
       clearEl_(stateBox);
 
@@ -128,25 +134,35 @@
             var tdNip = d.createElement('td');
             tdNip.className = 'ui-table__col--sticky-nip font-mono';
             tdNip.textContent = item.nip || '';
+            tdNip.title = item.nip || '';
             tr.appendChild(tdNip);
 
             var tdNama = d.createElement('td');
             tdNama.className = 'ui-table__col--sticky-nama';
             tdNama.textContent = item.nama || '';
+            tdNama.title = item.nama || '';
             tr.appendChild(tdNama);
 
-            var tdUnit = d.createElement('td');
-            tdUnit.textContent = item.unit_kerja || '-';
-            tr.appendChild(tdUnit);
-
-            var tdJab = d.createElement('td');
-            tdJab.textContent = item.jabatan || '-';
-            tr.appendChild(tdJab);
-
-            var tdLksdm = d.createElement('td');
-            tdLksdm.className = 'font-mono';
-            tdLksdm.textContent = item.lksdm || '-';
-            tr.appendChild(tdLksdm);
+            var pegCols = [
+              [item.no_hp, true],
+              [item.email, false],
+              [item.jabatan, false],
+              [item.pangkat_golongan, false],
+              [item.tmt_golongan, false],
+              [item.tgl_pensiun_simpeg, false],
+              [item.instansi_asal, false],
+              [item.unit_kerja, false],
+              [item.unor, false],
+              [item.lksdm, true],
+              [item.status_kepegawaian, false]
+            ];
+            for (var pc = 0; pc < pegCols.length; pc++) {
+              var tdCol = d.createElement('td');
+              if (pegCols[pc][1]) tdCol.className = 'font-mono';
+              var pv = pegCols[pc][0];
+              tdCol.textContent = (pv !== undefined && pv !== null && String(pv).trim() !== '') ? String(pv) : '-';
+              tr.appendChild(tdCol);
+            }
 
             var tdStatus = d.createElement('td');
             var badge = d.createElement('span');
@@ -203,6 +219,12 @@
       var next = byId('pegawai-page-next');
       if (prev) prev.disabled = state.pegawaiPage <= 1;
       if (next) next.disabled = state.pegawaiPage >= state.pegawaiTotalPages;
+      };
+      if (global.MukesraScrollState && typeof global.MukesraScrollState.preserve === 'function') {
+        global.MukesraScrollState.preserve(byId('page-pegawai-section'), renderFn_);
+      } else {
+        renderFn_();
+      }
     }
 
     function loadMasterPegawai(requestedPage) {
@@ -210,7 +232,8 @@
       if (!api) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
 
       var stateBox = byId('pegawai-state-container');
-      if (global.MukesraLoading && stateBox) {
+      var tbodyKeep = byId('pegawai-table-body');
+      if (global.MukesraLoading && stateBox && (!tbodyKeep || !tbodyKeep.firstChild)) {
         global.MukesraLoading.renderSkeleton(stateBox, { rows: 3 });
       }
 
@@ -247,7 +270,45 @@
       });
     }
 
-    function ensureProcessTable_(key, mountId, title, subtitle, actionName) {
+    var PROCESS_TABLE_COLUMNS = {
+      pensiun: [
+        { key: 'no_hp', label: 'No. HP', plainText: true },
+        { key: 'jenis_pemberhentian', label: 'Jenis Pemberhentian' },
+        { key: 'tmt_pensiun', label: 'TMT Pensiun' },
+        { key: 'instansi_asal', label: 'Instansi Asal' },
+        { key: 'unit_kerja', label: 'Unit Kerja' },
+        { key: 'lksdm', label: 'LKSDM', plainText: true },
+        { key: 'no_sk_pensiun', label: 'No. SK Pensiun' }
+      ],
+      mutasi: [
+        { key: 'no_hp', label: 'No. HP', plainText: true },
+        { key: 'jabatan', label: 'Jabatan' },
+        { key: 'instansi_penerima', label: 'Instansi Penerima' },
+        { key: 'tmt_mutasi', label: 'TMT Mutasi' },
+        { key: 'tmt_sk_pemberhentian', label: 'TMT SK Pemberhentian' },
+        { key: 'instansi_asal', label: 'Instansi Asal' },
+        { key: 'unit_kerja_existing', label: 'Unit Kerja Existing' },
+        { key: 'lksdm', label: 'LKSDM', plainText: true },
+        { key: 'sk_mutasi_url', label: 'Dokumen SK Mutasi' }
+      ],
+      kp: [
+        { key: 'no_hp', label: 'No. HP', plainText: true },
+        { key: 'jabatan', label: 'Jabatan' },
+        { key: 'jenis_kp', label: 'Jenis KP' },
+        { key: 'tmt_kp', label: 'TMT KP' },
+        { key: 'golongan_lama', label: 'Golongan Lama' },
+        { key: 'golongan_baru', label: 'Golongan Baru' },
+        { key: 'instansi_asal', label: 'Instansi Asal' },
+        { key: 'unit_kerja', label: 'Unit Kerja' },
+        { key: 'lksdm', label: 'LKSDM', plainText: true },
+        { key: 'no_sk_kp', label: 'No. SK KP' },
+        { key: 'sk_kp_url', label: 'URL SK KP' },
+        { key: 'period_id', label: 'Periode' },
+        { key: 'keterangan', label: 'Keterangan' }
+      ]
+    };
+
+    function ensureProcessTable_(key, mountId, title, subtitle, actionName, columns) {
       if (state.tables[key]) {
         return state.tables[key];
       }
@@ -260,10 +321,15 @@
         tableId: 'master-' + key,
         title: title,
         subtitle: subtitle,
+        columns: Array.isArray(columns) ? columns : (PROCESS_TABLE_COLUMNS[key] || null),
         rows: [],
         serverSide: true,
         roleCode: roleCtx.roleCode,
         userTeamCode: roleCtx.teamCode,
+        hideModeToggle: true,
+        onDetailClick: function (row) {
+          openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
+        },
         onQueryChange: function (query) {
           ignoreHandledRejection_(loadProcessList_(key, actionName, query));
         }
@@ -334,8 +400,11 @@
         ['Email', p.email || '-', false],
         ['Jabatan', p.jabatan || '-', false],
         ['Pangkat / Golongan', p.pangkat_golongan || '-', false],
+        ['TMT Golongan', p.tmt_golongan || '-', false],
+        ['Tgl Pensiun (Ref SIMPEG)', p.tgl_pensiun_simpeg || '-', false],
         ['Instansi Asal', p.instansi_asal || '-', false],
         ['Unit Kerja', p.unit_kerja || '-', false],
+        ['Unor', p.unor || '-', false],
         ['Kode LKSDM', p.lksdm || '-', true],
         ['Status Kepegawaian', p.status_kepegawaian || '-', false]
       ];
@@ -387,11 +456,16 @@
 
         var meta = d.createElement('div');
         meta.className = 'ui-field__hint';
-        var extra = processLabel === 'Pensiun'
+        var unitVal = r.unit_kerja || r.unit_kerja_existing || '-';
+        var skVal = r.no_sk_pensiun || r.sk_mutasi_url || r.no_sk_kp || '-';
+        var extra = (processLabel === 'Pensiun'
           ? ('Jenis: ' + (r.jenis_pemberhentian || '-') + ' | TMT: ' + (r.tmt_pensiun || '-'))
           : (processLabel === 'Mutasi'
             ? ('Tujuan: ' + (r.instansi_penerima || '-') + ' | TMT: ' + (r.tmt_mutasi || '-'))
-            : ('Jenis KP: ' + (r.jenis_kp || '-') + ' | Gol. Baru: ' + (r.golongan_baru || '-') + ' | TMT: ' + (r.tmt_kp || '-')));
+            : ('Jenis KP: ' + (r.jenis_kp || '-') + ' | Gol. Baru: ' + (r.golongan_baru || '-') + ' | TMT: ' + (r.tmt_kp || '-'))))
+          + ' | Instansi Asal: ' + (r.instansi_asal || '-')
+          + ' | Unit Kerja: ' + unitVal
+          + ' | No. SK: ' + skVal;
         meta.textContent = extra;
         card.appendChild(meta);
         listEl.appendChild(card);
@@ -489,12 +563,57 @@
       });
     }
 
-    function openPegawaiDetail(criteria) {
-      if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
-        return global.MukesraRouter.navigate('pegawai-detail', criteria || {});
+    function switchDetailTab_(tabKey) {
+      var target = DETAIL_TABS.indexOf(tabKey) !== -1 ? tabKey : 'ringkasan';
+      state.detailActiveTab = target;
+      DETAIL_TABS.forEach(function (k) {
+        var btn = byId('pegawai-detail-tab-' + k);
+        var panel = byId('pegawai-detail-panel-' + k);
+        var active = k === target;
+        if (btn) {
+          btn.className = active ? 'ui-detail-tab ui-detail-tab--active' : 'ui-detail-tab';
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (panel) panel.hidden = !active;
+      });
+    }
+
+    function stepDetailTab_(delta) {
+      var idx = DETAIL_TABS.indexOf(state.detailActiveTab);
+      if (idx === -1) idx = 0;
+      var next = (idx + delta + DETAIL_TABS.length) % DETAIL_TABS.length;
+      switchDetailTab_(DETAIL_TABS[next]);
+    }
+
+    function closePegawaiDetail() {
+      var modal = byId('page-pegawai-detail-section');
+      if (modal) modal.hidden = true;
+      var lf = state.detailLastFocus;
+      state.detailLastFocus = null;
+      if (lf && typeof lf.focus === 'function') {
+        try { lf.focus(); } catch (e) {}
       }
-      showOnlySection_(null, 'page-pegawai-detail-section');
-      return loadPegawaiDetail(criteria);
+    }
+
+    function openPegawaiDetail(criteria) {
+      var modal = byId('page-pegawai-detail-section');
+      var d = doc_();
+      if (d && d.activeElement) state.detailLastFocus = d.activeElement;
+      if (modal) modal.hidden = false;
+      switchDetailTab_('ringkasan');
+      if (criteria && (criteria.nip || criteria.pegawaiId)) {
+        return loadPegawaiDetail(criteria);
+      }
+      var stateBox = byId('pegawai-detail-state');
+      var content = byId('pegawai-detail-content');
+      if (content) content.hidden = true;
+      if (global.MukesraLoading && stateBox) {
+        global.MukesraLoading.renderEmptyState(stateBox, {
+          title: 'Pencarian Detail Pegawai',
+          message: 'Masukkan NIP 18 digit pada kolom pencarian di atas untuk melihat identitas dan seluruh riwayat proses.'
+        });
+      }
+      return Promise.resolve(null);
     }
 
     function registerRoutes_() {
@@ -514,26 +633,13 @@
       });
 
       router.registerRoute('pegawai-detail', {
-        title: 'Detail Pegawai',
+        title: 'Detail Pegawai 360°',
         groupLabel: 'Master Data',
         canAccess: function () {
           return Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated());
         },
-        render: function (container, params) {
-          showOnlySection_(container, 'page-pegawai-detail-section');
-          if (params && (params.nip || params.pegawaiId)) {
-            ignoreHandledRejection_(loadPegawaiDetail(params));
-          } else {
-            var stateBox = byId('pegawai-detail-state');
-            var content = byId('pegawai-detail-content');
-            if (content) content.hidden = true;
-            if (global.MukesraLoading && stateBox) {
-              global.MukesraLoading.renderEmptyState(stateBox, {
-                title: 'Pencarian Detail Pegawai',
-                message: 'Masukkan NIP 18 digit pada kolom pencarian di atas untuk melihat identitas dan seluruh riwayat proses.'
-              });
-            }
-          }
+        render: function (_container, params) {
+          ignoreHandledRejection_(openPegawaiDetail(params || {}));
         }
       });
 
@@ -645,6 +751,16 @@
       var detailSearchBtn = byId('pegawai-btn-open-detail-search');
       if (detailSearchBtn) detailSearchBtn.addEventListener('click', function () { openPegawaiDetail({}); });
 
+      var freezeToggleBtn = byId('pegawai-btn-toggle-freeze');
+      if (freezeToggleBtn) {
+        freezeToggleBtn.addEventListener('click', function () {
+          state.pegawaiFrozen = !state.pegawaiFrozen;
+          freezeToggleBtn.textContent = state.pegawaiFrozen ? 'Lepas Freeze' : 'Bekukan Kolom';
+          var tbl = byId('pegawai-table');
+          if (tbl) tbl.className = state.pegawaiFrozen ? 'ui-table' : 'ui-table ui-table--unfrozen';
+        });
+      }
+
       var detailForm = byId('pegawai-detail-search-form');
       if (detailForm) {
         detailForm.addEventListener('submit', function (e) {
@@ -654,10 +770,49 @@
       }
 
       var detailBack = byId('pegawai-detail-btn-back');
-      if (detailBack) {
-        detailBack.addEventListener('click', function () {
-          if (global.MukesraRouter) {
-            global.MukesraRouter.navigate(canManageMaster_() ? 'pegawai' : 'dashboard');
+      if (detailBack) detailBack.addEventListener('click', closePegawaiDetail);
+      var detailClose = byId('pegawai-detail-btn-close');
+      if (detailClose) detailClose.addEventListener('click', closePegawaiDetail);
+
+      var detailModal = byId('page-pegawai-detail-section');
+      if (detailModal) {
+        detailModal.addEventListener('click', function (e) {
+          if (e && e.target === detailModal) closePegawaiDetail();
+        });
+      }
+      var dGlobal = doc_();
+      if (dGlobal && typeof dGlobal.addEventListener === 'function') {
+        dGlobal.addEventListener('keydown', function (e) {
+          var m = byId('page-pegawai-detail-section');
+          if (e && e.key === 'Escape' && m && !m.hidden) closePegawaiDetail();
+        });
+      }
+
+      DETAIL_TABS.forEach(function (tabKey) {
+        var tb = byId('pegawai-detail-tab-' + tabKey);
+        if (tb) tb.addEventListener('click', function () { switchDetailTab_(tabKey); });
+      });
+      var swPrev = byId('pegawai-detail-swipe-prev');
+      if (swPrev) swPrev.addEventListener('click', function () { stepDetailTab_(-1); });
+      var swNext = byId('pegawai-detail-swipe-next');
+      if (swNext) swNext.addEventListener('click', function () { stepDetailTab_(1); });
+
+      var detailBody = byId('pegawai-detail-modal-body');
+      if (detailBody) {
+        var touchStartX = 0;
+        var touchStartY = 0;
+        detailBody.addEventListener('touchstart', function (e) {
+          if (e && e.touches && e.touches[0]) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+          }
+        });
+        detailBody.addEventListener('touchend', function (e) {
+          if (!e || !e.changedTouches || !e.changedTouches[0]) return;
+          var dx = e.changedTouches[0].clientX - touchStartX;
+          var dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            stepDetailTab_(dx < 0 ? 1 : -1);
           }
         });
       }
@@ -666,6 +821,7 @@
       if (detailEdit) {
         detailEdit.addEventListener('click', function () {
           if (state.detailSnapshot && state.detailSnapshot.pegawai && global.MukesraMasterForms) {
+            closePegawaiDetail();
             if (global.MukesraRouter) global.MukesraRouter.navigate('pegawai');
             global.MukesraMasterForms.openEditPegawai(state.detailSnapshot.pegawai);
           }
@@ -711,6 +867,25 @@
       loadMasterPegawai: loadMasterPegawai,
       loadPegawaiDetail: loadPegawaiDetail,
       openPegawaiDetail: openPegawaiDetail,
+      closePegawaiDetail: closePegawaiDetail,
+      switchDetailTab: switchDetailTab_,
+      resetSessionState: function () {
+        state.pegawaiItems = [];
+        state.pegawaiPage = 1;
+        state.pegawaiTotalItems = 0;
+        state.pegawaiTotalPages = 1;
+        state.detailSnapshot = null;
+        closePegawaiDetail();
+        clearEl_(byId('pegawai-table-body'));
+        clearEl_(byId('pegawai-state-container'));
+        clearEl_(byId('pegawai-detail-state'));
+        ['pensiun', 'mutasi', 'kp'].forEach(function (k) {
+          if (state.tables[k] && typeof state.tables[k].setData === 'function') {
+            state.tables[k].setData([], { page: 1, totalItems: 0, totalPages: 1 });
+          }
+        });
+        hideAllMasterSections();
+      },
       refreshProcessList: function (key) {
         var map = { pensiun: 'getPensiunList', mutasi: 'getMutasiList', kp: 'getKPList' };
         if (map[key]) return loadProcessList_(key, map[key], { page: 1, pageSize: 10 });

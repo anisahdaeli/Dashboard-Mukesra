@@ -182,8 +182,11 @@
         'pegawai-input-email': pegawai.email || '',
         'pegawai-input-jabatan': pegawai.jabatan || '',
         'pegawai-input-pangkat': pegawai.pangkat_golongan || '',
+        'pegawai-input-tmt-gol': pegawai.tmt_golongan || '',
+        'pegawai-input-tgl-pensiun': pegawai.tgl_pensiun_simpeg || '',
         'pegawai-input-instansi': pegawai.instansi_asal || '',
         'pegawai-input-unit': pegawai.unit_kerja || '',
+        'pegawai-input-unor': pegawai.unor || '',
         'pegawai-input-lksdm': pegawai.lksdm || '',
         'pegawai-input-status': pegawai.status_kepegawaian || ''
       };
@@ -225,7 +228,10 @@
             var panel = byId('pegawai-form-panel');
             if (panel) panel.hidden = true;
             if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data pegawai tersimpan.');
-            if (global.MukesraMasterData) global.MukesraMasterData.loadMasterPegawai(1);
+            if (global.MukesraMasterData) {
+              if (isCreate) global.MukesraMasterData.loadMasterPegawai(1);
+              else global.MukesraMasterData.loadMasterPegawai();
+            }
             return res;
           })
           .catch(function (err) {
@@ -457,6 +463,19 @@
       submitMutasiForm: submitMutasiForm,
       prefillKpNip: prefillKpNip,
       submitKpForm: submitKpForm,
+      resetSessionState: function () {
+        state.submitting = false;
+        state.editingPegawai = null;
+        ['pegawai-form-error', 'pensiun-form-error', 'mutasi-form-error', 'kp-form-error'].forEach(function (id) {
+          showBanner_(id, '');
+        });
+        ['pegawai-form-panel', 'pensiun-form-panel'].forEach(function (id) {
+          var el = byId(id);
+          if (el) el.hidden = true;
+        });
+        renderPreviewCard_('mutasi-pegawai-preview', null);
+        renderPreviewCard_('kp-pegawai-preview', null);
+      },
       isSubmitting: function () { return state.submitting; }
     });
   })(typeof window !== 'undefined' ? window : this);

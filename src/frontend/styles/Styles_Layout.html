@@ -11,9 +11,12 @@
     background-color: var(--color-background);
   }
 
-  /* Saat belum login atau sebelum auth selesai, sembunyikan navigasi shell */
-  #app-shell[data-authenticated="false"] #app-sidebar,
-  #app-shell[data-authenticated="false"] #app-header {
+  /* Saat belum login atau sebelum auth selesai, sembunyikan sidebar; navbar tampil saat mode publik aktif */
+  #app-shell[data-authenticated="false"] #app-sidebar {
+    display: none !important;
+  }
+
+  #app-shell[data-authenticated="false"]:not([data-public-mode="true"]) #app-header {
     display: none !important;
   }
 

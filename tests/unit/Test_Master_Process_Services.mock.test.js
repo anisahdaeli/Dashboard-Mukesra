@@ -205,7 +205,6 @@ test('5.3-5.4-C1: Master Mutasi auto-fills from MASTER_PEGAWAI (TC-MST-01), vali
     nip: '198001012005011001',
     instansiPenerima: 'Kementerian Tujuan Dummy',
     tmtMutasi: '2027-01-10',
-    noSkMutasi: 'SK-MUT-001',
     skMutasiUrl: 'https://example.test/sk-mutasi-001.pdf'
   }, mukTok);
   assert.equal(created.success, true);
@@ -339,7 +338,7 @@ test('5.1-5.6-E1: Google Sheets native Date cells serialize cleanly over RPC for
   }, mukTok).success, true);
 
   assert.equal(callRaw('createPensiun', { nip, jenisPemberhentian: 'BUP', tmtPensiun: '2027-01-01', noSkPensiun: 'SK-PSN-D1' }, mukTok).success, true);
-  assert.equal(callRaw('createMutasi', { nip, instansiPenerima: 'Kementerian Uji', tmtMutasi: '2027-01-10', noSkMutasi: 'SK-MUT-D1' }, mukTok).success, true);
+  assert.equal(callRaw('createMutasi', { nip, instansiPenerima: 'Kementerian Uji', tmtMutasi: '2027-01-10', skMutasiUrl: 'https://example.test/sk-mut-d1' }, mukTok).success, true);
   assert.equal(callRaw('createKP', { nip, jenisKp: 'Reguler', golonganBaru: 'III/c', tmtKp: '2027-01-01' }, mukTok).success, true);
 
   // Inject native Date directly into created_at as well to verify TIMESTAMP normalization

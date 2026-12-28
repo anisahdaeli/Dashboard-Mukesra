@@ -5,10 +5,10 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 5 — Master Data Management (**`COMPLETED`**, `6/6`; `5.5` provisional `OPEN-02`) → Lanjut Fase 6 (`6.1`–`6.5`)
-- **Current Module**: **Modul 5.1–5.6 (`COMPLETED`; `5.5` Provisional `OPEN-02`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`**; regresi lokal `197/197 PASS` + Manual Re-Test Run #2 Live GAS DEV & RBAC `5/5 PASS`)
-- **Last Update**: 27 Desember 2026
+- **Current Phase**: Fase 6 — Import & Reconciliation (`UJI-01`–`UJI-08` **`PASS`**; penyempurnaan UX poin A1–A6 & Dashboard Publik Bertab B1–B4 **`IMPLEMENTED` / `TESTED` lokal**, **`238/238`** mock `PASS`, flatten **`59` file**; menunggu persetujuan `clasp push` ulang & uji manual browser atas pembaruan UX/dashboard publik) · Fase 0–5 `COMPLETED`
+- **Current Module**: **Modul 6.1–6.5 (`IMPLEMENTED` / `TESTED` lokal — siap `clasp push` ulang)**
+- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`, `5/60` `IMPLEMENTED`**; regresi lokal **`238/238 PASS`** pada 31 suite mock; **`59` file** siap di-push ke GAS DEV)
+- **Last Update**: 28 Desember 2026
 
 ---
 
@@ -33,7 +33,7 @@
 | **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
 | **4** | UI/UX Design System | **5/5 `COMPLETED`** | **`COMPLETED`** | `4.1`–`4.5 COMPLETED` (`185/185` mock + browser Web App DEV `PASS`) |
 | **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
-| **6** | Import & Reconciliation | 0/5 | `NOT_STARTED` | Core & Mutasi siap; izin Import Pensiun Mukesra menunggu `OPEN-06-IMPORT` |
+| **6** | Import & Reconciliation | 0/5 (`6.1`–`6.5 IMPLEMENTED`) | `PARTIALLY_COMPLETED` | `UJI-01`–`UJI-08` **`PASS`**; UX A1–A6 & Dashboard Publik Bertab B1–B4 selesai lokal (**`238/238` mock `PASS`**, flatten **`59` file**); menunggu persetujuan `clasp push` & uji manual pembaruan UX/publik |
 | **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
 | **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
 | **9** | Dashboard & Reporting | 0/5 | `NOT_STARTED` | Siap; KPI opsional SLA menunggu `OPEN-05-SLA` |
@@ -85,12 +85,20 @@
 - `5.5` — Master KP & Form Input **`[PROVISIONAL OPEN-02]`** (`COMPLETED · PROVISIONAL` — `Master_KP.gs`, `Page_KP.html`; `TC-MST-5.5-01`–`03` `PASS`; menunggu konfirmasi akhir mentor `OPEN-02`)
 - `5.6` — Detail Pegawai 360° & Pengelolaan Data (`COMPLETED` — `Master_Pegawai.gs`, `Page_Pegawai.html`, `Script_MasterData.html`; `TC-MST-5.6-01`–`03` `PASS`)
 
+### Fase 6 — Import & Reconciliation (`PARTIALLY_COMPLETED` — Menunggu Manual Test Live GAS DEV)
+- `6.1` — Upload & parsing Excel (`IMPLEMENTED` — `src/backend/import/Import_Parser.gs`, `Page_Import.html`, `Script_Import.html`; `Test_Import_Parser_Mapping` `PASS`, menunggu `TC-IMP-6.1-03`)
+- `6.2` — Mapping kolom sumber data (`IMPLEMENTED` — `src/backend/import/Import_Mapping.gs` + preset `CONFIG`; `Test_Import_Parser_Mapping` `PASS`, menunggu `TC-IMP-6.2-03`)
+- `6.3` — Matching & merging berbasis NIP (`IMPLEMENTED` — `src/backend/import/Import_Reconciliation.gs` `OPEN-04` + provenance; `Test_Import_Reconciliation_Validator` `PASS`, menunggu `TC-IMP-6.3-03`)
+- `6.4` — Preview, validasi, & konflik data (`IMPLEMENTED` — `src/backend/import/Import_Validator.gs` + UI diff side-by-side; `Test_Import_Reconciliation_Validator` `PASS`, menunggu `TC-IMP-6.4-03`)
+- `6.5` — Commit import & import log (`IMPLEMENTED` — `src/backend/import/Import_Service.gs`, staging sementara tersembunyi `_IMPORT_STAGING_CHUNKS` dengan split `45.000` karakter/sel, upload chunk `500` baris, paginasi preview server, commit slice `2.000` baris, idempotency, `LockService`, `IMPORT_LOG`, `AUDIT_LOG`; `Test_Import_Commit_Service`, `Test_Import_Frontend_E2E`, & `Test_Import_LargeFile_Enrichment` `PASS`, menunggu `TC-IMP-6.5-03`)
+
 ---
 
 ## Pending Modules
 
-- **31 modul belum dimulai**: Fase 6 (`6.1`) s.d. Fase 11 (`11.8`).
-- **Keputusan mentor yang masih ditunggu**: `OPEN-02` (konfirmasi final kolom & tim wajib `MASTER_KP` untuk Modul `5.5` & Import KP).
+- **26 modul belum dimulai**: Fase 7 (`7.1`) s.d. Fase 11 (`11.8`).
+- **5 modul `IMPLEMENTED` menunggu verifikasi Live GAS DEV & browser**: `6.1`–`6.5` (`TC-IMP-6.1-03`–`6.5-03`).
+- **Keputusan mentor/instansi yang masih ditunggu**: `OPEN-02` (konfirmasi final kolom & tim wajib `MASTER_KP`), `OPEN-06-IMPORT` (izin Import Pensiun bagi `TIM_MUKESRA`), `OPEN-05-SLA`, `OPEN-03-PROD`.
 
 ---
 
@@ -113,6 +121,7 @@
 - **Modul 4.1**: **`5/5` kategori uji `PASS`** — `TC-UI-4.1-01`–`04` `PASS` (`8/8` di `Test_Styles_Theme_Base.mock.test.js`: 12 token wajib `UI_GUIDELINES.md`, kontras WCAG AA 20 pasangan `≥ 4.5:1`, audit anti-hex seluruh `src/`, render `doGet()`/`0` duplikat DOM `id`, regresi 14 suite **`168/168 PASS`**, flatten `1 manifest, 18 .gs, 9 .html` = `28` file) dan **`TC-UI-4.1-05` `PASS`** (dikonfirmasi pengguna 25 Des 2026: seluruh nilai Console `true`, visual kontras & rapi, fokus keyboard jelas, `0` error Console). Lihat [TESTING.md](TESTING.md).
 - **Modul 4.2–4.5**: **`PASS` penuh (lokal `185/185` pada 18 suite mock, Node.js `v26.15.1`, flatten `1 manifest, 18 .gs, 22 .html` = `41` file + browser Web App DEV `TC-UI-4.2-03`–`4.5-03` `PASS`, commit `9ee687c`)**. Lihat [TESTING.md](TESTING.md).
 - **Modul 5.1–5.6**: **`COMPLETED` (`5.5` Provisional `OPEN-02`) — `197/197 PASS` lokal (21 suite mock, Node.js `v26.15.1`, flatten `51` file) + Manual Re-Test Run #2 Live GAS DEV `PASS` (27 Des 2026)**: seluruh tampilan `Master Pensiun`, `Master Mutasi`, `Master KP`, `Detail Pegawai 360°` (NIP `197001011995031000`), serta RBAC backend `bmnp.verif1` di Console `userHtmlFrame` **`5/5 PASS` (`RBAC_FORBIDDEN`)**. Lihat [TESTING.md](TESTING.md).
+- **Modul 6.1–6.5**: **`IMPLEMENTED` / `TESTED` lokal & *pushed* ke GAS DEV (regresi penuh 29 suite **`229/229 PASS`**, `0 fail, 0 skipped`, Node.js `v26.15.1`, `clasp push --force` `59` file `PASS` pukul `15.26.11`)** — `TC-IMP-01`/`02`, `6.L-1`/`6.L-2`, `I.1`–`I.8`, `D.1a`–`D.2b`, serta **`T1`–`T6` (hapus fisik 5 kolom legacy di `DB_Schema.gs`/kode + helper `dropApprovedLegacyColumnsDev()`/`runDropLegacyColumnsDev()`)**. Manual Test Live GAS DEV **`TC-IMP-6.1-03`–`6.5-03`** berstatus **`NOT RUN`**. Lihat [TESTING.md](TESTING.md).
 - **Modul lain**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
@@ -139,4 +148,4 @@
 
 ## Next Action
 
-Fase 5 — Master Data Management (`5.1`–`5.6`, dengan `5.5` provisional `OPEN-02`) telah **`COMPLETED`** (`29/60` modul). Lanjutkan ke **Fase 6 — Import & Reconciliation (`6.1`–`6.5`)**.
+Tinjau daftar `59` file di `D:\MUKESRA\dist` (`1 manifest, 27 .gs, 31 .html`), setujui **`clasp push`**, lalu jalankan Manual Test Live GAS DEV **`TC-IMP-6.1-03`–`6.5-03`** untuk menaikkan Fase 6 menjadi `COMPLETED` sebelum melanjutkan ke **Fase 7 — Verification & Document Management (`7.1`–`7.6`)**.

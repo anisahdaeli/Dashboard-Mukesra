@@ -192,6 +192,7 @@
       if (!tbody) {
         return;
       }
+      var doRenderUsers_ = function () {
       while (tbody.firstChild) {
         tbody.removeChild(tbody.firstChild);
       }
@@ -275,6 +276,12 @@
       }
       if (next) {
         next.disabled = state.page >= state.totalPages;
+      }
+      };
+      if (global.MukesraScrollState && typeof global.MukesraScrollState.preserve === 'function') {
+        global.MukesraScrollState.preserve(byId('page-users-section'), doRenderUsers_);
+      } else {
+        doRenderUsers_();
       }
     }
 
@@ -634,6 +641,16 @@
       submitUserForm: submitUserForm,
       openToggleStatusForm: openToggleStatusForm,
       submitToggleStatus: submitToggleStatus,
+      resetSessionState: function () {
+        state.items = [];
+        state.editingUser = null;
+        state.busy = false;
+        state.page = 1;
+        closePanels();
+        var tb = byId('users-table-body');
+        while (tb && tb.firstChild) tb.removeChild(tb.firstChild);
+        setHidden(byId('rbac-users-section'), true);
+      },
       getUsersSnapshot: function () { return state.items.slice(); }
     });
 

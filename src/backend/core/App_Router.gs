@@ -254,6 +254,9 @@ function ensureSystemRoutesRegistered_() {
   if (typeof registerMasterKpRoutes === 'function') {
     registerMasterKpRoutes();
   }
+  if (typeof registerImportRoutes === 'function') {
+    registerImportRoutes();
+  }
 }
 
 /**

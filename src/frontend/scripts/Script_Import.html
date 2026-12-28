@@ -1,0 +1,2661 @@
+<script>
+  /**
+   * Kontroler antarmuka Import & Rekonsiliasi Excel (Fase 6 — Modul 6.1–6.5).
+   *
+   * Prinsip keamanan & arsitektur:
+   * - Seluruh node DOM dinamis dibuat dengan createElement & textContent (tanpa innerHTML).
+   * - Perlindungan NIP sebagai teks (string) sejak parsing browser.
+   * - Double-submit guard aktif saat proses commit berjalan.
+   * - Guard menu hanya UX; RBAC & validasi penuh tetap ditegakkan backend.
+   */
+  (function (global) {
+    'use strict';
+
+    var MAX_FILE_BYTES = 25 * 1024 * 1024;
+    var UPLOAD_CHUNK_ROWS = 500;
+    var PREVIEW_PAGE_SIZE = 50;
+    var FORMULA_ERRORS = ['#REF!', '#N/A', '#VALUE!', '#DIV/0!', '#NAME?', '#NUM!', '#NULL!'];
+    var BUILTIN_DATE_FMT = { 14: 1, 15: 1, 16: 1, 17: 1, 18: 1, 19: 1, 20: 1, 21: 1, 22: 1, 27: 1, 30: 1, 36: 1, 45: 1, 46: 1, 47: 1, 50: 1, 57: 1 };
+
+    var state = {
+      initialized: false,
+      activeTab: 'wizard',
+      step: 1,
+      processType: 'PENSIUN',
+      importMode: 'INITIAL',
+      syncExistingOnly: false,
+      useMasterPegawaiLookup: true,
+      dbPegawaiSourceId: '__DB_MASTER_PEGAWAI__',
+      masterPegawaiLookupMap: {},
+      sourceDefaults: {},
+      staticDefaultFields: {},
+      autoBupSuggestedBySource: {},
+      showExtraFields: false,
+      sources: [],
+      mappings: {},
+      selectedFields: {},
+      fieldSourcePrefs: {},
+      presets: [],
+      targetEntities: {},
+      preview: null,
+      previewPage: 1,
+      previewTotalPages: 1,
+      uploading: false,
+      uploadAborted: false,
+      activeUploadImportId: null,
+      committing: false,
+      historyPage: 1,
+      historyTotalPages: 1
+    };
+
+    var DEFAULT_SOURCE_ROLES = [
+      { value: 'NOMINATIF_PENSIUN', label: 'Nominatif Data Pensiun (OPEN-04 Utama)' },
+      { value: 'NOMINATIF_PROYEKSI_BUP', label: 'Nominatif Proyeksi BUP (Saran Default: BUP)' },
+      { value: 'SIMPEG', label: 'SIMPEG (HP, Unit Kerja, LKSDM)' },
+      { value: 'EKS_INSTANSI', label: 'Eks-Instansi (Instansi Asal)' },
+      { value: 'SIASN_PEMBERHENTIAN', label: 'SIASN Pemberhentian (No. SK)' },
+      { value: 'MUTASI_EXCEL', label: 'Excel Mutasi' },
+      { value: 'KP_EXCEL', label: 'Excel KP (Provisional OPEN-02)' },
+      { value: 'PEGAWAI_EXCEL', label: 'Excel Master Pegawai' },
+      { value: 'CUSTOM', label: 'Sumber Kustom Lainnya' }
+    ];
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+    function setBanner_(id, text) {
+      var el = byId(id);
+      if (!el) return;
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+
+    function preserveScroll_(rootEl, fn) {
+      if (global.MukesraScrollState && typeof global.MukesraScrollState.preserve === 'function') {
+        return global.MukesraScrollState.preserve(rootEl || byId('page-import-section'), fn);
+      }
+      return fn();
+    }
+
+    function flashEl_(el, cls, ms) {
+      if (global.MukesraScrollState && typeof global.MukesraScrollState.flashElement === 'function') {
+        global.MukesraScrollState.flashElement(el, cls || 'import-highlight-flash', ms || 900);
+      }
+    }
+
+    var FALLBACK_DB_LOOKUP_MAP = {
+      PEGAWAI: {},
+      PENSIUN: { nama: 'nama', no_hp: 'no_hp', instansi_asal: 'instansi_asal', unit_kerja: 'unit_kerja', lksdm: 'lksdm' },
+      MUTASI: { nama: 'nama', no_hp: 'no_hp', jabatan: 'jabatan', instansi_asal: 'instansi_asal', unit_kerja_existing: 'unit_kerja', lksdm: 'lksdm' },
+      KP: { nama: 'nama', no_hp: 'no_hp', jabatan: 'jabatan', golongan_lama: 'pangkat_golongan', instansi_asal: 'instansi_asal', unit_kerja: 'unit_kerja', lksdm: 'lksdm' }
+    };
+
+    function getLookupMapForProcess_(procType) {
+      var key = String(procType || state.processType || '').toUpperCase();
+      if (key === 'PEGAWAI') return {};
+      if (state.masterPegawaiLookupMap && state.masterPegawaiLookupMap[key]) {
+        return state.masterPegawaiLookupMap[key];
+      }
+      var ent = state.targetEntities && state.targetEntities[key];
+      if (ent && ent.lookupableFields && typeof ent.lookupableFields === 'object') {
+        return ent.lookupableFields;
+      }
+      return FALLBACK_DB_LOOKUP_MAP[key] || {};
+    }
+
+    var FALLBACK_STATIC_DEFAULT_FIELDS = {
+      jenis_pemberhentian: {
+        options: ['BUP', 'APS / Atas Permintaan Sendiri', 'Meninggal Dunia', 'Perlu Ditinjau'],
+        allowCustom: true,
+        profileAutoSuggest: { NOMINATIF_PROYEKSI_BUP: 'BUP' },
+        reviewFallback: 'Perlu Ditinjau'
+      },
+      jenis_kp: { options: ['Reguler', 'Pilihan', 'Pengabdian', 'Perlu Ditinjau'], allowCustom: true },
+      status_kepegawaian: { options: ['PNS', 'PPPK', 'Perlu Ditinjau'], allowCustom: true },
+      instansi_asal: { options: ['LIPI', 'BPPT', 'LAPAN', 'BATAN', 'Ristek/BRIN', 'Perlu Ditinjau'], allowCustom: true },
+      instansi_penerima: { options: [], allowCustom: true }
+    };
+
+    function getStaticDefaultConfig_(fieldName) {
+      if (state.staticDefaultFields && state.staticDefaultFields[fieldName]) {
+        return state.staticDefaultFields[fieldName];
+      }
+      return FALLBACK_STATIC_DEFAULT_FIELDS[fieldName] || null;
+    }
+
+    function applyProfileDefaultSuggestion_(src) {
+      if (!src) return;
+      var sId = src.sourceId;
+      if (!state.sourceDefaults[sId]) state.sourceDefaults[sId] = {};
+      var sMap = state.mappings[sId] || {};
+      var hasJenisMapped = Object.keys(sMap).some(function (k) { return sMap[k] === 'jenis_pemberhentian'; });
+      if (state.processType === 'PENSIUN' && src.sourceRole === 'NOMINATIF_PROYEKSI_BUP' && !hasJenisMapped) {
+        if (!state.sourceDefaults[sId].jenis_pemberhentian) {
+          state.sourceDefaults[sId].jenis_pemberhentian = 'BUP';
+          state.autoBupSuggestedBySource[sId] = true;
+        }
+      } else if (src.sourceRole !== 'NOMINATIF_PROYEKSI_BUP' && state.autoBupSuggestedBySource[sId]) {
+        if (state.sourceDefaults[sId].jenis_pemberhentian === 'BUP') {
+          delete state.sourceDefaults[sId].jenis_pemberhentian;
+        }
+        delete state.autoBupSuggestedBySource[sId];
+      }
+    }
+
+    function buildCleanSourceDefaults_() {
+      var out = {};
+      Object.keys(state.sourceDefaults || {}).forEach(function (srcId) {
+        var srcDef = state.sourceDefaults[srcId];
+        if (!srcDef || typeof srcDef !== 'object') return;
+        var clean = {};
+        Object.keys(srcDef).forEach(function (fn) {
+          var v = String(srcDef[fn] === undefined || srcDef[fn] === null ? '' : srcDef[fn]).trim();
+          if (v !== '') clean[fn] = v;
+        });
+        if (Object.keys(clean).length > 0) out[srcId] = clean;
+      });
+      return out;
+    }
+
+    function toggleDbLookupBox_() {
+      var wrap = byId('import-db-lookup-wrap');
+      var chk = byId('import-use-db-pegawai-lookup');
+      var isPegawai = state.processType === 'PEGAWAI';
+      if (wrap) wrap.hidden = isPegawai;
+      if (chk) {
+        if (isPegawai) {
+          chk.checked = false;
+        } else {
+          chk.checked = Boolean(state.useMasterPegawaiLookup);
+        }
+      }
+    }
+
+    function canAccessImport_() {
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.canAccessMenu === 'function') {
+        return rbac.canAccessMenu('import');
+      }
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      var code = role ? String(role.roleCode || '').toUpperCase() : '';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN' || code === 'TIM_MUKESRA';
+    }
+
+    function getCurrentRoleCode_() {
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      return role ? String(role.roleCode || '').toUpperCase() : '';
+    }
+
+    function defaultRoleForProcess_(procType, idx) {
+      if (procType === 'PENSIUN') {
+        var order = ['NOMINATIF_PENSIUN', 'SIMPEG', 'EKS_INSTANSI', 'SIASN_PEMBERHENTIAN'];
+        return order[idx] || 'CUSTOM';
+      }
+      if (procType === 'MUTASI') return 'MUTASI_EXCEL';
+      if (procType === 'KP') return 'KP_EXCEL';
+      return 'PEGAWAI_EXCEL';
+    }
+
+    function hideSection() {
+      var sec = byId('page-import-section');
+      if (sec) sec.hidden = true;
+    }
+
+    function switchTab_(tab) {
+      state.activeTab = tab;
+      var wizTab = byId('import-tab-wizard');
+      var histTab = byId('import-tab-history');
+      var wizPanel = byId('import-wizard-panel');
+      var histPanel = byId('import-history-panel');
+      if (wizTab) wizTab.className = tab === 'wizard' ? 'import-tab import-tab--active' : 'import-tab';
+      if (histTab) histTab.className = tab === 'history' ? 'import-tab import-tab--active' : 'import-tab';
+      if (wizPanel) wizPanel.hidden = tab !== 'wizard';
+      if (histPanel) histPanel.hidden = tab !== 'history';
+      if (tab === 'history') {
+        loadHistory(1).catch(function () {});
+      }
+    }
+
+    function goToStep_(stepNum) {
+      state.step = stepNum;
+      for (var i = 1; i <= 4; i++) {
+        var panel = byId('import-step-' + i);
+        var pill = byId('import-stepper-' + i);
+        if (panel) panel.hidden = i !== stepNum;
+        if (pill) {
+          var cls = 'import-step-pill';
+          if (i === stepNum) cls += ' import-step-pill--active';
+          else if (i < stepNum) cls += ' import-step-pill--done';
+          pill.className = cls;
+        }
+      }
+    }
+
+    function readU16LE_(u8, o) { return u8[o] | (u8[o + 1] << 8); }
+    function readU32LE_(u8, o) { return (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16) | (u8[o + 3] << 24)) >>> 0; }
+
+    function inflateRawBytes_(u8) {
+      if (typeof global.DecompressionStream === 'undefined' || typeof global.Response === 'undefined') {
+        return Promise.reject(new Error('DECOMPRESSION_UNAVAILABLE'));
+      }
+      var stream = new global.Blob([u8]).stream().pipeThrough(new global.DecompressionStream('deflate-raw'));
+      return new global.Response(stream).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+    }
+
+    function unzipXlsxBuffer_(arrayBuffer) {
+      var u8 = new Uint8Array(arrayBuffer);
+      if (u8.length < 30 || readU32LE_(u8, 0) !== 0x04034b50) {
+        return Promise.reject(new Error('File bukan berkas ZIP/.xlsx yang valid atau rusak.'));
+      }
+      // Cari EOCD dari belakang untuk membaca Central Directory yang akurat (termasuk data descriptor).
+      var eocd = -1;
+      for (var p = u8.length - 22; p >= Math.max(0, u8.length - 65558); p--) {
+        if (readU32LE_(u8, p) === 0x06054b50) { eocd = p; break; }
+      }
+      if (eocd === -1) return Promise.reject(new Error('Struktur ZIP/.xlsx tidak lengkap.'));
+      var cdCount = readU16LE_(u8, eocd + 10);
+      var cdOffset = readU32LE_(u8, eocd + 16);
+      var decoder = new global.TextDecoder('utf-8');
+      var tasks = [];
+      var cur = cdOffset;
+      for (var i = 0; i < cdCount; i++) {
+        if (readU32LE_(u8, cur) !== 0x02014b50) break;
+        var method = readU16LE_(u8, cur + 10);
+        var compSize = readU32LE_(u8, cur + 20);
+        var nameLen = readU16LE_(u8, cur + 28);
+        var extraLen = readU16LE_(u8, cur + 30);
+        var commentLen = readU16LE_(u8, cur + 32);
+        var localOff = readU32LE_(u8, cur + 42);
+        var name = decoder.decode(u8.subarray(cur + 46, cur + 46 + nameLen)).replace(/\\/g, '/').replace(/^\/+/, '');
+        cur += 46 + nameLen + extraLen + commentLen;
+        if (!/^xl\//i.test(name)) continue;
+        var lNameLen = readU16LE_(u8, localOff + 26);
+        var lExtraLen = readU16LE_(u8, localOff + 28);
+        var dataStart = localOff + 30 + lNameLen + lExtraLen;
+        var compSlice = u8.subarray(dataStart, dataStart + compSize);
+        (function (entryName, m, slice) {
+          if (m === 0) {
+            tasks.push(Promise.resolve([entryName.toLowerCase(), decoder.decode(slice)]));
+          } else if (m === 8) {
+            tasks.push(inflateRawBytes_(slice).then(function (raw) {
+              return [entryName.toLowerCase(), decoder.decode(raw)];
+            }));
+          }
+        })(name, method, compSlice);
+      }
+      return Promise.all(tasks).then(function (pairs) {
+        var map = {};
+        for (var j = 0; j < pairs.length; j++) map[pairs[j][0]] = pairs[j][1];
+        return map;
+      });
+    }
+
+    function excelSerialToIso_(serialStr, use1904) {
+      var days = Math.floor(Number(serialStr));
+      if (!isFinite(days) || days < 1 || days > 100000) return serialStr;
+      var epoch = use1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+      if (!use1904 && days > 0 && days < 60) epoch = Date.UTC(1899, 11, 31);
+      var dt = new Date(epoch + days * 86400000);
+      var mm = dt.getUTCMonth() + 1;
+      var dd = dt.getUTCDate();
+      return dt.getUTCFullYear() + '-' + (mm < 10 ? '0' + mm : mm) + '-' + (dd < 10 ? '0' + dd : dd);
+    }
+
+    function colRefToIdx_(ref) {
+      var letters = String(ref || '').replace(/\d+/g, '').toUpperCase();
+      var col = 0;
+      for (var i = 0; i < letters.length; i++) col = col * 26 + (letters.charCodeAt(i) - 64);
+      return col - 1;
+    }
+
+    function parseXml_(xmlText) {
+      return new global.DOMParser().parseFromString(xmlText, 'application/xml');
+    }
+
+    function parseXlsxArrayBuffer(fileName, arrayBuffer, options) {
+      var opts = options || {};
+      var headerRow = Number(opts.headerRow) || 1;
+      return unzipXlsxBuffer_(arrayBuffer).then(function (files) {
+        var wbText = files['xl/workbook.xml'];
+        if (!wbText) throw new Error('xl/workbook.xml tidak ditemukan.');
+        var wbDoc = parseXml_(wbText);
+        var wbPr = wbDoc.getElementsByTagName('workbookPr')[0];
+        var use1904 = wbPr && (wbPr.getAttribute('date1904') === '1' || wbPr.getAttribute('date1904') === 'true');
+        var relMap = {};
+        if (files['xl/_rels/workbook.xml.rels']) {
+          var relDoc = parseXml_(files['xl/_rels/workbook.xml.rels']);
+          var rels = relDoc.getElementsByTagName('Relationship');
+          for (var ri = 0; ri < rels.length; ri++) {
+            var rId = rels[ri].getAttribute('Id');
+            var tgt = (rels[ri].getAttribute('Target') || '').replace(/\\/g, '/').replace(/^\/+/, '');
+            if (rId && tgt) relMap[rId] = tgt.indexOf('xl/') === 0 ? tgt : ('xl/' + tgt.replace(/^\.\//, ''));
+          }
+        }
+        var shared = [];
+        if (files['xl/sharedstrings.xml']) {
+          var ssDoc = parseXml_(files['xl/sharedstrings.xml']);
+          var sis = ssDoc.getElementsByTagName('si');
+          for (var si = 0; si < sis.length; si++) {
+            var ts = sis[si].getElementsByTagName('t');
+            var str = '';
+            for (var ti = 0; ti < ts.length; ti++) str += ts[ti].textContent || '';
+            shared.push(str);
+          }
+        }
+        var dateStyles = {};
+        if (files['xl/styles.xml']) {
+          var stDoc = parseXml_(files['xl/styles.xml']);
+          var customDate = {};
+          var numFmts = stDoc.getElementsByTagName('numFmt');
+          for (var nf = 0; nf < numFmts.length; nf++) {
+            var id = Number(numFmts[nf].getAttribute('numFmtId'));
+            var code = (numFmts[nf].getAttribute('formatCode') || '').replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '');
+            if (isFinite(id) && /[ymd]/i.test(code)) customDate[id] = true;
+          }
+          var cellXfs = stDoc.getElementsByTagName('cellXfs')[0];
+          if (cellXfs) {
+            var xfs = cellXfs.getElementsByTagName('xf');
+            for (var xi = 0; xi < xfs.length; xi++) {
+              var fmtId = Number(xfs[xi].getAttribute('numFmtId'));
+              if (BUILTIN_DATE_FMT[fmtId] || customDate[fmtId]) dateStyles[xi] = true;
+            }
+          }
+        }
+        var sheetEls = wbDoc.getElementsByTagName('sheet');
+        var sheets = [];
+        var sheetMatrices = {};
+        for (var s = 0; s < sheetEls.length; s++) {
+          var sName = sheetEls[s].getAttribute('name') || ('Sheet' + (s + 1));
+          var sRel = sheetEls[s].getAttribute('r:id') || sheetEls[s].getAttribute('id') || '';
+          var path = (relMap[sRel] || ('xl/worksheets/sheet' + (s + 1) + '.xml')).toLowerCase();
+          var wsXml = files[path];
+          var matrix = [];
+          if (wsXml) {
+            var wsDoc = parseXml_(wsXml);
+            var rowEls = wsDoc.getElementsByTagName('row');
+            for (var r = 0; r < rowEls.length; r++) {
+              var rNum = Number(rowEls[r].getAttribute('r')) || (r + 1);
+              var cEls = rowEls[r].getElementsByTagName('c');
+              var cells = [];
+              var nextC = 0;
+              for (var c = 0; c < cEls.length; c++) {
+                var cEl = cEls[c];
+                var ref = cEl.getAttribute('r');
+                var colIdx = ref ? colRefToIdx_(ref) : nextC;
+                nextC = colIdx + 1;
+                var cType = cEl.getAttribute('t') || '';
+                var stIdx = Number(cEl.getAttribute('s'));
+                var vEl = cEl.getElementsByTagName('v')[0];
+                var rawV = vEl ? (vEl.textContent || '') : '';
+                var val = rawV;
+                if (cType === 's') val = shared[Number(rawV)] || '';
+                else if (cType === 'inlineStr') {
+                  var its = cEl.getElementsByTagName('t');
+                  val = '';
+                  for (var ii = 0; ii < its.length; ii++) val += its[ii].textContent || '';
+                } else if (cType === 'b') val = rawV === '1' ? 'TRUE' : 'FALSE';
+                else if (!cType && rawV && dateStyles[stIdx] && /^\d{1,6}(?:\.\d+)?$/.test(rawV.trim())) {
+                  val = excelSerialToIso_(rawV, use1904);
+                }
+                cells[colIdx] = String(val);
+              }
+              matrix.push({ excelRowNumber: rNum, cells: cells });
+            }
+          }
+          sheetMatrices[sName] = matrix;
+          sheets.push({ name: sName, rowCount: matrix.length });
+        }
+        var selectedSheet = opts.sheetName && sheetMatrices[opts.sheetName] ? opts.sheetName : sheets[0].name;
+        var active = sheetMatrices[selectedSheet] || [];
+        var hdrRowObj = null;
+        for (var h = 0; h < active.length; h++) {
+          if (active[h].excelRowNumber === headerRow) { hdrRowObj = active[h]; break; }
+        }
+        if (!hdrRowObj) throw new Error('Baris header ke-' + headerRow + ' tidak ditemukan pada sheet ' + selectedSheet);
+        var used = {};
+        var headers = [];
+        for (var hc = 0; hc < hdrRowObj.cells.length; hc++) {
+          var base = String(hdrRowObj.cells[hc] || '').replace(/\s+/g, ' ').trim() || ('KOLOM_' + (hc + 1));
+          var cand = base, n = 2;
+          while (used[cand.toLowerCase()]) { cand = base + ' (' + n + ')'; n++; }
+          used[cand.toLowerCase()] = true;
+          headers.push(cand);
+        }
+        var rows = [];
+        var formulaErr = 0;
+        for (var rr = 0; rr < active.length; rr++) {
+          if (active[rr].excelRowNumber <= headerRow) continue;
+          var obj = {}, hasData = false;
+          for (var cc = 0; cc < headers.length; cc++) {
+            var cv = active[rr].cells[cc] !== undefined ? String(active[rr].cells[cc]) : '';
+            if (cv.trim()) hasData = true;
+            if (FORMULA_ERRORS.indexOf(cv.trim().toUpperCase()) !== -1) formulaErr++;
+            obj[headers[cc]] = cv;
+          }
+          if (hasData) rows.push({ excelRowNumber: active[rr].excelRowNumber, values: obj });
+        }
+        return {
+          fileName: fileName,
+          sheets: sheets,
+          selectedSheet: selectedSheet,
+          sheetName: selectedSheet,
+          headerRow: headerRow,
+          headers: headers,
+          totalDataRows: rows.length,
+          formulaErrorCount: formulaErr,
+          sampleRows: rows.slice(0, 5),
+          rows: rows
+        };
+      });
+    }
+
+    function arrayBufferToBase64_(buf) {
+      var bytes = new Uint8Array(buf);
+      var bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return global.btoa(bin);
+    }
+
+    function handleFilesSelected_(fileList) {
+      setBanner_('import-step1-error', '');
+      var files = Array.prototype.slice.call(fileList || []);
+      if (!files.length) return;
+      if (state.sources.length + files.length > 6) {
+        setBanner_('import-step1-error', 'Maksimum 6 file sumber per batch import.');
+        return;
+      }
+      var chain = Promise.resolve();
+      files.forEach(function (file) {
+        chain = chain.then(function () {
+          var ext = (file.name.split('.').pop() || '').toLowerCase();
+          if (ext !== 'xlsx') throw new Error('File "' + file.name + '" ditolak: hanya format .xlsx yang didukung.');
+          if (!file.size) throw new Error('File "' + file.name + '" kosong.');
+          if (file.size > MAX_FILE_BYTES) throw new Error('File "' + file.name + '" melebihi batas 25 MB.');
+          return file.arrayBuffer().then(function (ab) {
+            return parseXlsxArrayBuffer(file.name, ab, { headerRow: 1 }).catch(function (err) {
+              if (err && err.message === 'DECOMPRESSION_UNAVAILABLE' && global.MukesraAPI) {
+                return global.MukesraAPI.request('parseImportFile', {
+                  processType: state.processType,
+                  fileName: file.name,
+                  base64Content: arrayBufferToBase64_(ab),
+                  headerRow: 1
+                }).then(function (r) { return r.data; });
+              }
+              throw err;
+            }).then(function (parsed) {
+              var srcId = 'SRC-' + (state.sources.length + 1);
+              var lowerName = String(file.name || '').toLowerCase();
+              var isEnrichFile = state.sources.length > 0 && /eks|instansi|asal|simpeg|siasn/.test(lowerName);
+              var sRole = isEnrichFile && /eks|instansi|asal/.test(lowerName)
+                ? 'EKS_INSTANSI'
+                : defaultRoleForProcess_(state.processType, state.sources.length);
+              parsed.sourceId = srcId;
+              parsed.sourceRole = sRole;
+              parsed.sourceMode = (state.sources.length === 0) ? 'PRIMARY' : ((state.processType === 'PEGAWAI' || isEnrichFile) ? 'ENRICHMENT' : 'PRIMARY');
+              parsed.priorityOrder = state.sources.length + 1;
+              parsed._rawBuffer = ab;
+              state.sources.push(parsed);
+              state.mappings[srcId] = autoSuggestLocal_(parsed.headers, state.processType, sRole);
+              syncChecklistFromMappings_();
+            });
+          });
+        });
+      });
+      if (global.MukesraLoading) global.MukesraLoading.show('Membaca file Excel...');
+      chain.then(function () {
+        if (global.MukesraLoading) global.MukesraLoading.hide();
+        renderSourcesList_();
+      }).catch(function (err) {
+        if (global.MukesraLoading) global.MukesraLoading.hide();
+        setBanner_('import-step1-error', (err && err.message) || 'Gagal membaca file Excel.');
+      });
+    }
+
+    function autoSuggestLocal_(headers, procType, sRole) {
+      var entity = state.targetEntities[procType];
+      var map = {};
+      var used = {};
+      var fields = entity && Array.isArray(entity.fields) ? entity.fields : [];
+      var aliases = {
+        nip: ['nip', 'nip baru', 'nip18', 'nip pegawai', 'nomor induk pegawai'],
+        nama: ['nama', 'nama lengkap', 'nama pegawai', 'nama pns'],
+        no_hp: ['no hp', 'nomor hp', 'hp', 'telepon', 'no telp', 'whatsapp'],
+        email: ['email', 'email dinas', 'surel'],
+        jabatan: ['jabatan', 'nama jabatan', 'jabatan terakhir'],
+        pangkat_golongan: ['pangkat golongan', 'pangkat', 'golongan', 'gol ruang'],
+        tmt_golongan: ['tmt golongan', 'tmt gol', 'tmt pangkat'],
+        tgl_pensiun_simpeg: ['tgl pensiun simpeg', 'tanggal pensiun', 'estimasi pensiun'],
+        jenis_pemberhentian: ['jenis pemberhentian', 'jenis pensiun', 'alasan berhenti'],
+        tmt_pensiun: ['tmt pensiun', 'tmt'],
+        instansi_asal: ['instansi asal', 'instansi asal sebelum brin', 'eks instansi', 'instansi lama'],
+        instansi_penerima: ['instansi penerima', 'instansi tujuan', 'tujuan mutasi'],
+        unit_kerja: ['unit kerja', 'nama satker', 'satker', 'satuan kerja'],
+        unit_kerja_existing: ['unit kerja existing', 'unit kerja', 'nama satker', 'satker'],
+        unor: ['unor', 'unit organisasi', 'nama unor'],
+        lksdm: ['lksdm', 'kawasan sdm', 'kode lksdm', 'layanan kawasan sdm'],
+        status_kepegawaian: ['status kepegawaian', 'kedudukan hukum', 'status pegawai'],
+        no_sk_pensiun: ['no sk pensiun', 'no sk', 'nomor sk'],
+        tmt_mutasi: ['tmt mutasi', 'tmt'],
+        sk_mutasi_url: ['dokumen sk mutasi', 'sk mutasi url', 'link sk mutasi', 'url sk'],
+        tmt_kp: ['tmt kp', 'tmt'],
+        no_sk_kp: ['no sk kp', 'no sk'],
+        keterangan: ['keterangan', 'ket', 'catatan']
+      };
+      for (var i = 0; i < headers.length; i++) {
+        var h = headers[i];
+        var norm = String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        var match = '';
+        for (var f = 0; f < fields.length; f++) {
+          var fn = fields[f].name;
+          if (used[fn]) continue;
+          if (procType === 'PENSIUN' && sRole === 'SIMPEG' && fn === 'tmt_pensiun') continue;
+          var list = aliases[fn] || [fn.replace(/_/g, ' ')];
+          if (norm === fn.replace(/_/g, ' ') || list.indexOf(norm) !== -1) {
+            match = fn;
+            break;
+          }
+        }
+        map[h] = match;
+        if (match) used[match] = true;
+      }
+      return map;
+    }
+
+    function reindexSourcePriorities_() {
+      var pRank = 0;
+      for (var i = 0; i < state.sources.length; i++) {
+        var s = state.sources[i];
+        s.priorityOrder = i + 1;
+        if ((s.sourceMode || 'PRIMARY') === 'PRIMARY') {
+          pRank += 1;
+          s._primaryRank = pRank;
+        } else {
+          s._primaryRank = 0;
+        }
+      }
+    }
+
+    function updateSourceCardsMetaInPlace_(box) {
+      if (!box || !box.querySelectorAll) return;
+      var cards = box.querySelectorAll('.import-source-card');
+      for (var i = 0; i < state.sources.length; i++) {
+        var src = state.sources[i];
+        var card = null;
+        for (var c = 0; c < cards.length; c++) {
+          if (cards[c].getAttribute && cards[c].getAttribute('data-source-id') === src.sourceId) {
+            card = cards[c];
+            break;
+          }
+        }
+        if (!card) continue;
+        var titleEl = card.querySelector ? card.querySelector('.import-source-card__title') : null;
+        if (titleEl) titleEl.textContent = (i + 1) + '. ' + src.fileName;
+        var badgeEl = card.querySelector ? card.querySelector('.import-priority-badge') : null;
+        if (badgeEl) {
+          if ((src.sourceMode || 'PRIMARY') === 'PRIMARY') {
+            badgeEl.className = 'import-priority-badge import-priority-badge--primary';
+            badgeEl.textContent = src._primaryRank === 1 ? 'PRIMARY #1 (Prioritas Utama)' : ('PRIMARY #' + src._primaryRank);
+          } else {
+            badgeEl.className = 'import-priority-badge import-priority-badge--support';
+            badgeEl.textContent = 'PENDUKUNG (Lookup)';
+          }
+        }
+        var upBtn = card.querySelector ? card.querySelector('[data-move="up"]') : null;
+        var downBtn = card.querySelector ? card.querySelector('[data-move="down"]') : null;
+        if (upBtn) upBtn.disabled = i === 0;
+        if (downBtn) downBtn.disabled = i === state.sources.length - 1;
+      }
+    }
+
+    function moveSource(idx, delta) {
+      var targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= state.sources.length) return;
+      var movingId = state.sources[idx].sourceId;
+      var tmp = state.sources[idx];
+      state.sources[idx] = state.sources[targetIdx];
+      state.sources[targetIdx] = tmp;
+      reindexSourcePriorities_();
+
+      var box = byId('import-sources-list');
+      preserveScroll_(byId('page-import-section'), function () {
+        if (box && typeof box.insertBefore === 'function' && typeof box.querySelectorAll === 'function') {
+          var cards = box.querySelectorAll('.import-source-card');
+          var cardById = {};
+          for (var c = 0; c < cards.length; c++) {
+            var sid = cards[c].getAttribute ? cards[c].getAttribute('data-source-id') : '';
+            if (sid) cardById[sid] = cards[c];
+          }
+          var allMatched = state.sources.every(function (s) { return Boolean(cardById[s.sourceId]); });
+          if (allMatched) {
+            for (var i = 0; i < state.sources.length; i++) {
+              box.appendChild(cardById[state.sources[i].sourceId]);
+            }
+            updateSourceCardsMetaInPlace_(box);
+            flashEl_(cardById[movingId], 'import-highlight-flash', 800);
+            return;
+          }
+        }
+        renderSourcesList_();
+        if (box && typeof box.querySelector === 'function') {
+          var movedCard = box.querySelector('[data-source-id="' + movingId + '"]');
+          if (movedCard) flashEl_(movedCard, 'import-highlight-flash', 800);
+        }
+      });
+    }
+
+    function renderSourcesList_() {
+      var box = byId('import-sources-list');
+      var nextBtn = byId('import-btn-to-step2');
+      var d = doc_();
+      if (!box || !d) return;
+      preserveScroll_(byId('page-import-section'), function () {
+      reindexSourcePriorities_();
+      clearEl_(box);
+      if (nextBtn) nextBtn.disabled = state.sources.length === 0;
+
+      state.sources.forEach(function (src) {
+        var idx = state.sources.indexOf(src);
+        var card = d.createElement('div');
+        card.className = 'import-source-card';
+        card.setAttribute('data-source-id', src.sourceId);
+
+        var hdr = d.createElement('div');
+        hdr.className = 'import-source-card__header';
+        var titleWrap = d.createElement('div');
+        var t = d.createElement('h4');
+        t.className = 'import-source-card__title';
+        t.textContent = (idx + 1) + '. ' + src.fileName;
+        var m = d.createElement('div');
+        m.className = 'import-source-card__meta';
+        m.textContent = 'Sheet: ' + src.sheetName + ' · ' + src.totalDataRows + ' baris · ' + src.headers.length + ' kolom'
+          + (src.formulaErrorCount ? (' · ' + src.formulaErrorCount + ' formula error') : '');
+        titleWrap.appendChild(t);
+        titleWrap.appendChild(m);
+        hdr.appendChild(titleWrap);
+
+        var ctrlWrap = d.createElement('div');
+        ctrlWrap.className = 'import-priority-controls';
+        var prioBadge = d.createElement('span');
+        if ((src.sourceMode || 'PRIMARY') === 'PRIMARY') {
+          prioBadge.className = 'import-priority-badge import-priority-badge--primary';
+          prioBadge.textContent = src._primaryRank === 1 ? 'PRIMARY #1 (Prioritas Utama)' : ('PRIMARY #' + src._primaryRank);
+        } else {
+          prioBadge.className = 'import-priority-badge import-priority-badge--support';
+          prioBadge.textContent = 'PENDUKUNG (Lookup)';
+        }
+        ctrlWrap.appendChild(prioBadge);
+
+        var upBtn = d.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        upBtn.setAttribute('data-move', 'up');
+        upBtn.textContent = '\u2191 Naik';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', function () {
+          var ci = state.sources.indexOf(src);
+          if (ci !== -1) moveSource(ci, -1);
+        });
+        ctrlWrap.appendChild(upBtn);
+
+        var downBtn = d.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        downBtn.setAttribute('data-move', 'down');
+        downBtn.textContent = '\u2193 Turun';
+        downBtn.disabled = idx === state.sources.length - 1;
+        downBtn.addEventListener('click', function () {
+          var ci = state.sources.indexOf(src);
+          if (ci !== -1) moveSource(ci, 1);
+        });
+        ctrlWrap.appendChild(downBtn);
+
+        var rmBtn = d.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+        rmBtn.textContent = 'Hapus';
+        rmBtn.addEventListener('click', function () {
+          var ci = state.sources.indexOf(src);
+          delete state.mappings[src.sourceId];
+          delete state.sourceDefaults[src.sourceId];
+          delete state.autoBupSuggestedBySource[src.sourceId];
+          if (ci !== -1) state.sources.splice(ci, 1);
+          syncChecklistFromMappings_();
+          renderSourcesList_();
+        });
+        ctrlWrap.appendChild(rmBtn);
+        hdr.appendChild(ctrlWrap);
+        card.appendChild(hdr);
+
+        var grid = d.createElement('div');
+        grid.className = 'ui-form-grid';
+
+        var roleField = d.createElement('div');
+        roleField.className = 'ui-field';
+        var roleLbl = d.createElement('label');
+        roleLbl.className = 'ui-label';
+        roleLbl.textContent = 'Peran Sumber Data';
+        var roleSel = d.createElement('select');
+        roleSel.className = 'ui-select';
+        DEFAULT_SOURCE_ROLES.forEach(function (opt) {
+          var o = d.createElement('option');
+          o.value = opt.value;
+          o.textContent = opt.label;
+          if (src.sourceRole === opt.value) o.selected = true;
+          roleSel.appendChild(o);
+        });
+        roleSel.addEventListener('change', function () {
+          src.sourceRole = roleSel.value;
+          state.mappings[src.sourceId] = autoSuggestLocal_(src.headers, state.processType, src.sourceRole);
+          applyProfileDefaultSuggestion_(src);
+          syncChecklistFromMappings_();
+          flashEl_(card, 'import-highlight-flash', 700);
+        });
+        roleField.appendChild(roleLbl);
+        roleField.appendChild(roleSel);
+        grid.appendChild(roleField);
+
+        var modeField = d.createElement('div');
+        modeField.className = 'ui-field';
+        var modeLbl = d.createElement('label');
+        modeLbl.className = 'ui-label';
+        modeLbl.textContent = 'Status File (Prioritas)';
+        var modeSel = d.createElement('select');
+        modeSel.className = 'ui-select';
+        [
+          { value: 'PRIMARY', label: 'PRIMARY (File Dasar — menentukan jumlah baris)' },
+          { value: 'ENRICHMENT', label: 'PENDUKUNG (Lookup — hanya isi kolom kosong)' }
+        ].forEach(function (opt) {
+          var mo = d.createElement('option');
+          mo.value = opt.value;
+          mo.textContent = opt.label;
+          if ((src.sourceMode || 'PRIMARY') === opt.value) mo.selected = true;
+          modeSel.appendChild(mo);
+        });
+        modeSel.addEventListener('change', function () {
+          src.sourceMode = modeSel.value;
+          reindexSourcePriorities_();
+          updateSourceCardsMetaInPlace_(box);
+          flashEl_(card, 'import-highlight-flash', 700);
+        });
+        modeField.appendChild(modeLbl);
+        modeField.appendChild(modeSel);
+        grid.appendChild(modeField);
+
+        if (Array.isArray(src.sheets) && src.sheets.length > 1) {
+          var shField = d.createElement('div');
+          shField.className = 'ui-field';
+          var shLbl = d.createElement('label');
+          shLbl.className = 'ui-label';
+          shLbl.textContent = 'Pilih Sheet';
+          var shSel = d.createElement('select');
+          shSel.className = 'ui-select';
+          src.sheets.forEach(function (sh) {
+            var so = d.createElement('option');
+            so.value = sh.name;
+            so.textContent = sh.name + ' (' + sh.rowCount + ' baris)';
+            if (src.sheetName === sh.name) so.selected = true;
+            shSel.appendChild(so);
+          });
+          shSel.addEventListener('change', function () {
+            if (src._rawBuffer) {
+              var ci = state.sources.indexOf(src);
+              parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: shSel.value, headerRow: src.headerRow || 1 }).then(function (re) {
+                re.sourceId = src.sourceId;
+                re.sourceRole = src.sourceRole;
+                re.sourceMode = src.sourceMode;
+                re.priorityOrder = src.priorityOrder;
+                re._rawBuffer = src._rawBuffer;
+                if (ci !== -1) state.sources[ci] = re;
+                state.mappings[src.sourceId] = autoSuggestLocal_(re.headers, state.processType, re.sourceRole);
+                syncChecklistFromMappings_();
+                preserveScroll_(byId('page-import-section'), function () { renderSourcesList_(); });
+              }).catch(function (e) { setBanner_('import-step1-error', e.message); });
+            }
+          });
+          shField.appendChild(shLbl);
+          shField.appendChild(shSel);
+          grid.appendChild(shField);
+        }
+
+        var hdrField = d.createElement('div');
+        hdrField.className = 'ui-field';
+        var hdrLbl = d.createElement('label');
+        hdrLbl.className = 'ui-label';
+        hdrLbl.textContent = 'Baris Header (1-25)';
+        var hdrInp = d.createElement('input');
+        hdrInp.type = 'number';
+        hdrInp.className = 'ui-input';
+        hdrInp.min = '1';
+        hdrInp.max = '25';
+        hdrInp.value = String(src.headerRow || 1);
+        hdrInp.addEventListener('change', function () {
+          var newRow = Number(hdrInp.value) || 1;
+          if (src._rawBuffer) {
+            var ci = state.sources.indexOf(src);
+            parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: src.sheetName, headerRow: newRow }).then(function (re) {
+              re.sourceId = src.sourceId;
+              re.sourceRole = src.sourceRole;
+              re.sourceMode = src.sourceMode;
+              re.priorityOrder = src.priorityOrder;
+              re._rawBuffer = src._rawBuffer;
+              if (ci !== -1) state.sources[ci] = re;
+              state.mappings[src.sourceId] = autoSuggestLocal_(re.headers, state.processType, re.sourceRole);
+              syncChecklistFromMappings_();
+              preserveScroll_(byId('page-import-section'), function () { renderSourcesList_(); });
+            }).catch(function (e) { setBanner_('import-step1-error', e.message); });
+          }
+        });
+        hdrField.appendChild(hdrLbl);
+        hdrField.appendChild(hdrInp);
+        grid.appendChild(hdrField);
+        card.appendChild(grid);
+
+        if (src.sampleRows && src.sampleRows.length > 0) {
+          var wrap = d.createElement('div');
+          wrap.className = 'import-diff-wrap';
+          var tbl = d.createElement('table');
+          tbl.className = 'import-diff-table';
+          var thead = d.createElement('thead');
+          var trh = d.createElement('tr');
+          var showCols = src.headers.slice(0, 6);
+          showCols.forEach(function (col) {
+            var th = d.createElement('th');
+            th.textContent = col;
+            trh.appendChild(th);
+          });
+          thead.appendChild(trh);
+          tbl.appendChild(thead);
+          var tb = d.createElement('tbody');
+          src.sampleRows.slice(0, 3).forEach(function (sr) {
+            var tr = d.createElement('tr');
+            showCols.forEach(function (col) {
+              var td = d.createElement('td');
+              td.textContent = (sr.values && sr.values[col] !== undefined) ? String(sr.values[col]) : '';
+              tr.appendChild(td);
+            });
+            tb.appendChild(tr);
+          });
+          tbl.appendChild(tb);
+          wrap.appendChild(tbl);
+          card.appendChild(wrap);
+        }
+
+        box.appendChild(card);
+      });
+      });
+    }
+
+    function loadPresetsAndEntities_() {
+      if (!global.MukesraAPI || typeof global.MukesraAPI.request !== 'function') return Promise.resolve();
+      return global.MukesraAPI.request('listImportMappingPresets', { processType: state.processType }).then(function (res) {
+        if (res && res.data) {
+          state.presets = res.data.presets || [];
+          state.targetEntities = res.data.targetEntities || {};
+          if (res.data.dbPegawaiSourceId) state.dbPegawaiSourceId = res.data.dbPegawaiSourceId;
+          if (res.data.masterPegawaiLookupMap) state.masterPegawaiLookupMap = res.data.masterPegawaiLookupMap;
+          if (res.data.staticDefaultFields) state.staticDefaultFields = res.data.staticDefaultFields;
+          renderPresetSelect_();
+          if (state.sources.length > 0) {
+            var recomputed = false;
+            state.sources.forEach(function (src) {
+              var curMap = state.mappings[src.sourceId] || {};
+              var hasAnyMapped = Object.keys(curMap).some(function (k) { return Boolean(curMap[k]); });
+              if (!hasAnyMapped) {
+                state.mappings[src.sourceId] = autoSuggestLocal_(src.headers, state.processType, src.sourceRole);
+                recomputed = true;
+              }
+            });
+            if (recomputed) {
+              syncChecklistFromMappings_();
+              if (state.step === 2) {
+                preserveScroll_(byId('page-import-section'), function () { renderMappingStep_(); });
+              }
+            }
+          }
+        }
+      }).catch(function () {});
+    }
+
+    function renderPresetSelect_() {
+      var sel = byId('import-preset-select');
+      var d = doc_();
+      if (!sel || !d) return;
+      clearEl_(sel);
+      var def = d.createElement('option');
+      def.value = '';
+      def.textContent = '-- Pilih Preset Mapping --';
+      sel.appendChild(def);
+      state.presets.forEach(function (p) {
+        var o = d.createElement('option');
+        o.value = p.presetId;
+        o.textContent = p.name;
+        sel.appendChild(o);
+      });
+    }
+
+    function getTargetFieldsList_() {
+      var entity = state.targetEntities[state.processType];
+      return (entity && Array.isArray(entity.fields)) ? entity.fields : [];
+    }
+
+    function getPrimaryTargetFieldsList_() {
+      return getTargetFieldsList_().filter(function (f) { return f.isPrimary !== false; });
+    }
+
+    function getExtraTargetFieldsList_() {
+      return getTargetFieldsList_().filter(function (f) { return f.isPrimary === false; });
+    }
+
+    function syncChecklistFromMappings_() {
+      var fields = getTargetFieldsList_();
+      var lookupMap = getLookupMapForProcess_(state.processType);
+      var nextSelected = {};
+      var nextPrefs = {};
+      state.sources.forEach(function (src) {
+        applyProfileDefaultSuggestion_(src);
+      });
+      fields.forEach(function (f) {
+        var fName = f.name;
+        var prefsForField = {};
+        var anyMapped = false;
+        var anyDefault = false;
+        state.sources.forEach(function (src) {
+          var sDefVal = (state.sourceDefaults[src.sourceId] && String(state.sourceDefaults[src.sourceId][fName] || '').trim()) || '';
+          var hasSrcStaticDef = Boolean(fName !== 'nip' && sDefVal !== '');
+          var sMap = state.mappings[src.sourceId] || {};
+          var matchedHdr = '';
+          if (!hasSrcStaticDef) {
+            var keys = Object.keys(sMap);
+            for (var k = 0; k < keys.length; k++) {
+              if (sMap[keys[k]] === fName && src.headers.indexOf(keys[k]) !== -1) {
+                matchedHdr = keys[k];
+                break;
+              }
+            }
+          }
+          prefsForField[src.sourceId] = { enabled: Boolean(matchedHdr), header: matchedHdr };
+          if (matchedHdr) anyMapped = true;
+          if (sDefVal !== '') {
+            anyDefault = true;
+          }
+        });
+        var canDbLookup = Boolean(state.processType !== 'PEGAWAI' && lookupMap[fName]);
+        if (canDbLookup) {
+          prefsForField[state.dbPegawaiSourceId] = { enabled: Boolean(state.useMasterPegawaiLookup) };
+        }
+        nextSelected[fName] = anyMapped || anyDefault || fName === 'nip' || (canDbLookup && Boolean(state.useMasterPegawaiLookup));
+        nextPrefs[fName] = prefsForField;
+      });
+      state.selectedFields = nextSelected;
+      state.fieldSourcePrefs = nextPrefs;
+    }
+
+    function hasActiveStaticDefault_(sourceId, fieldName) {
+      if (fieldName === 'nip') return false;
+      var srcDef = state.sourceDefaults && state.sourceDefaults[sourceId];
+      if (!srcDef || typeof srcDef !== 'object') return false;
+      return String(srcDef[fieldName] === undefined || srcDef[fieldName] === null ? '' : srcDef[fieldName]).trim() !== '';
+    }
+
+    function detectSourceColumnCollisions_() {
+      var collisions = [];
+      var fields = getTargetFieldsList_();
+      state.sources.forEach(function (src) {
+        var hdrToFields = {};
+        fields.forEach(function (f) {
+          var fName = f.name;
+          if (!state.selectedFields[fName] && fName !== 'nip') return;
+          if (hasActiveStaticDefault_(src.sourceId, fName)) return;
+          var prefs = state.fieldSourcePrefs[fName] || {};
+          var entry = prefs[src.sourceId];
+          if (entry && entry.enabled && entry.header) {
+            if (!hdrToFields[entry.header]) hdrToFields[entry.header] = [];
+            hdrToFields[entry.header].push(fName);
+          }
+        });
+        Object.keys(hdrToFields).forEach(function (hdr) {
+          if (hdrToFields[hdr].length > 1) {
+            collisions.push({
+              sourceId: src.sourceId,
+              fileName: src.fileName,
+              header: hdr,
+              fields: hdrToFields[hdr]
+            });
+          }
+        });
+      });
+      return collisions;
+    }
+
+    function buildTargetMappingsPayload_() {
+      var out = {};
+      var fields = getTargetFieldsList_();
+      state.sources.forEach(function (src) {
+        var tMap = {};
+        fields.forEach(function (f) {
+          var fName = f.name;
+          if (!state.selectedFields[fName] && fName !== 'nip') return;
+          if (hasActiveStaticDefault_(src.sourceId, fName)) return;
+          var prefs = state.fieldSourcePrefs[fName] || {};
+          var entry = prefs[src.sourceId];
+          if (entry && entry.enabled && entry.header) {
+            tMap[fName] = entry.header;
+          }
+        });
+        out[src.sourceId] = tMap;
+      });
+      return out;
+    }
+
+    function syncMappingsFromChecklist_() {
+      var nextMaps = {};
+      state.sources.forEach(function (src) {
+        nextMaps[src.sourceId] = {};
+      });
+      var fields = getTargetFieldsList_();
+      // Petakan field non-NIP terlebih dahulu, abaikan field yang memiliki nilai statis aktif.
+      fields.forEach(function (f) {
+        var fName = f.name;
+        if (fName === 'nip') return;
+        if (!state.selectedFields[fName]) return;
+        var prefs = state.fieldSourcePrefs[fName] || {};
+        state.sources.forEach(function (src) {
+          if (hasActiveStaticDefault_(src.sourceId, fName)) return;
+          var entry = prefs[src.sourceId];
+          if (entry && entry.enabled && entry.header) {
+            nextMaps[src.sourceId][entry.header] = fName;
+          }
+        });
+      });
+      // Pastikan mapping NIP tidak pernah tertimpa secara diam-diam oleh field lain.
+      var nipPrefs = state.fieldSourcePrefs.nip || {};
+      state.sources.forEach(function (src) {
+        var nipEntry = nipPrefs[src.sourceId];
+        if (nipEntry && nipEntry.enabled && nipEntry.header) {
+          nextMaps[src.sourceId][nipEntry.header] = 'nip';
+        }
+      });
+      state.mappings = nextMaps;
+    }
+
+    function isTargetFieldMapped_(fieldName) {
+      if (!state.selectedFields[fieldName]) return false;
+      var prefs = state.fieldSourcePrefs[fieldName] || {};
+      for (var i = 0; i < state.sources.length; i++) {
+        var sId = state.sources[i].sourceId;
+        var e = prefs[sId];
+        if (e && e.enabled && e.header) return true;
+        if (state.sourceDefaults[sId] && String(state.sourceDefaults[sId][fieldName] || '').trim() !== '') {
+          return true;
+        }
+      }
+      var lookupMap = getLookupMapForProcess_(state.processType);
+      if (state.processType !== 'PEGAWAI' && lookupMap[fieldName]) {
+        var dbPref = prefs[state.dbPegawaiSourceId];
+        if (dbPref && dbPref.enabled) return true;
+      }
+      return false;
+    }
+
+    function updateChecklistSummary_() {
+      var sumEl = byId('import-checklist-summary');
+      var fields = getPrimaryTargetFieldsList_();
+      var mappedCount = 0;
+      fields.forEach(function (f) {
+        if (isTargetFieldMapped_(f.name)) mappedCount += 1;
+      });
+      if (sumEl) {
+        sumEl.textContent = mappedCount + ' / ' + fields.length + ' kolom utama database terpetakan'
+          + (state.importMode === 'UPDATE' && state.syncExistingOnly ? ' (Mode Update Parsial aktif)' : '');
+        sumEl.className = (fields.length > 0 && mappedCount === fields.length)
+          ? 'import-checklist-summary import-checklist-summary--complete'
+          : 'import-checklist-summary';
+      }
+    }
+
+    function renderMappingStep_() {
+      var container = byId('import-mapping-container');
+      var d = doc_();
+      if (!container || !d) return;
+      clearEl_(container);
+      setBanner_('import-step2-error', '');
+      var fields = getTargetFieldsList_();
+
+      state.sources.forEach(function (src) {
+        if (!state.mappings[src.sourceId]) {
+          state.mappings[src.sourceId] = autoSuggestLocal_(src.headers, state.processType, src.sourceRole);
+        }
+      });
+      var missingNipPref = state.sources.some(function (src) {
+        return !state.fieldSourcePrefs.nip || !state.fieldSourcePrefs.nip[src.sourceId];
+      });
+      if ((Object.keys(state.fieldSourcePrefs).length === 0 || missingNipPref) && fields.length > 0) {
+        syncChecklistFromMappings_();
+      }
+      reindexSourcePriorities_();
+
+      var pickRowRefs = [];
+      var refreshCollisionWarnings_ = function () {
+        var collisions = detectSourceColumnCollisions_();
+        var conflictMap = {};
+        collisions.forEach(function (c) {
+          c.fields.forEach(function (fn) {
+            conflictMap[c.sourceId + '::' + fn] = c;
+          });
+        });
+        pickRowRefs.forEach(function (ref) {
+          var key = ref.sourceId + '::' + ref.fieldName;
+          var hit = conflictMap[key];
+          var cls = 'import-source-pick-row';
+          if (ref.staticLocked) cls += ' import-source-pick-row--static-active';
+          if (hit) {
+            cls += ' import-source-pick-row--conflict';
+            ref.warnEl.textContent = 'Konflik: kolom "' + hit.header + '" juga dipakai untuk field: '
+              + hit.fields.filter(function (x) { return x !== ref.fieldName; }).join(', ')
+              + '. Pilih kolom berbeda atau aktifkan nilai statis.';
+            ref.warnEl.hidden = false;
+          } else {
+            ref.warnEl.textContent = '';
+            ref.warnEl.hidden = true;
+          }
+          ref.pickBox.className = cls;
+        });
+        if (collisions.length > 0) {
+          var first = collisions[0];
+          setBanner_('import-step2-error', 'Bentrok kolom sumber: "' + first.header + '" pada "' + first.fileName
+            + '" dipetakan ke lebih dari satu field target (' + first.fields.join(', ') + ').');
+        } else {
+          setBanner_('import-step2-error', '');
+        }
+      };
+
+      var list = d.createElement('div');
+      list.className = 'import-target-list';
+      var primaryFields = getPrimaryTargetFieldsList_();
+      var extraFields = getExtraTargetFieldsList_();
+      var fieldsToRender = state.showExtraFields ? primaryFields.concat(extraFields) : primaryFields;
+
+      fieldsToRender.forEach(function (f) {
+        var fName = f.name;
+        var mapped = isTargetFieldMapped_(fName);
+        var card = d.createElement('div');
+        card.className = mapped
+          ? 'import-target-field import-target-field--mapped'
+          : 'import-target-field import-target-field--active';
+        card.setAttribute('data-target-field', fName);
+
+        var head = d.createElement('div');
+        head.className = 'import-target-field__head';
+
+        var titleLbl = d.createElement('label');
+        titleLbl.className = 'import-target-field__title';
+        var tgtChk = d.createElement('input');
+        tgtChk.type = 'checkbox';
+        tgtChk.checked = Boolean(state.selectedFields[fName]);
+        if (fName === 'nip') {
+          tgtChk.checked = true;
+          tgtChk.disabled = true;
+        }
+        tgtChk.addEventListener('change', function () {
+          state.selectedFields[fName] = tgtChk.checked;
+          syncMappingsFromChecklist_();
+          var nowMapped = isTargetFieldMapped_(fName);
+          card.className = nowMapped
+            ? 'import-target-field import-target-field--mapped'
+            : 'import-target-field import-target-field--active';
+          stBadge.textContent = nowMapped ? 'Terpetakan' : 'Belum Dipetakan';
+          updateChecklistSummary_();
+          refreshCollisionWarnings_();
+        });
+        titleLbl.appendChild(tgtChk);
+
+        var lblText = d.createElement('span');
+        var reqMark = (fName === 'nip' || (state.importMode !== 'UPDATE' && !state.syncExistingOnly && f.required)) ? ' *' : '';
+        lblText.textContent = f.label + ' (' + fName + ')' + reqMark;
+        titleLbl.appendChild(lblText);
+        head.appendChild(titleLbl);
+
+        var stBadge = d.createElement('span');
+        stBadge.className = mapped ? 'import-status-badge import-status-badge--committed' : 'import-status-badge import-status-badge--new';
+        stBadge.textContent = mapped ? 'Terpetakan' : 'Belum Dipetakan';
+        head.appendChild(stBadge);
+        card.appendChild(head);
+
+        var srcGrid = d.createElement('div');
+        srcGrid.className = 'import-target-field__sources';
+
+        if (!state.fieldSourcePrefs[fName]) state.fieldSourcePrefs[fName] = {};
+
+        state.sources.forEach(function (src) {
+          if (!state.fieldSourcePrefs[fName][src.sourceId]) {
+            state.fieldSourcePrefs[fName][src.sourceId] = { enabled: false, header: '' };
+          }
+          var pref = state.fieldSourcePrefs[fName][src.sourceId];
+          var staticCfg = getStaticDefaultConfig_(fName);
+          var curDefVal = (staticCfg && state.sourceDefaults[src.sourceId])
+            ? String(state.sourceDefaults[src.sourceId][fName] || '')
+            : '';
+          var hasStaticDef = Boolean(staticCfg && curDefVal.trim() !== '');
+          if (hasStaticDef || (pref.header && src.headers.indexOf(pref.header) === -1)) {
+            pref.header = '';
+            pref.enabled = false;
+          }
+
+          var pickBox = d.createElement('div');
+          pickBox.className = hasStaticDef
+            ? 'import-source-pick-row import-source-pick-row--static-active'
+            : 'import-source-pick-row';
+
+          var srcChkLbl = d.createElement('label');
+          var srcChk = d.createElement('input');
+          srcChk.type = 'checkbox';
+          srcChk.checked = Boolean(pref.enabled) && !hasStaticDef;
+          srcChk.disabled = hasStaticDef;
+          srcChkLbl.appendChild(srcChk);
+          var modeTag = (src.sourceMode || 'PRIMARY') === 'PRIMARY'
+            ? ('PRIMARY #' + (src._primaryRank || src.priorityOrder || 1))
+            : 'PENDUKUNG';
+          var spanSrc = d.createElement('span');
+          spanSrc.textContent = ' ' + src.fileName + ' [' + modeTag + ']';
+          srcChkLbl.appendChild(spanSrc);
+          pickBox.appendChild(srcChkLbl);
+
+          var hdrSel = d.createElement('select');
+          hdrSel.className = 'ui-select';
+          var ig = d.createElement('option');
+          ig.value = '';
+          ig.textContent = '— Tidak Dipetakan —';
+          ig.selected = !pref.header;
+          hdrSel.appendChild(ig);
+          src.headers.forEach(function (h) {
+            var o = d.createElement('option');
+            o.value = h;
+            o.textContent = h;
+            if (pref.header === h) o.selected = true;
+            hdrSel.appendChild(o);
+          });
+          hdrSel.value = pref.header || '';
+          hdrSel.disabled = hasStaticDef;
+
+          var warnEl = d.createElement('div');
+          warnEl.className = 'import-source-conflict-warn';
+          warnEl.hidden = true;
+          var pickRef = { sourceId: src.sourceId, fieldName: fName, pickBox: pickBox, warnEl: warnEl, staticLocked: hasStaticDef };
+          pickRowRefs.push(pickRef);
+
+          var setExcelPickerLocked_ = function (locked) {
+            pickRef.staticLocked = Boolean(locked);
+            if (locked) {
+              pref.header = '';
+              pref.enabled = false;
+              srcChk.checked = false;
+              srcChk.disabled = true;
+              hdrSel.value = '';
+              hdrSel.disabled = true;
+            } else {
+              srcChk.disabled = false;
+              hdrSel.disabled = false;
+            }
+          };
+
+          var refreshCardState_ = function () {
+            syncMappingsFromChecklist_();
+            var nowMapped = isTargetFieldMapped_(fName);
+            card.className = nowMapped
+              ? 'import-target-field import-target-field--mapped'
+              : 'import-target-field import-target-field--active';
+            stBadge.className = nowMapped ? 'import-status-badge import-status-badge--committed' : 'import-status-badge import-status-badge--new';
+            stBadge.textContent = nowMapped ? 'Terpetakan' : 'Belum Dipetakan';
+            updateChecklistSummary_();
+            refreshCollisionWarnings_();
+          };
+
+          srcChk.addEventListener('change', function () {
+            if (pickRef.staticLocked) {
+              srcChk.checked = false;
+              return;
+            }
+            pref.enabled = srcChk.checked;
+            if (pref.enabled && pref.header) {
+              state.selectedFields[fName] = true;
+              tgtChk.checked = true;
+            }
+            refreshCardState_();
+          });
+
+          hdrSel.addEventListener('change', function () {
+            if (pickRef.staticLocked) {
+              hdrSel.value = '';
+              return;
+            }
+            pref.header = hdrSel.value;
+            pref.enabled = Boolean(hdrSel.value);
+            srcChk.checked = pref.enabled;
+            if (pref.enabled) {
+              state.selectedFields[fName] = true;
+              tgtChk.checked = true;
+            }
+            refreshCardState_();
+          });
+
+          pickBox.appendChild(hdrSel);
+          pickBox.appendChild(warnEl);
+
+          if (staticCfg) {
+            if (!state.sourceDefaults[src.sourceId]) state.sourceDefaults[src.sourceId] = {};
+            var defBox = d.createElement('div');
+            defBox.className = 'import-static-default-box';
+            var defChkLbl = d.createElement('label');
+            var defChk = d.createElement('input');
+            defChk.type = 'checkbox';
+            defChk.checked = Boolean(curDefVal);
+            defChk.setAttribute('data-static-default-field', fName);
+            defChkLbl.appendChild(defChk);
+            defChkLbl.appendChild(d.createTextNode(' Tetapkan Nilai Statis (Berlaku untuk Semua Baris di File Ini)'));
+            defBox.appendChild(defChkLbl);
+
+            var presetOpts = Array.isArray(staticCfg.options) ? staticCfg.options : [];
+            var defSel = d.createElement('select');
+            defSel.className = 'ui-select';
+            var phOpt = d.createElement('option');
+            phOpt.value = '';
+            phOpt.textContent = '-- Pilih Nilai Default --';
+            defSel.appendChild(phOpt);
+            presetOpts.forEach(function (optVal) {
+              var oe = d.createElement('option');
+              oe.value = optVal;
+              oe.textContent = optVal;
+              if (curDefVal === optVal) oe.selected = true;
+              defSel.appendChild(oe);
+            });
+            var customOpt = d.createElement('option');
+            customOpt.value = '__CUSTOM__';
+            customOpt.textContent = '+ Nilai Kustom...';
+            var isCustomCur = Boolean(curDefVal && presetOpts.indexOf(curDefVal) === -1);
+            if (isCustomCur) customOpt.selected = true;
+            defSel.appendChild(customOpt);
+            defSel.hidden = !defChk.checked;
+
+            var defCustomInp = d.createElement('input');
+            defCustomInp.type = 'text';
+            defCustomInp.className = 'ui-input';
+            defCustomInp.placeholder = 'Ketik nilai tetap untuk file ini...';
+            defCustomInp.value = isCustomCur ? curDefVal : '';
+            defCustomInp.hidden = !(defChk.checked && isCustomCur);
+
+            var defHint = d.createElement('div');
+            defHint.className = 'import-source-card__meta';
+            if (fName === 'jenis_pemberhentian' && state.processType === 'PENSIUN' && !pref.enabled && !curDefVal && src.sourceRole !== 'NOMINATIF_PROYEKSI_BUP') {
+              defHint.textContent = 'Tanpa pemetaan & tanpa nilai statis, baris akan ditandai "Perlu Ditinjau".';
+            } else if (curDefVal) {
+              defHint.textContent = 'Default File aktif: ' + curDefVal;
+            }
+            defBox.appendChild(defSel);
+            defBox.appendChild(defCustomInp);
+            defBox.appendChild(defHint);
+
+            var commitStaticDef_ = function (valStr) {
+              var trimmed = String(valStr || '').trim();
+              if (!state.sourceDefaults[src.sourceId]) state.sourceDefaults[src.sourceId] = {};
+              if (trimmed) {
+                state.sourceDefaults[src.sourceId][fName] = trimmed;
+                state.selectedFields[fName] = true;
+                tgtChk.checked = true;
+                setExcelPickerLocked_(true);
+                defHint.textContent = 'Default File aktif: ' + trimmed;
+              } else {
+                delete state.sourceDefaults[src.sourceId][fName];
+                delete state.autoBupSuggestedBySource[src.sourceId];
+                defHint.textContent = (fName === 'jenis_pemberhentian' && state.processType === 'PENSIUN' && !pref.enabled && src.sourceRole !== 'NOMINATIF_PROYEKSI_BUP')
+                  ? 'Tanpa pemetaan & tanpa nilai statis, baris akan ditandai "Perlu Ditinjau".'
+                  : '';
+              }
+              refreshCardState_();
+              flashEl_(card, 'import-highlight-flash', 700);
+            };
+
+            defChk.addEventListener('change', function () {
+              defSel.hidden = !defChk.checked;
+              if (defChk.checked) {
+                setExcelPickerLocked_(true);
+                if (!defSel.value && src.sourceRole === 'NOMINATIF_PROYEKSI_BUP' && fName === 'jenis_pemberhentian') {
+                  defSel.value = 'BUP';
+                }
+                defCustomInp.hidden = defSel.value !== '__CUSTOM__';
+                commitStaticDef_(defSel.value === '__CUSTOM__' ? defCustomInp.value : defSel.value);
+              } else {
+                setExcelPickerLocked_(false);
+                defCustomInp.hidden = true;
+                defSel.value = '';
+                defCustomInp.value = '';
+                commitStaticDef_('');
+              }
+            });
+            defSel.addEventListener('change', function () {
+              delete state.autoBupSuggestedBySource[src.sourceId];
+              if (defSel.value === '__CUSTOM__') {
+                defCustomInp.hidden = false;
+                commitStaticDef_(defCustomInp.value);
+              } else {
+                defCustomInp.hidden = true;
+                commitStaticDef_(defSel.value);
+              }
+            });
+            defCustomInp.addEventListener('input', function () {
+              delete state.autoBupSuggestedBySource[src.sourceId];
+              commitStaticDef_(defCustomInp.value);
+            });
+
+            pickBox.appendChild(defBox);
+          }
+
+          srcGrid.appendChild(pickBox);
+        });
+
+        var lookupMap = getLookupMapForProcess_(state.processType);
+        if (state.processType !== 'PEGAWAI' && lookupMap[fName]) {
+          if (!state.fieldSourcePrefs[fName][state.dbPegawaiSourceId]) {
+            state.fieldSourcePrefs[fName][state.dbPegawaiSourceId] = { enabled: Boolean(state.useMasterPegawaiLookup) };
+          }
+          var dbPref = state.fieldSourcePrefs[fName][state.dbPegawaiSourceId];
+          var dbPickBox = d.createElement('div');
+          dbPickBox.className = 'import-source-pick-row import-source-pick-row--db';
+          var dbLbl = d.createElement('label');
+          var dbChk = d.createElement('input');
+          dbChk.type = 'checkbox';
+          dbChk.checked = Boolean(dbPref.enabled);
+          dbChk.setAttribute('data-db-lookup-field', fName);
+          dbLbl.appendChild(dbChk);
+          var dbText = d.createElement('span');
+          dbText.textContent = ' Lookup Database Master Pegawai (kolom: ' + lookupMap[fName] + ')';
+          dbLbl.appendChild(dbText);
+          dbPickBox.appendChild(dbLbl);
+          var dbHint = d.createElement('div');
+          dbHint.className = 'import-source-card__meta';
+          dbHint.textContent = 'Mengisi otomatis jika kolom file Excel kosong atau tidak dicentang.';
+          dbPickBox.appendChild(dbHint);
+
+          dbChk.addEventListener('change', function () {
+            dbPref.enabled = dbChk.checked;
+            if (dbPref.enabled) {
+              state.selectedFields[fName] = true;
+              tgtChk.checked = true;
+            }
+            syncMappingsFromChecklist_();
+            var nowMapped = isTargetFieldMapped_(fName);
+            card.className = nowMapped
+              ? 'import-target-field import-target-field--mapped'
+              : 'import-target-field import-target-field--active';
+            stBadge.className = nowMapped ? 'import-status-badge import-status-badge--committed' : 'import-status-badge import-status-badge--new';
+            stBadge.textContent = nowMapped ? 'Terpetakan' : 'Belum Dipetakan';
+            updateChecklistSummary_();
+            flashEl_(card, 'import-highlight-flash', 700);
+          });
+          srcGrid.appendChild(dbPickBox);
+        }
+
+        card.appendChild(srcGrid);
+        list.appendChild(card);
+      });
+
+      container.appendChild(list);
+      if (extraFields.length > 0) {
+        var togWrap = d.createElement('div');
+        togWrap.className = 'import-extra-fields-toggle';
+        var togBtn = d.createElement('button');
+        togBtn.type = 'button';
+        togBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+        togBtn.textContent = state.showExtraFields
+          ? ('Sembunyikan Kolom Tambahan / SIASN (' + extraFields.length + ')')
+          : ('Tampilkan Kolom Tambahan / SIASN (' + extraFields.length + ')');
+        togBtn.addEventListener('click', function () {
+          state.showExtraFields = !state.showExtraFields;
+          preserveScroll_(byId('page-import-section'), function () { renderMappingStep_(); });
+        });
+        togWrap.appendChild(togBtn);
+        container.appendChild(togWrap);
+      }
+      updateChecklistSummary_();
+      refreshCollisionWarnings_();
+    }
+
+    function setUploadProgress_(visible, text, detail, pct) {
+      var box = byId('import-upload-progress');
+      var txtEl = byId('import-progress-text');
+      var detEl = byId('import-progress-detail');
+      var fillEl = byId('import-progress-bar-fill');
+      if (box) box.hidden = !visible;
+      if (txtEl && text !== undefined) txtEl.textContent = text;
+      if (detEl && detail !== undefined) detEl.textContent = detail;
+      if (fillEl && typeof pct === 'number') fillEl.style.width = Math.max(0, Math.min(100, Math.round(pct))) + '%';
+    }
+
+    function projectMappedRows_(source, mappingObj) {
+      var mappedCols = [];
+      var mKeys = Object.keys(mappingObj || {});
+      for (var i = 0; i < mKeys.length; i++) {
+        if (mappingObj[mKeys[i]]) mappedCols.push(mKeys[i]);
+      }
+      var rows = Array.isArray(source.rows) ? source.rows : [];
+      var projected = new Array(rows.length);
+      for (var r = 0; r < rows.length; r++) {
+        var vals = rows[r].values || {};
+        var compact = {};
+        for (var c = 0; c < mappedCols.length; c++) {
+          var col = mappedCols[c];
+          compact[col] = vals[col] !== undefined && vals[col] !== null ? String(vals[col]) : '';
+        }
+        projected[r] = { excelRowNumber: rows[r].excelRowNumber, values: compact };
+      }
+      return projected;
+    }
+
+    function runPreview() {
+      if (state.uploading) return Promise.resolve(null);
+      setBanner_('import-step2-error', '');
+      syncMappingsFromChecklist_();
+      var collisions = detectSourceColumnCollisions_();
+      if (collisions.length > 0) {
+        var c0 = collisions[0];
+        setBanner_('import-step2-error', 'Bentrok kolom sumber: "' + c0.header + '" pada "' + c0.fileName
+          + '" dipetakan ke lebih dari satu field target (' + c0.fields.join(', ')
+          + '). Pilih kolom berbeda atau aktifkan nilai statis sebelum lanjut.');
+        return Promise.resolve(null);
+      }
+      state.uploading = true;
+      state.uploadAborted = false;
+      var runBtn = byId('import-btn-run-preview');
+      if (runBtn) runBtn.disabled = true;
+
+      reindexSourcePriorities_();
+      var selectedFieldsList = [];
+      var fieldSourcePrefsPayload = {};
+      var lookupFieldsPayload = [];
+      var lookupMapRun = getLookupMapForProcess_(state.processType);
+      var allFields = getTargetFieldsList_();
+      allFields.forEach(function (f) {
+        if (state.selectedFields[f.name] && isTargetFieldMapped_(f.name)) {
+          selectedFieldsList.push(f.name);
+          var enabledSrcIds = [];
+          var prefs = state.fieldSourcePrefs[f.name] || {};
+          state.sources.forEach(function (src) {
+            if (prefs[src.sourceId] && prefs[src.sourceId].enabled && prefs[src.sourceId].header) {
+              enabledSrcIds.push(src.sourceId);
+            }
+          });
+          if (state.processType !== 'PEGAWAI' && lookupMapRun[f.name]) {
+            var dbEntry = prefs[state.dbPegawaiSourceId];
+            if (dbEntry && dbEntry.enabled) {
+              enabledSrcIds.push(state.dbPegawaiSourceId);
+              lookupFieldsPayload.push(f.name);
+            }
+          }
+          if (enabledSrcIds.length > 0) fieldSourcePrefsPayload[f.name] = enabledSrcIds;
+        }
+      });
+
+      var sourcesMeta = state.sources.map(function (s, idx) {
+        return {
+          sourceId: s.sourceId,
+          sourceRole: s.sourceRole,
+          sourceMode: s.sourceMode || 'PRIMARY',
+          priorityOrder: s.priorityOrder || (idx + 1),
+          fileName: s.fileName,
+          sheetName: s.sheetName,
+          headerRow: s.headerRow,
+          headers: s.headers,
+          totalDataRows: s.totalDataRows,
+          formulaErrorCount: s.formulaErrorCount || 0
+        };
+      });
+
+      var totalRowsAll = 0;
+      var projectedList = state.sources.map(function (s) {
+        var proj = projectMappedRows_(s, state.mappings[s.sourceId] || {});
+        totalRowsAll += proj.length;
+        return { source: s, rows: proj };
+      });
+      var uploadedRows = 0;
+      var chunkSize = UPLOAD_CHUNK_ROWS;
+      var createdImportId = null;
+
+      setUploadProgress_(true, 'Menginisialisasi batch staging...', 'Memvalidasi mapping & izin RBAC', 2);
+
+      return global.MukesraAPI.request('importInitBatch', {
+        processType: state.processType,
+        importMode: state.importMode,
+        syncExistingOnly: state.importMode === 'UPDATE' && state.syncExistingOnly,
+        useMasterPegawaiLookup: state.processType !== 'PEGAWAI' && (Boolean(state.useMasterPegawaiLookup) || lookupFieldsPayload.length > 0),
+        masterPegawaiLookupFields: state.processType !== 'PEGAWAI' ? lookupFieldsPayload : null,
+        selectedFields: selectedFieldsList.length > 0 ? selectedFieldsList : null,
+        fieldSourcePrefs: Object.keys(fieldSourcePrefsPayload).length > 0 ? fieldSourcePrefsPayload : null,
+        sourceDefaults: buildCleanSourceDefaults_(),
+        allowReviewFallback: true,
+        sourcesMeta: sourcesMeta,
+        mappings: state.mappings,
+        targetMappings: buildTargetMappingsPayload_()
+      }, { timeoutMs: 90000 }).then(function (initRes) {
+        createdImportId = initRes.data.importId;
+        state.activeUploadImportId = createdImportId;
+        chunkSize = Number(initRes.data.recommendedChunkRows) || UPLOAD_CHUNK_ROWS;
+
+        var seq = Promise.resolve();
+        projectedList.forEach(function (entry, fIdx) {
+          var src = entry.source;
+          var rows = entry.rows;
+          var totalChunks = Math.max(1, Math.ceil(rows.length / chunkSize));
+          for (var ci = 0; ci < totalChunks; ci++) {
+            (function (chunkIdx, chunkSlice, fNumber, totalF, sObj, tChunks) {
+              seq = seq.then(function () {
+                if (state.uploadAborted) {
+                  throw new Error('UPLOAD_ABORTED_BY_USER');
+                }
+                var pct = totalRowsAll > 0 ? Math.min(90, Math.round((uploadedRows / totalRowsAll) * 85) + 5) : 50;
+                setUploadProgress_(
+                  true,
+                  'Mengunggah File ' + fNumber + '/' + totalF + ' (' + sObj.fileName + ') — Chunk ' + (chunkIdx + 1) + '/' + tChunks,
+                  uploadedRows + ' / ' + totalRowsAll + ' baris sudah masuk staging',
+                  pct
+                );
+                return global.MukesraAPI.request('importUploadChunk', {
+                  importId: createdImportId,
+                  sourceId: sObj.sourceId,
+                  chunkIndex: chunkIdx,
+                  totalChunks: tChunks,
+                  rows: chunkSlice
+                }, { timeoutMs: 90000 }).then(function (cr) {
+                  uploadedRows += (cr.data && cr.data.chunkRows) ? cr.data.chunkRows : chunkSlice.length;
+                }).catch(function (chunkErr) {
+                  var msg = 'Gagal pada File "' + sObj.fileName + '" chunk ' + (chunkIdx + 1) + '/' + tChunks + ': ' + ((chunkErr && chunkErr.message) || 'Error tidak diketahui');
+                  var wrapped = new Error(msg);
+                  wrapped.code = chunkErr && chunkErr.code;
+                  throw wrapped;
+                });
+              });
+            })(ci, rows.slice(ci * chunkSize, (ci + 1) * chunkSize), fIdx + 1, projectedList.length, src, totalChunks);
+          }
+        });
+        return seq;
+      }).then(function () {
+        if (state.uploadAborted) throw new Error('UPLOAD_ABORTED_BY_USER');
+        setUploadProgress_(true, 'Menjalankan matching & enrichment NIP...', 'Menyusun preview terpaginasi (' + uploadedRows + ' baris)', 95);
+        return global.MukesraAPI.request('importFinalizePreview', {
+          importId: createdImportId,
+          page: 1,
+          pageSize: PREVIEW_PAGE_SIZE
+        }, { timeoutMs: 180000 });
+      }).then(function (finalRes) {
+        state.uploading = false;
+        state.activeUploadImportId = null;
+        if (runBtn) runBtn.disabled = false;
+        setUploadProgress_(false, '', '', 0);
+        state.preview = finalRes.data;
+        state.previewPage = (finalRes.data.pagination && finalRes.data.pagination.page) || 1;
+        state.previewTotalPages = (finalRes.data.pagination && finalRes.data.pagination.totalPages) || 1;
+        goToStep_(3);
+        renderPreviewStep_();
+        return finalRes;
+      }).catch(function (err) {
+        state.uploading = false;
+        if (runBtn) runBtn.disabled = false;
+        setUploadProgress_(false, '', '', 0);
+        if (createdImportId && global.MukesraAPI) {
+          global.MukesraAPI.request('cancelImportBatch', { importId: createdImportId }).catch(function () {});
+        }
+        state.activeUploadImportId = null;
+        if (err && err.message === 'UPLOAD_ABORTED_BY_USER') {
+          setBanner_('import-step2-error', 'Unggahan dibatalkan oleh pengguna. Staging sementara telah dibersihkan.');
+          return null;
+        }
+        setBanner_('import-step2-error', (err && err.message) || 'Gagal menjalankan preview rekonsiliasi.');
+        throw err;
+      });
+    }
+
+    function loadPreviewPage_(page) {
+      if (!state.preview || !state.preview.importId) return Promise.resolve(null);
+      var q = ((byId('import-preview-search') && byId('import-preview-search').value) || '').trim();
+      var st = (byId('import-preview-status-filter') && byId('import-preview-status-filter').value) || '';
+      return global.MukesraAPI.request('getImportPreviewPage', {
+        importId: state.preview.importId,
+        page: page || 1,
+        pageSize: PREVIEW_PAGE_SIZE,
+        search: q,
+        statusFilter: st
+      }).then(function (res) {
+        state.preview = res.data;
+        state.previewPage = (res.data.pagination && res.data.pagination.page) || 1;
+        state.previewTotalPages = (res.data.pagination && res.data.pagination.totalPages) || 1;
+        preserveScroll_(byId('page-import-section'), function () { renderPreviewStep_(); });
+        return res;
+      }).catch(function (err) {
+        setBanner_('import-step3-error', (err && err.message) || 'Gagal memuat halaman preview.');
+      });
+    }
+
+    function statusBadgeClass_(status) {
+      if (status === 'NEW') return 'import-status-badge import-status-badge--new';
+      if (status === 'CONFLICT') return 'import-status-badge import-status-badge--conflict';
+      if (status === 'DUPLICATE_IN_FILE' || status === 'DUPLICATE_CROSS_SOURCE') return 'import-status-badge import-status-badge--dup';
+      if (status === 'INVALID') return 'import-status-badge import-status-badge--invalid';
+      if (status === 'COMMITTED') return 'import-status-badge import-status-badge--committed';
+      return 'import-status-badge import-status-badge--same';
+    }
+
+    function renderPreviewKpiAndGates_() {
+      var prev = state.preview;
+      var kpiBox = byId('import-preview-kpi');
+      var d = doc_();
+      if (!prev || !kpiBox || !d) return;
+      clearEl_(kpiBox);
+      var s = prev.summary || {};
+      var kpis = [
+        ['Total Baris', s.totalRows || 0, ''],
+        ['NEW (Baru)', s.newCount || 0, 'info'],
+        ['Diperkaya (Enrich)', s.enrichedCount || 0, 'success'],
+        ['Dari DB Pegawai', s.dbPegawaiEnrichedCount || 0, 'info'],
+        ['Default File', s.staticDefaultCount || 0, 'warning'],
+        ['Utama Saja', s.primaryOnlyCount || 0, ''],
+        ['Konflik', s.conflictCount || 0, 'warning'],
+        ['Dup Dalam File', s.duplicateInFileCount || 0, 'danger'],
+        ['Invalid', s.invalidCount || 0, 'danger'],
+        ['Siap + / ~ / Skip', (s.readyToInsertCount || 0) + ' / ' + (s.readyToUpdateCount || 0) + ' / ' + (s.skippedCount || 0), 'success']
+      ];
+      kpis.forEach(function (k) {
+        var c = d.createElement('div');
+        c.className = k[2] ? ('ui-kpi-card ui-kpi-card--' + k[2]) : 'ui-kpi-card';
+        var l = d.createElement('div');
+        l.className = 'ui-kpi-card__label';
+        l.textContent = k[0];
+        var v = d.createElement('div');
+        v.className = 'ui-kpi-card__value';
+        v.textContent = String(k[1]);
+        c.appendChild(l);
+        c.appendChild(v);
+        kpiBox.appendChild(c);
+      });
+
+      var ignoreBar = byId('import-ignore-errors-bar');
+      var ignoreText = byId('import-ignore-errors-text');
+      var ignoreActiveBox = byId('import-ignore-errors-active-box');
+      var ignoreBanner = byId('import-ignore-errors-banner');
+      var hasErrOrDup = ((s.invalidCount || 0) + (s.duplicateInFileCount || 0)) > 0;
+      if (ignoreBar) {
+        ignoreBar.hidden = !hasErrOrDup || prev.ignoreErrorsMode === true;
+      }
+      if (ignoreText && hasErrOrDup) {
+        ignoreText.textContent = 'Ditemukan ' + (s.invalidCount || 0) + ' baris tidak valid dan ' + (s.duplicateInFileCount || 0) + ' baris duplikat dalam file.';
+      }
+      if (ignoreActiveBox) {
+        ignoreActiveBox.hidden = prev.ignoreErrorsMode !== true;
+      }
+      if (ignoreBanner) {
+        ignoreBanner.hidden = prev.ignoreErrorsMode !== true;
+        ignoreBanner.textContent = prev.ignoreErrorsMode === true
+          ? ('Mode Abaikan Error: AKTIF (' + (s.ignoredErrorsCount || 0) + ' baris peringatan tetap diikutsertakan saat simpan)')
+          : '';
+      }
+
+      var nextBtn = byId('import-btn-to-step4');
+      if (nextBtn) {
+        nextBtn.disabled = (s.remainingConflicts > 0) || (prev.ignoreErrorsMode !== true && s.unresolvedDuplicates > 0);
+      }
+      if (s.remainingConflicts > 0) {
+        setBanner_('import-step3-error', 'Masih ada ' + s.remainingConflicts + ' konflik yang harus diputuskan sebelum commit.');
+      } else {
+        setBanner_('import-step3-error', '');
+      }
+    }
+
+    function renderPreviewStep_() {
+      var prev = state.preview;
+      var kpiBox = byId('import-preview-kpi');
+      var listBox = byId('import-preview-list');
+      var d = doc_();
+      if (!prev || !kpiBox || !listBox || !d) return;
+
+      renderPreviewKpiAndGates_();
+
+      clearEl_(listBox);
+      var q = ((byId('import-preview-search') && byId('import-preview-search').value) || '').toLowerCase().trim();
+      var stFilter = (byId('import-preview-status-filter') && byId('import-preview-status-filter').value) || '';
+
+      var filtered = (prev.items || []).filter(function (it) {
+        if (stFilter && it.status !== stFilter) return false;
+        if (q && String(it.nip || '').toLowerCase().indexOf(q) === -1 && String(it.nama || '').toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        var empty = d.createElement('p');
+        empty.className = 'text-muted';
+        empty.textContent = 'Tidak ada baris yang cocok dengan filter.';
+        listBox.appendChild(empty);
+        return;
+      }
+
+      var infoEl = byId('import-preview-page-info');
+      var prevPgBtn = byId('import-preview-prev');
+      var nextPgBtn = byId('import-preview-next');
+      var pag = prev.pagination || { page: 1, totalPages: 1, totalItems: (prev.items || []).length };
+      state.previewPage = pag.page || 1;
+      state.previewTotalPages = pag.totalPages || 1;
+      if (infoEl) infoEl.textContent = 'Halaman ' + state.previewPage + ' dari ' + state.previewTotalPages + ' (' + (pag.totalItems || 0) + ' baris)';
+      if (prevPgBtn) prevPgBtn.disabled = state.previewPage <= 1;
+      if (nextPgBtn) nextPgBtn.disabled = state.previewPage >= state.previewTotalPages;
+
+      var itemsToShow = prev.pagination ? (prev.items || []) : filtered.slice(0, 100);
+      itemsToShow.forEach(function (it) {
+        var card = d.createElement('div');
+        card.className = 'import-item-card';
+        card.setAttribute('data-item-id', it.itemId);
+
+        var head = d.createElement('div');
+        head.className = 'import-item-card__head';
+        var idWrap = d.createElement('div');
+        idWrap.className = 'import-item-card__identity';
+        var badge = d.createElement('span');
+        badge.className = statusBadgeClass_(it.status);
+        badge.setAttribute('data-role', 'item-status-badge');
+        badge.textContent = it.status;
+        var nipEl = d.createElement('strong');
+        nipEl.className = 'font-mono';
+        nipEl.textContent = it.nip || '-';
+        var namaEl = d.createElement('span');
+        namaEl.textContent = it.nama || '';
+        idWrap.appendChild(badge);
+        idWrap.appendChild(nipEl);
+        idWrap.appendChild(namaEl);
+        if (it.periodId) {
+          var pTag = d.createElement('span');
+          pTag.className = 'import-status-badge';
+          pTag.textContent = it.periodId;
+          idWrap.appendChild(pTag);
+        }
+        if (it.dbPegawaiLookupStatus === 'MATCHED_ENRICHED') {
+          var dbBadge = d.createElement('span');
+          dbBadge.className = 'import-status-badge import-status-badge--db';
+          dbBadge.textContent = 'DB Pegawai (+' + ((it.dbPegawaiLookupFields || []).length) + ')';
+          idWrap.appendChild(dbBadge);
+        } else if (it.dbPegawaiLookupStatus === 'NOT_FOUND_IN_MASTER_PEGAWAI') {
+          var nfBadge = d.createElement('span');
+          nfBadge.className = 'import-status-badge import-status-badge--conflict';
+          nfBadge.textContent = 'NIP belum ada di Master Pegawai';
+          idWrap.appendChild(nfBadge);
+        }
+        if (it.staticDefaultFields && typeof it.staticDefaultFields === 'object') {
+          Object.keys(it.staticDefaultFields).forEach(function (sdfKey) {
+            var sdfMeta = it.staticDefaultFields[sdfKey];
+            if (!sdfMeta) return;
+            var sdBadge = d.createElement('span');
+            sdBadge.className = 'import-status-badge import-status-badge--default';
+            sdBadge.textContent = 'Default File: ' + sdfMeta.value;
+            idWrap.appendChild(sdBadge);
+          });
+        }
+        head.appendChild(idWrap);
+
+        var decSel = d.createElement('select');
+        decSel.className = 'ui-select';
+        var opts = [];
+        if (it.status === 'INVALID' || it.status === 'DUPLICATE_IN_FILE' || it.isLockedFinal) {
+          opts = [{ v: 'SKIP', t: 'SKIP (Terkunci/Invalid)' }];
+          decSel.disabled = true;
+        } else if (it.existingRecordId) {
+          opts = [
+            { v: 'PENDING_RESOLUTION', t: 'Pilih Tindakan...' },
+            { v: 'USE_DAMUS', t: 'Pertahankan Data Damus' },
+            { v: 'USE_INCOMING', t: 'Gunakan Data Sumber Baru' },
+            { v: 'SKIP', t: 'Lewati Baris' }
+          ];
+        } else {
+          opts = [
+            { v: 'INSERT', t: 'INSERT (Tambah Baru)' },
+            { v: 'SKIP', t: 'SKIP (Lewati)' }
+          ];
+        }
+        opts.forEach(function (o) {
+          var oe = d.createElement('option');
+          oe.value = o.v;
+          oe.textContent = o.t;
+          if (it.decision === o.v) oe.selected = true;
+          decSel.appendChild(oe);
+        });
+        decSel.addEventListener('change', function () {
+          if (decSel.value !== 'PENDING_RESOLUTION') {
+            applyResolution([{ itemId: it.itemId, decision: decSel.value }], null).catch(function () {});
+          }
+        });
+        head.appendChild(decSel);
+        card.appendChild(head);
+
+        if (it.validationErrors && it.validationErrors.length) {
+          var errP = d.createElement('div');
+          errP.className = 'ui-banner ui-banner--danger';
+          errP.textContent = it.validationErrors.map(function (e) { return e.message; }).join(' | ');
+          card.appendChild(errP);
+        }
+
+        var diffs = (it.fieldDiffs || []).filter(function (fd) { return fd.changed || fd.hasCrossSourceConflict || Boolean(fd.sourceTag); });
+        if (diffs.length > 0) {
+          var wrap = d.createElement('div');
+          wrap.className = 'import-diff-wrap';
+          var tbl = d.createElement('table');
+          tbl.className = 'import-diff-table';
+          var thead = d.createElement('thead');
+          var trh = d.createElement('tr');
+          ['Field', 'Data Damus (Lama)', 'Sumber Excel (Baru)'].forEach(function (h) {
+            var th = d.createElement('th');
+            th.textContent = h;
+            trh.appendChild(th);
+          });
+          thead.appendChild(trh);
+          tbl.appendChild(thead);
+          var tb = d.createElement('tbody');
+          diffs.forEach(function (fd) {
+            var tr = d.createElement('tr');
+            var tdF = d.createElement('td'); tdF.textContent = fd.label || fd.field;
+            var tdOld = d.createElement('td'); tdOld.className = it.existingRecordId ? 'import-diff-old' : ''; tdOld.textContent = fd.dbValue || '(kosong)';
+            var tdNew = d.createElement('td'); tdNew.className = 'import-diff-new';
+            tdNew.textContent = fd.incomingValue || '(kosong)';
+            if (fd.sourceTag === 'DB Pegawai') {
+              var srcTag = d.createElement('span');
+              srcTag.className = 'import-status-badge import-status-badge--db';
+              srcTag.textContent = 'DB Pegawai';
+              tdNew.appendChild(d.createTextNode(' '));
+              tdNew.appendChild(srcTag);
+            } else if (fd.sourceTag && fd.sourceTag.indexOf('Default File:') === 0) {
+              var defTag = d.createElement('span');
+              defTag.className = 'import-status-badge import-status-badge--default';
+              defTag.textContent = fd.sourceTag;
+              tdNew.appendChild(d.createTextNode(' '));
+              tdNew.appendChild(defTag);
+            }
+            tr.appendChild(tdF); tr.appendChild(tdOld); tr.appendChild(tdNew);
+            tb.appendChild(tr);
+          });
+          tbl.appendChild(tb);
+          wrap.appendChild(tbl);
+          card.appendChild(wrap);
+        }
+
+        listBox.appendChild(card);
+      });
+    }
+
+    function applyResolution(resolutions, bulkAction) {
+      if (!state.preview || !state.preview.importId) return Promise.resolve(null);
+      var isSinglePatch = Array.isArray(resolutions) && resolutions.length === 1 && !bulkAction;
+      return global.MukesraAPI.request('resolveImportConflicts', {
+        importId: state.preview.importId,
+        resolutions: resolutions || [],
+        bulkAction: bulkAction || null
+      }).then(function (res) {
+        state.preview = res.data;
+        if (isSinglePatch) {
+          var targetId = resolutions[0].itemId;
+          var listBox = byId('import-preview-list');
+          var cardEl = (listBox && listBox.querySelector)
+            ? listBox.querySelector('[data-item-id="' + targetId + '"]')
+            : null;
+          if (cardEl) {
+            renderPreviewKpiAndGates_();
+            var updatedItem = (res.data && Array.isArray(res.data.items))
+              ? res.data.items.filter(function (x) { return x.itemId === targetId; })[0]
+              : null;
+            if (updatedItem) {
+              var badgeEl = cardEl.querySelector('[data-role="item-status-badge"]');
+              if (badgeEl) {
+                badgeEl.className = statusBadgeClass_(updatedItem.status);
+                badgeEl.textContent = updatedItem.status;
+              }
+              var selEl = cardEl.querySelector('select');
+              if (selEl) selEl.value = updatedItem.decision;
+            }
+            flashEl_(cardEl, 'import-highlight-flash', 900);
+            if (global.MukesraToast && typeof global.MukesraToast.success === 'function') {
+              global.MukesraToast.success('Tersimpan');
+            }
+            return res;
+          }
+        }
+        preserveScroll_(byId('page-import-section'), function () { renderPreviewStep_(); });
+        return res;
+      }).catch(function (err) {
+        setBanner_('import-step3-error', (err && err.message) || 'Gagal menerapkan resolusi konflik.');
+        throw err;
+      });
+    }
+
+    function renderCommitStep_() {
+      var box = byId('import-commit-summary');
+      var d = doc_();
+      if (!box || !state.preview || !d) return;
+      clearEl_(box);
+      var s = state.preview.summary || {};
+      var body = d.createElement('div');
+      body.className = 'ui-card__body';
+      var lines = [
+        'Import Batch ID: ' + state.preview.importId,
+        'Target Sheet: ' + state.preview.targetSheet + ' (' + state.preview.processType + ')',
+        'Skenario Import: ' + ((state.preview.importMode || state.importMode) === 'UPDATE'
+          ? (state.preview.syncExistingOnly ? 'Mode 2 — Update Parsial (Sinkron NIP DB)' : 'Mode 2 — Update Data (Overwrite)')
+          : 'Mode 1 — Import Data Awal'),
+        'Akan Ditambahkan (INSERT): ' + (s.readyToInsertCount || 0) + ' baris',
+        'Akan Diperbarui (UPDATE): ' + (s.readyToUpdateCount || 0) + ' baris (hanya field yang dipilih; 0% verifikasi/dokumen terhapus)',
+        'Akan Dilewati (SKIP/Damus): ' + (s.skippedCount || 0) + ' baris',
+        'Baris Invalid: ' + (s.invalidCount || 0) + ' baris'
+          + (state.preview.ignoreErrorsMode ? (' (ABAIKAN ERROR AKTIF — ' + (s.ignoredErrorsCount || 0) + ' baris tetap diimpor)') : '')
+      ];
+      lines.forEach(function (txt) {
+        var p = d.createElement('p');
+        p.textContent = txt;
+        body.appendChild(p);
+      });
+      box.appendChild(body);
+      setBanner_('import-step4-error', '');
+      setBanner_('import-commit-result', '');
+      var commitBtn = byId('import-btn-commit');
+      if (commitBtn) commitBtn.disabled = state.committing || !state.preview.canCommit;
+    }
+
+    function commitBatch() {
+      if (state.committing || !state.preview || !state.preview.importId) return Promise.resolve(null);
+      state.committing = true;
+      var commitBtn = byId('import-btn-commit');
+      if (commitBtn) commitBtn.disabled = true;
+      setBanner_('import-step4-error', '');
+      var notesEl = byId('import-commit-notes');
+      var autoPegEl = byId('import-commit-autocreate-pegawai');
+      var strictEl = byId('import-commit-strict');
+      if (global.MukesraLoading) global.MukesraLoading.show('Menyimpan hasil import ke database...');
+      return global.MukesraAPI.request('importCommit', {
+        importId: state.preview.importId,
+        confirmOverwriteNotes: notesEl ? notesEl.value.trim() : '',
+        autoCreateMissingPegawai: Boolean(autoPegEl && autoPegEl.checked),
+        strictMode: Boolean(strictEl && strictEl.checked),
+        ignoreErrors: Boolean(state.preview && state.preview.ignoreErrorsMode)
+      }, { timeoutMs: 300000 }).then(function (res) {
+        state.committing = false;
+        if (global.MukesraLoading) global.MukesraLoading.hide();
+        setBanner_('import-commit-result', res.message || 'Commit import selesai.');
+        if (global.MukesraToast) global.MukesraToast.success(res.message || 'Import berhasil disimpan.');
+        return res;
+      }).catch(function (err) {
+        state.committing = false;
+        if (global.MukesraLoading) global.MukesraLoading.hide();
+        if (commitBtn) commitBtn.disabled = false;
+        setBanner_('import-step4-error', (err && err.message) || 'Commit import gagal.');
+        throw err;
+      });
+    }
+
+    function loadHistory(page) {
+      var targetPage = page || state.historyPage || 1;
+      var typeFilter = (byId('import-history-filter-type') && byId('import-history-filter-type').value) || '';
+      var periodFilter = (byId('import-history-filter-period') && byId('import-history-filter-period').value.trim()) || '';
+      var stateBox = byId('import-history-state');
+      var tbody = byId('import-history-tbody');
+      var d = doc_();
+      if (!tbody || !d) return Promise.resolve(null);
+      clearEl_(stateBox);
+      return global.MukesraAPI.request('getImportHistory', {
+        page: targetPage,
+        pageSize: 10,
+        processType: typeFilter || undefined,
+        periodId: periodFilter || undefined
+      }).then(function (res) {
+        var items = (res.data && res.data.items) || [];
+        var pag = (res.meta && res.meta.pagination) || { page: 1, totalPages: 1 };
+        state.historyPage = pag.page || 1;
+        state.historyTotalPages = pag.totalPages || 1;
+        preserveScroll_(byId('page-import-section'), function () {
+        clearEl_(tbody);
+        if (!items.length && stateBox && global.MukesraLoading && typeof global.MukesraLoading.renderEmptyState === 'function') {
+          global.MukesraLoading.renderEmptyState(stateBox, {
+            title: 'Belum Ada Riwayat Import',
+            message: 'Riwayat batch import akan muncul di sini setelah proses preview atau commit.'
+          });
+        }
+        items.forEach(function (row) {
+          var tr = d.createElement('tr');
+          var fileNames = (row.source_files || []).map(function (s) { return s.fileName || s; }).join(', ');
+          var cols = [
+            row.import_id,
+            row.process_type,
+            row.period_id || '-',
+            fileNames || '-',
+            row.status,
+            row.total_rows + ' / +' + row.inserted_count + ' / ~' + row.updated_count + ' / ' + row.skipped_count,
+            (row.imported_by || '-') + ' · ' + (row.imported_at || '-')
+          ];
+          cols.forEach(function (val, ci) {
+            var td = d.createElement('td');
+            if (ci === 4) {
+              var b = d.createElement('span');
+              b.className = statusBadgeClass_(val);
+              b.textContent = val;
+              td.appendChild(b);
+            } else {
+              td.textContent = String(val);
+            }
+            tr.appendChild(td);
+          });
+
+          var tdAct = d.createElement('td');
+          var actWrap = d.createElement('div');
+          actWrap.className = 'ui-table-actions';
+
+          var btnDet = d.createElement('button');
+          btnDet.type = 'button';
+          btnDet.className = 'ui-btn ui-btn--outline ui-btn--sm';
+          btnDet.textContent = 'Detail';
+          btnDet.addEventListener('click', function () { openBatchDetailModal_(row.import_id); });
+          actWrap.appendChild(btnDet);
+
+          var btnEdit = d.createElement('button');
+          btnEdit.type = 'button';
+          btnEdit.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+          btnEdit.textContent = 'Edit';
+          btnEdit.addEventListener('click', function () { openEditBatchModal_(row); });
+          actWrap.appendChild(btnEdit);
+
+          var btnDel = d.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'ui-btn ui-btn--danger ui-btn--sm';
+          btnDel.textContent = 'Hapus';
+          btnDel.addEventListener('click', function () { openDeleteRollbackModal_(row); });
+          actWrap.appendChild(btnDel);
+
+          tdAct.appendChild(actWrap);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+        var info = byId('import-history-page-info');
+        if (info) info.textContent = 'Halaman ' + state.historyPage + ' dari ' + state.historyTotalPages;
+        var prev = byId('import-history-prev');
+        var next = byId('import-history-next');
+        if (prev) prev.disabled = state.historyPage <= 1;
+        if (next) next.disabled = state.historyPage >= state.historyTotalPages;
+        });
+        return res;
+      });
+    }
+
+    function openBatchDetailModal_(importId) {
+      var d = doc_();
+      if (!global.MukesraAPI || !d) return Promise.resolve(null);
+      return global.MukesraAPI.request('getImportBatchDetail', { importId: importId }).then(function (res) {
+        var data = res.data || {};
+        var b = data.batch || {};
+        var rm = data.rollbackMeta || null;
+        var wrap = d.createElement('div');
+
+        var grid = d.createElement('div');
+        grid.className = 'import-detail-grid';
+        var pairs = [
+          ['Import ID', b.import_id || '-'],
+          ['Target', b.process_type || '-'],
+          ['Periode', b.period_id || '-'],
+          ['Status', b.status || '-'],
+          ['Mode Import', rm ? (rm.importMode + (rm.syncExistingOnly ? ' (Update Parsial)' : '')) : '-'],
+          ['Abaikan Error', rm ? (rm.ignoreErrorsMode ? ('YA (' + (rm.ignoredErrorsCount || 0) + ' baris)') : 'Tidak') : '-'],
+          ['Statistik (+ / ~ / Skip)', (b.inserted_count || 0) + ' / ' + (b.updated_count || 0) + ' / ' + (b.skipped_count || 0)],
+          ['Snapshot Rollback', data.hasRollbackSnapshot ? 'Tersedia' : 'Tidak tersedia'],
+          ['Pelaksana', b.imported_by || '-'],
+          ['Waktu', b.imported_at || '-']
+        ];
+        pairs.forEach(function (pair) {
+          var cell = d.createElement('div');
+          var lbl = d.createElement('div');
+          lbl.className = 'text-muted';
+          lbl.textContent = pair[0];
+          var val = d.createElement('strong');
+          val.textContent = String(pair[1]);
+          cell.appendChild(lbl);
+          cell.appendChild(val);
+          grid.appendChild(cell);
+        });
+        wrap.appendChild(grid);
+
+        var filesSec = d.createElement('div');
+        filesSec.className = 'import-detail-section';
+        var fh = d.createElement('strong');
+        fh.textContent = 'Daftar File Sumber:';
+        filesSec.appendChild(fh);
+        (b.source_files || []).forEach(function (sf, i) {
+          var p = d.createElement('div');
+          var defText = '';
+          if (sf && sf.staticDefaults && typeof sf.staticDefaults === 'object') {
+            var dk = Object.keys(sf.staticDefaults);
+            if (dk.length > 0) {
+              defText = ' · Default: ' + dk.map(function (k) { return k + '=' + sf.staticDefaults[k]; }).join(', ');
+            }
+          }
+          p.textContent = (i + 1) + '. ' + (sf.fileName || sf) + ' [' + (sf.sourceMode || 'PRIMARY') + ' · Prio ' + (sf.priorityOrder || (i + 1)) + ' · ' + (sf.rowCount || 0) + ' baris' + defText + ']';
+          filesSec.appendChild(p);
+        });
+        wrap.appendChild(filesSec);
+
+        if (b.summary_notes) {
+          var nSec = d.createElement('div');
+          nSec.className = 'import-detail-section';
+          var nh = d.createElement('strong');
+          nh.textContent = 'Catatan / Ringkasan:';
+          var np = d.createElement('div');
+          np.textContent = b.summary_notes;
+          nSec.appendChild(nh);
+          nSec.appendChild(np);
+          wrap.appendChild(nSec);
+        }
+
+        if (global.MukesraModal && typeof global.MukesraModal.open === 'function') {
+          return global.MukesraModal.open({
+            title: 'Detail Batch Import ' + (b.import_id || ''),
+            size: 'lg',
+            bodyNode: wrap,
+            confirmLabel: 'Tutup',
+            hideCancel: true
+          });
+        }
+        return data;
+      }).catch(function (err) {
+        if (global.MukesraToast) global.MukesraToast.error((err && err.message) || 'Gagal memuat detail batch.');
+      });
+    }
+
+    function openEditBatchModal_(row) {
+      if (!global.MukesraModal || !global.MukesraAPI) return Promise.resolve(null);
+      return global.MukesraModal.confirm({
+        title: 'Edit Catatan Batch ' + row.import_id,
+        message: 'Perbarui keterangan/catatan audit batch import ini (perubahan dicatat di Audit Log).',
+        requireReason: true,
+        minReasonLength: 3,
+        reasonLabel: 'Catatan / Keterangan Import',
+        initialReason: row.summary_notes || '',
+        confirmLabel: 'Simpan Catatan'
+      }).then(function (res) {
+        if (!res || !res.confirmed) return null;
+        return global.MukesraAPI.request('updateImportLogMetadata', {
+          importId: row.import_id,
+          summaryNotes: res.reason
+        }).then(function () {
+          if (global.MukesraToast) global.MukesraToast.success('Catatan batch import diperbarui.');
+          return loadHistory(state.historyPage);
+        }).catch(function (err) {
+          if (global.MukesraToast) global.MukesraToast.error((err && err.message) || 'Gagal memperbarui catatan batch.');
+        });
+      });
+    }
+
+    function openDeleteRollbackModal_(row) {
+      if (!global.MukesraModal || !global.MukesraAPI) return Promise.resolve(null);
+      return global.MukesraModal.confirm({
+        title: 'Hapus & Rollback Penuh: ' + row.import_id,
+        message: 'Tindakan ini akan MENGHAPUS riwayat batch ini DAN MEMBATALKAN seluruh perubahan data di '
+          + row.process_type + ' (menghapus baris INSERT & mengembalikan nilai lama UPDATE). Tindakan tercatat permanen di Audit Log.',
+        requireReason: true,
+        minReasonLength: 3,
+        reasonLabel: 'Alasan Rollback / Penghapusan',
+        confirmLabel: 'Hapus & Rollback',
+        confirmVariant: 'danger'
+      }).then(function (res) {
+        if (!res || !res.confirmed) return null;
+        return global.MukesraAPI.request('deleteImportBatchAndRollback', {
+          importId: row.import_id,
+          reason: res.reason
+        }).then(function (rbRes) {
+          if (global.MukesraToast) global.MukesraToast.success(rbRes.message || 'Batch dihapus & di-rollback.');
+          return loadHistory(1);
+        }).catch(function (err) {
+          if (global.MukesraToast) global.MukesraToast.error((err && err.message) || 'Rollback batch gagal.');
+        });
+      });
+    }
+
+    function openPage(mountContainer) {
+      var sec = byId('page-import-section');
+      if (sec) sec.hidden = false;
+      if (mountContainer) mountContainer.hidden = true;
+      var roleCode = getCurrentRoleCode_();
+      var procSel = byId('import-process-type');
+      if (roleCode === 'TIM_MUKESRA') {
+        state.processType = 'MUTASI';
+        if (procSel) procSel.value = 'MUTASI';
+        setBanner_('import-rbac-banner', 'Role TIM_MUKESRA aktif: Import Mutasi diizinkan. Import Pensiun/Umum mengikuti keputusan OPEN-06-IMPORT (default: ADMIN/SUPER_ADMIN).');
+      } else {
+        if (!state.processType) state.processType = 'PENSIUN';
+        if (procSel) procSel.value = state.processType;
+        setBanner_('import-rbac-banner', '');
+      }
+      loadPresetsAndEntities_();
+      toggleDbLookupBox_();
+      goToStep_(state.step || 1);
+    }
+
+    function bindEvents_() {
+      var wizTab = byId('import-tab-wizard');
+      if (wizTab) wizTab.addEventListener('click', function () { switchTab_('wizard'); });
+      var histTab = byId('import-tab-history');
+      if (histTab) histTab.addEventListener('click', function () { switchTab_('history'); });
+
+      var procSel = byId('import-process-type');
+      if (procSel) procSel.addEventListener('change', function () {
+        state.processType = procSel.value;
+        state.sources.forEach(function (src, i) {
+          src.sourceRole = defaultRoleForProcess_(state.processType, i);
+          state.mappings[src.sourceId] = autoSuggestLocal_(src.headers, state.processType, src.sourceRole);
+        });
+        state.fieldSourcePrefs = {};
+        state.selectedFields = {};
+        toggleDbLookupBox_();
+        loadPresetsAndEntities_();
+        renderSourcesList_();
+      });
+
+      var dbLookupChk = byId('import-use-db-pegawai-lookup');
+      if (dbLookupChk) dbLookupChk.addEventListener('change', function () {
+        state.useMasterPegawaiLookup = Boolean(dbLookupChk.checked);
+        var lookupMap = getLookupMapForProcess_(state.processType);
+        Object.keys(lookupMap).forEach(function (fn) {
+          if (state.fieldSourcePrefs[fn] && state.fieldSourcePrefs[fn][state.dbPegawaiSourceId]) {
+            state.fieldSourcePrefs[fn][state.dbPegawaiSourceId].enabled = state.useMasterPegawaiLookup;
+          }
+        });
+        updateChecklistSummary_();
+      });
+
+      var modeSel = byId('import-mode');
+      var syncWrap = byId('import-sync-existing-wrap');
+      var syncChk = byId('import-sync-existing-only');
+      if (modeSel) modeSel.addEventListener('change', function () {
+        state.importMode = modeSel.value === 'UPDATE' ? 'UPDATE' : 'INITIAL';
+        if (syncWrap) syncWrap.hidden = state.importMode !== 'UPDATE';
+        if (state.importMode !== 'UPDATE' && syncChk) {
+          syncChk.checked = false;
+          state.syncExistingOnly = false;
+        }
+        updateChecklistSummary_();
+      });
+      if (syncChk) syncChk.addEventListener('change', function () {
+        state.syncExistingOnly = Boolean(syncChk.checked);
+        updateChecklistSummary_();
+      });
+
+      var pickBtn = byId('import-btn-pick-files');
+      var fileInp = byId('import-file-input');
+      if (pickBtn && fileInp) pickBtn.addEventListener('click', function () { if (typeof fileInp.click === 'function') fileInp.click(); });
+      if (fileInp) fileInp.addEventListener('change', function () { handleFilesSelected_(fileInp.files); fileInp.value = ''; });
+
+      var to2 = byId('import-btn-to-step2');
+      if (to2) to2.addEventListener('click', function () { goToStep_(2); renderMappingStep_(); });
+      var back1 = byId('import-btn-back-step1');
+      if (back1) back1.addEventListener('click', function () { goToStep_(1); });
+
+      var autoBtn = byId('import-btn-autosuggest');
+      if (autoBtn) autoBtn.addEventListener('click', function () {
+        state.sources.forEach(function (src) {
+          state.mappings[src.sourceId] = autoSuggestLocal_(src.headers, state.processType, src.sourceRole);
+        });
+        syncChecklistFromMappings_();
+        renderMappingStep_();
+      });
+
+      var applyPreset = byId('import-btn-apply-preset');
+      if (applyPreset) applyPreset.addEventListener('click', function () {
+        var pid = byId('import-preset-select') && byId('import-preset-select').value;
+        var found = state.presets.filter(function (p) { return p.presetId === pid; })[0];
+        if (!found || !state.sources[0]) return;
+        var src = state.sources[0];
+        var next = {};
+        src.headers.forEach(function (h) { next[h] = found.mappings[h] || ''; });
+        state.mappings[src.sourceId] = next;
+        syncChecklistFromMappings_();
+        renderMappingStep_();
+      });
+
+      var savePreset = byId('import-btn-save-preset');
+      if (savePreset) savePreset.addEventListener('click', function () {
+        if (!state.sources[0]) return;
+        var pName = 'Preset ' + state.processType + ' ' + new Date().toISOString().slice(0, 10);
+        global.MukesraAPI.request('saveImportMappingPreset', {
+          name: pName,
+          processType: state.processType,
+          sourceRole: state.sources[0].sourceRole,
+          mappings: state.mappings[state.sources[0].sourceId] || {}
+        }).then(function () {
+          if (global.MukesraToast) global.MukesraToast.success('Preset mapping disimpan.');
+          return loadPresetsAndEntities_();
+        }).catch(function (err) { setBanner_('import-step2-error', err.message); });
+      });
+
+      var delPreset = byId('import-btn-delete-preset');
+      if (delPreset) delPreset.addEventListener('click', function () {
+        var pid = byId('import-preset-select') && byId('import-preset-select').value;
+        if (!pid) return;
+        global.MukesraAPI.request('deleteImportMappingPreset', { presetId: pid }).then(function () {
+          if (global.MukesraToast) global.MukesraToast.success('Preset dihapus.');
+          return loadPresetsAndEntities_();
+        }).catch(function (err) { setBanner_('import-step2-error', err.message); });
+      });
+
+      var abortUpload = byId('import-btn-abort-upload');
+      if (abortUpload) abortUpload.addEventListener('click', function () { state.uploadAborted = true; });
+      var runPrev = byId('import-btn-run-preview');
+      if (runPrev) runPrev.addEventListener('click', function () { runPreview().catch(function () {}); });
+
+      var prevSearch = byId('import-preview-search');
+      if (prevSearch) prevSearch.addEventListener('input', function () {
+        if (state.preview && state.preview.pagination) loadPreviewPage_(1);
+        else renderPreviewStep_();
+      });
+      var prevFilter = byId('import-preview-status-filter');
+      if (prevFilter) prevFilter.addEventListener('change', function () {
+        if (state.preview && state.preview.pagination) loadPreviewPage_(1);
+        else renderPreviewStep_();
+      });
+      var pgPrev = byId('import-preview-prev');
+      if (pgPrev) pgPrev.addEventListener('click', function () { if (state.previewPage > 1) loadPreviewPage_(state.previewPage - 1); });
+      var pgNext = byId('import-preview-next');
+      if (pgNext) pgNext.addEventListener('click', function () { if (state.previewPage < state.previewTotalPages) loadPreviewPage_(state.previewPage + 1); });
+      var bNew = byId('import-btn-bulk-new');
+      if (bNew) bNew.addEventListener('click', function () { applyResolution([], 'SELECT_ALL_NEW_VALID').catch(function () {}); });
+      var bSkip = byId('import-btn-bulk-skip-invalid');
+      if (bSkip) bSkip.addEventListener('click', function () { applyResolution([], 'SKIP_ALL_INVALID').catch(function () {}); });
+      var bDamus = byId('import-btn-bulk-keep-damus');
+      if (bDamus) bDamus.addEventListener('click', function () { applyResolution([], 'KEEP_DAMUS_ALL_CONFLICTS').catch(function () {}); });
+      var bIgnore = byId('import-btn-ignore-errors');
+      if (bIgnore) bIgnore.addEventListener('click', function () {
+        if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+          global.MukesraModal.confirm({
+            title: 'Konfirmasi Abaikan Error & Import Semua',
+            message: 'PERINGATAN RISIKO: Baris berstatus INVALID atau duplikat tetap akan dimasukkan ke database saat commit (record FINAL tetap terkunci). Tindakan ini akan dicatat di Import Log & Audit Log. Lanjutkan?',
+            confirmLabel: 'Ya, Abaikan Error & Import Semua',
+            confirmVariant: 'danger'
+          }).then(function (r) {
+            if (r && r.confirmed) {
+              applyResolution([], 'IGNORE_ERRORS_IMPORT_ALL').catch(function () {});
+            }
+          });
+        } else {
+          applyResolution([], 'IGNORE_ERRORS_IMPORT_ALL').catch(function () {});
+        }
+      });
+
+      var back2 = byId('import-btn-back-step2');
+      if (back2) back2.addEventListener('click', function () { goToStep_(2); });
+      var to4 = byId('import-btn-to-step4');
+      if (to4) to4.addEventListener('click', function () { goToStep_(4); renderCommitStep_(); });
+      var back3 = byId('import-btn-back-step3');
+      if (back3) back3.addEventListener('click', function () { goToStep_(3); });
+      var commitBtn = byId('import-btn-commit');
+      if (commitBtn) commitBtn.addEventListener('click', function () { commitBatch().catch(function () {}); });
+      var cancelBtn = byId('import-btn-cancel-batch');
+      if (cancelBtn) cancelBtn.addEventListener('click', function () {
+        if (!state.preview || !state.preview.importId) return;
+        global.MukesraAPI.request('cancelImportBatch', { importId: state.preview.importId }).then(function () {
+          state.preview = null;
+          goToStep_(1);
+          if (global.MukesraToast) global.MukesraToast.info('Batch import dibatalkan.');
+        }).catch(function (err) { setBanner_('import-step4-error', err.message); });
+      });
+
+      var disableIgnoreBtn = byId('import-btn-disable-ignore-errors');
+      if (disableIgnoreBtn) disableIgnoreBtn.addEventListener('click', function () {
+        applyResolution([], 'DISABLE_IGNORE_ERRORS').then(function () {
+          if (global.MukesraToast && typeof global.MukesraToast.info === 'function') {
+            global.MukesraToast.info('Mode Abaikan Error dinonaktifkan. Baris tidak valid/duplikat kembali dilewati.');
+          }
+        }).catch(function () {});
+      });
+
+      var resetWizBtn = byId('import-btn-reset-wizard');
+      if (resetWizBtn) resetWizBtn.addEventListener('click', function () {
+        resetWizard({ confirm: true });
+      });
+
+      var hRef = byId('import-history-btn-refresh');
+      if (hRef) hRef.addEventListener('click', function () { loadHistory(1).catch(function () {}); });
+      var hPrev = byId('import-history-prev');
+      if (hPrev) hPrev.addEventListener('click', function () { if (state.historyPage > 1) loadHistory(state.historyPage - 1).catch(function () {}); });
+      var hNext = byId('import-history-next');
+      if (hNext) hNext.addEventListener('click', function () { if (state.historyPage < state.historyTotalPages) loadHistory(state.historyPage + 1).catch(function () {}); });
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
+        global.MukesraRouter.registerRoute('import', {
+          title: 'Import & Rekonsiliasi Excel',
+          groupLabel: 'Data & Import',
+          phaseLabel: 'Fase 6 · Modul 6.1–6.5',
+          canAccess: canAccessImport_,
+          render: function (container) { openPage(container); }
+        });
+        if (typeof global.MukesraRouter.onRouteChange === 'function') {
+          global.MukesraRouter.onRouteChange(function (pageId) {
+            if (pageId !== 'import') hideSection();
+          });
+        }
+      }
+      bindEvents_();
+    }
+
+    function resetWizard(options) {
+      var opts = options || {};
+      var hasWork = Boolean(state.sources.length > 0 || state.preview || state.activeUploadImportId);
+      var doReset_ = function () {
+        var cancelId = (state.preview && state.preview.importId && state.preview.status !== 'COMMITTED')
+          ? state.preview.importId
+          : state.activeUploadImportId;
+        if (opts.cancelServer !== false && cancelId && global.MukesraAPI && typeof global.MukesraAPI.request === 'function') {
+          global.MukesraAPI.request('cancelImportBatch', { importId: cancelId }).catch(function () {});
+        }
+        var roleCode = getCurrentRoleCode_();
+        state.step = 1;
+        state.activeTab = 'wizard';
+        state.processType = roleCode === 'TIM_MUKESRA' ? 'MUTASI' : 'PENSIUN';
+        state.importMode = 'INITIAL';
+        state.syncExistingOnly = false;
+        state.useMasterPegawaiLookup = true;
+        state.sourceDefaults = {};
+        state.autoBupSuggestedBySource = {};
+        state.showExtraFields = false;
+        state.sources = [];
+        state.mappings = {};
+        state.selectedFields = {};
+        state.fieldSourcePrefs = {};
+        state.preview = null;
+        state.previewPage = 1;
+        state.previewTotalPages = 1;
+        state.uploading = false;
+        state.uploadAborted = true;
+        state.activeUploadImportId = null;
+        state.committing = false;
+
+        ['import-step1-error', 'import-step2-error', 'import-step3-error', 'import-step4-error',
+          'import-commit-result', 'import-ignore-errors-banner', 'import-rbac-banner'].forEach(function (id) {
+          setBanner_(id, '');
+        });
+        ['import-ignore-errors-bar', 'import-ignore-errors-active-box', 'import-upload-progress'].forEach(function (id) {
+          var el = byId(id);
+          if (el) el.hidden = true;
+        });
+        ['import-sources-list', 'import-mapping-container', 'import-preview-kpi',
+          'import-preview-list', 'import-commit-summary', 'import-history-tbody', 'import-history-state'].forEach(function (id) {
+          clearEl_(byId(id));
+        });
+        var procSel = byId('import-process-type');
+        if (procSel) procSel.value = state.processType;
+        var modeSel = byId('import-mode');
+        if (modeSel) modeSel.value = 'INITIAL';
+        var syncWrap = byId('import-sync-existing-wrap');
+        if (syncWrap) syncWrap.hidden = true;
+        var syncChk = byId('import-sync-existing-only');
+        if (syncChk) syncChk.checked = false;
+        var fileInp = byId('import-file-input');
+        if (fileInp) fileInp.value = '';
+        var pSearch = byId('import-preview-search');
+        if (pSearch) pSearch.value = '';
+        var pFilter = byId('import-preview-status-filter');
+        if (pFilter) pFilter.value = '';
+        var notesInp = byId('import-commit-notes');
+        if (notesInp) notesInp.value = '';
+        var to2 = byId('import-btn-to-step2');
+        if (to2) to2.disabled = true;
+        var runBtn = byId('import-btn-run-preview');
+        if (runBtn) runBtn.disabled = false;
+        var commitBtn = byId('import-btn-commit');
+        if (commitBtn) commitBtn.disabled = false;
+        toggleDbLookupBox_();
+        renderSourcesList_();
+        goToStep_(1);
+        if (!opts.silent && global.MukesraToast && typeof global.MukesraToast.info === 'function') {
+          global.MukesraToast.info('Lembar kerja import direset ke langkah awal.');
+        }
+        return true;
+      };
+
+      if (opts.confirm !== false && hasWork && global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({
+          title: 'Mulai Ulang Import?',
+          message: 'Seluruh file, pemetaan kolom, dan pratinjau yang sedang aktif akan dibersihkan tanpa memuat ulang halaman. Lanjutkan?',
+          confirmLabel: 'Ya, Mulai Ulang',
+          confirmVariant: 'danger'
+        }).then(function (r) {
+          return (r && r.confirmed) ? doReset_() : false;
+        });
+      }
+      return Promise.resolve(doReset_());
+    }
+
+    global.MukesraImport = Object.freeze({
+      init: init,
+      hideSection: hideSection,
+      openPage: openPage,
+      resetWizard: resetWizard,
+      parseXlsxArrayBuffer: parseXlsxArrayBuffer,
+      moveSource: moveSource,
+      runPreview: runPreview,
+      applyResolution: applyResolution,
+      commitBatch: commitBatch,
+      loadHistory: loadHistory,
+      getStateSnapshot: function () {
+        return {
+          step: state.step,
+          activeTab: state.activeTab,
+          processType: state.processType,
+          importMode: state.importMode,
+          syncExistingOnly: state.syncExistingOnly,
+          useMasterPegawaiLookup: state.useMasterPegawaiLookup,
+          sourceCount: state.sources.length,
+          importId: state.preview ? state.preview.importId : null,
+          committing: state.committing
+        };
+      }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>
