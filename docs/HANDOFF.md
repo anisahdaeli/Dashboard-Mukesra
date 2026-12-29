@@ -20,12 +20,12 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 6 — Import & Reconciliation **`COMPLETED`** (`5/5` modul `6.1`–`6.5`, **`249/249`** mock `PASS`, flatten **`59` file**); siap lanjut **Fase 7 — Verification & Document Management**
-- **Modul Selesai (`34/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`–`4.5`), Fase 5 (`5.1`–`5.6`, `5.5` provisional `OPEN-02`), Fase 6 (`6.1`–`6.5`).
-- **Modul Sedang Berjalan (`0/60`)**: Memulai **Fase 7 (`7.1`–`7.6`) — Verification & Document Management**.
-- **Modul Belum Dikerjakan (`26/60` — `NOT_STARTED`)**: Fase 7 (`7.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Fase 6 (`6.1`–`6.5`) Import & Reconciliation (`COMPLETED`, 29 Des 2026)**.
-- **Next Module**: **Fase 7 (`7.1`–`7.6`) — Verification & Document Management** (`OPEN-01` & `OPEN-07` sudah `ACCEPTED`).
+- **Current Phase**: Fase 7 — Verification & Document Management **`PARTIALLY_COMPLETED`** (`6/6` modul `7.1`–`7.6 IMPLEMENTED`, **`255/255`** mock `PASS`, flatten **`71` file**; menunggu persetujuan `clasp push` & uji manual Drive/Browser DEV) · Fase 0–6 `COMPLETED`
+- **Modul Selesai (`34/60` — `COMPLETED`)**: Fase 0 (`0.1`–`0.4`), Fase 1 (`1.1`–`1.4`), Fase 2 (`2.1`–`2.5`), Fase 3 (`3.1`–`3.5`), Fase 4 (`4.1`–`4.5`), Fase 5 (`5.1`–`5.6`, `5.5` provisional `OPEN-02`), Fase 6 (`6.1`–`6.5`, commit checkpoint **`8f6b374`**).
+- **Modul Sedang Berjalan (`6/60` — `IMPLEMENTED`)**: **Fase 7 (`7.1`–`7.6`)** — `Verification_Validator.gs`, `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Verification_Service.gs`, `Document_Permission.gs`, `Document_Upload.gs`, `Document_Repository.gs`, `Document_Service.gs`, `Styles_Verification.html`, `Page_Verification.html`, `Script_Document.html`, `Script_Verification.html` + integrasi `App_Constants.gs`, `App_Validator.gs`, `App_Router.gs`, `RBAC_Guard.gs`, `Master_Pensiun.gs`, `Index.html`, `Component_Table.html`, `Script_App.html`, `Script_MasterData.html` + `Test_Fase7_Verification_Documents.mock.test.js` (`255/255 PASS`).
+- **Modul Belum Dikerjakan (`20/60` — `NOT_STARTED`)**: Fase 8 (`8.1`) s.d. Fase 11 (`11.8`).
+- **Last Completed Module**: **Fase 6 (`6.1`–`6.5`) Import & Reconciliation (`COMPLETED`, 29 Des 2026; commit checkpoint `8f6b374`)**.
+- **Next Module**: Push `dist/` (`71` file) ke GAS DEV setelah persetujuan pengguna, konfigurasikan `DRIVE_ROOT_FOLDER_ID` DEV (folder privat), lakukan uji manual Fase 7 di browser & Drive DEV, lalu naikkan Fase 7 → `COMPLETED` & lanjut **Fase 8 (`8.1`–`8.4`)**.
 - **Git**: Branch `main`, commit checkpoint Fase 5 **`8342b05`** (`docs(fase-5): finalize Fase 5 COMPLETED checkpoint before Fase 6`); perubahan Fase 6 belum di-commit (menunggu manual test Live GAS DEV).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)

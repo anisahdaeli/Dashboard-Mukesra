@@ -6,6 +6,12 @@ Seluruh perubahan penting pada proyek Dashboard Mukesra BRIN dicatat di dokumen 
 
 ## [Unreleased]
 
+### Added — Fase 7: Verification & Document Management (`7.1`–`7.6 IMPLEMENTED`) (2026-12-29)
+- **Verification Backend (`src/backend/verification/`: `Verification_Validator.gs`, `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Verification_Service.gs`)**: Engine terpadu lintas Pensiun/Mutasi/KP dengan RBAC ketat per tim, 5 status standar (`BELUM_DIVERIFIKASI`, `DALAM_PROSES`, `PERLU_PERBAIKAN`, `TERVERIFIKASI`, `TIDAK_BERLAKU`), alur `requestRevision` → `resubmitVerification` dengan histori `AUDIT_LOG` tanpa menimpa catatan lama, finalisasi `FINAL` (terkunci), dan `reopenRecord` khusus `ADMIN`/`SUPER_ADMIN` dengan alasan wajib.
+- **Document Management Drive Privat (`src/backend/documents/`: `Document_Permission.gs`, `Document_Upload.gs`, `Document_Repository.gs`, `Document_Service.gs`)**: Upload PDF/JPG/JPEG/PNG (maks. 10 MB) ke struktur folder privat `{ROOT}/{processType}/{teamCode}/{year}/{nip}` (`Access.PRIVATE`, `Permission.NONE`), penautan `LINK` aman (blokir `javascript:`/`data:`) & `SIMPEG`, serta `replaceDocument` dengan *soft-archive* `DOCUMENT_RECORDS`.
+- **Integrasi Core & Frontend (`App_Constants.gs`, `App_Validator.gs`, `App_Router.gs`, `RBAC_Guard.gs`, `Master_Pensiun.gs`, `Styles_Verification.html`, `Page_Verification.html`, `Script_Document.html`, `Script_Verification.html`, `Index.html`, `Component_Table.html`, `Script_App.html`, `Script_MasterData.html`)**: 5 label status bahasa Indonesia baku, tombol `Verifikasi`/`Lihat` di sel tim, tombol `Finalisasi`/`Buka Kunci`, modal verifikasi 3 komponen + timeline riwayat, dan antrean verifikasi berpaginasi.
+- **Pengujian**: Menambahkan `tests/unit/Test_Fase7_Verification_Documents.mock.test.js` (`7.1`–`7.7 PASS`); regresi penuh **34 suite: `255/255 PASS`** (`0 fail, 0 skipped`, `5.19 s`); flatten **`71` file** (`1 manifest, 35 .gs, 35 .html`). Belum di-`clasp push` (menunggu persetujuan pengguna).
+
 ### Completed — Fase 6 Checkpoint (2026-12-29)
 - Seluruh modul Fase 6 (`6.1`–`6.5`) beserta penyempurnaan file besar >12.000 baris, prioritas `PRIMARY`/`PENDUKUNG`, lookup `Database Master Pegawai`, default nilai statis `BUP`/`Perlu Ditinjau`, UX A1–A6, Dashboard Publik bertab B1–B4, wrap text + cache 2 lapis, dan 7 poin penyempurnaan UI/UX/auto-header/real-time SWR resmi dinaikkan ke **`COMPLETED`** (`34/60` modul `COMPLETED`, `249/249` mock `PASS`, flatten `59` file) sebelum memulai Fase 7.
 

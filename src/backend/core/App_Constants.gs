@@ -152,14 +152,27 @@ var APP_FULFILLMENT_METHODS = Object.freeze({
 });
 
 /**
- * Status turunan verifikasi untuk KPI & tampilan (OPEN-01 — ACCEPTED).
+ * Status turunan verifikasi untuk KPI & tampilan (5 status standar Fase 7).
  * @const {Object<string, string>}
  */
 var APP_DERIVED_VERIFICATION_STATUS = Object.freeze({
   BELUM_DIVERIFIKASI: 'BELUM_DIVERIFIKASI',
   DALAM_PROSES: 'DALAM_PROSES',
   PERLU_PERBAIKAN: 'PERLU_PERBAIKAN',
-  TERVERIFIKASI: 'TERVERIFIKASI'
+  TERVERIFIKASI: 'TERVERIFIKASI',
+  TIDAK_BERLAKU: 'TIDAK_BERLAKU'
+});
+
+/**
+ * Label bahasa Indonesia baku untuk tepat 5 status verifikasi standar.
+ * @const {Object<string, string>}
+ */
+var APP_VERIFICATION_STATUS_LABELS = Object.freeze({
+  BELUM_DIVERIFIKASI: 'Belum Diverifikasi',
+  DALAM_PROSES: 'Dalam Proses',
+  PERLU_PERBAIKAN: 'Perlu Perbaikan',
+  TERVERIFIKASI: 'Terverifikasi',
+  TIDAK_BERLAKU: 'Tidak Berlaku'
 });
 
 /**

@@ -187,3 +187,13 @@ Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Peg
   - `BAGIAN_GAJI`: *SKPP*
   - *(OPEN ITEM: `MUKESRA` untuk Pensiun menggunakan `No. SK Pensiun` dari SIASN; `SK_KP` masih provisional `OPEN-02`.)*
 - **Navigasi Ringkas**: Menu duplikat (`Pemberhentian`, `Mutasi`, `Kenaikan Pangkat`: `pensiun`, `mutasi`, `mutasi-input`, `kp`, `kp-input`) disembunyikan dari sidebar karena sudah terpadu dalam tab Dashboard Utama (`Master Pensiun` → `Master Mutasi` → `Master KP`). Aksi asli (`+ Tambah Pensiun`, `+ Input Mutasi`, `+ Input KP`, banner provisional `OPEN-02`) tetap tersedia langsung di masing-masing tab Dashboard. Sidebar tetap menampilkan `Master Pegawai`, `Import & Rekonsiliasi`, `Riwayat Import Log`, serta menu Admin sesuai RBAC.
+
+
+---
+
+## Pembaruan UI Fase 7 — Modal Verifikasi 6 Tim, 5 Badge Status, & Finalisasi/Buka Kunci (2026-12-29)
+
+- **5 Badge Status Standar**: `Belum Diverifikasi` (`.status-badge--belum-diverifikasi`), `Dalam Proses` (`.status-badge--dalam-proses`), `Perlu Perbaikan` (`.status-badge--warning` / `.status-badge--perlu-perbaikan`), `Terverifikasi` (`.status-badge--terverifikasi`), dan `Tidak Berlaku` (`.status-badge--tidak-berlaku`).
+- **Modal Verifikasi (`#verif-modal-backdrop`)**: Terintegrasi langsung dari kolom tim pada Tab Dashboard Utama (`Pensiun`, `Mutasi`, `KP`), kartu 6 tim di modal `Detail Pegawai 360°`, serta halaman antrean menu sidebar `Verifikasi Dokumen`.
+- **3 Komponen Dinamis**: Checkbox Status Dokumen, pilihan metode `LINK` / `UPLOAD` (`UNGGAH`) / `SIMPEG`, panel input bukti adaptif, dropdown 5 status, catatan wajib untuk `Perlu Perbaikan`/`Tidak Berlaku`, tombol `Ajukan Ulang Verifikasi` saat `Perlu Perbaikan`, serta timeline riwayat perubahan & riwayat dokumen (aktif/arsip).
+- **Kunci `FINAL` & Buka Kunci**: Badge **`Final / Terkunci`** tampil di tabel dan Detail 360°; tombol **`Finalisasi`** hanya aktif bila 6/6 tim berstatus `Terverifikasi`/`Tidak Berlaku`; tombol **`Buka Kunci`** khusus `ADMIN`/`SUPER_ADMIN` dengan alasan tertulis wajib.

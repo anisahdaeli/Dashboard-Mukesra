@@ -208,3 +208,24 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 | `getAuditLogs` | `{ dateFrom, dateTo, actionType?, actorUsername?, nip?, entityId?, page, pageSize }` | `{ items[] }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
 
 *(Tidak ada endpoint edit atau delete untuk `AUDIT_LOG`.)*
+
+
+---
+
+## Pembaruan Kontrak API Fase 7 — Verification & Document Management (2026-12-29)
+
+| Action | Input Utama | Output `data` | Role Diizinkan |
+| --- | --- | --- | --- |
+| `getVerificationQueue` | `{ periodId?, processType?, teamCode?, derivedStatus?, search?, page?, pageSize? }` | `{ items[] }` + pagination | Semua terautentikasi |
+| `submitVerification` | `{ recordId, verificationId?, processType?, teamCode, isChecked, fulfillmentMethod (`LINK`\|`UNGGAH`\|`UPLOAD`\|`SIMPEG`), activeDocumentId?, documentUrl?, simpegConfirmed?, simpegReference?, verificationStatus?, verificationNotes?, expectedVersion? }` | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
+| `requestRevision` | `{ recordId, verificationId?, processType?, teamCode, notes }` *(min. 3 karakter)* | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA`, `SUPER_ADMIN` |
+| `resubmitVerification` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod?, activeDocumentId?, documentUrl?, verificationNotes?, expectedVersion? }` | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
+| `getVerificationHistory` | `{ recordId, teamCode? }` | `{ items[] }` *(urutan terbaru dari `AUDIT_LOG`)* | Semua terautentikasi |
+| `finalizeRecord` | `{ recordId, processType?, expectedVersion? }` | `{ record, recordProgress }` | `TIM_MUKESRA`, `SUPER_ADMIN` |
+| `requestReopenRecord` | `{ recordId, processType?, reason }` *(min. 5 karakter)* | `{ notificationCreated, recordId }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `reopenRecord` | `{ recordId, processType?, reason, expectedVersion? }` *(min. 5 karakter)* | `{ record }` | **`ADMIN`, `SUPER_ADMIN`** |
+| `uploadDocument` / `replaceDocument` | `{ recordId, verificationId?, processType?, teamCode, documentTypeCode?, filename, mimeType, fileSizeBytes?, base64Content, previousDocumentId? }` | `{ document, newDocument, archivedDocumentId, verification }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA` (SK), `ADMIN`, `SUPER_ADMIN` |
+| `registerDocumentLink` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod (`LINK`\|`SIMPEG`), url?, simpegReference?, previousDocumentId? }` | `{ document, newDocument, archivedDocumentId, verification }` | Sama dengan `uploadDocument` |
+| `getDocumentHistory` | `{ recordId, teamCode? }` | `{ items[] }` *(aktif & arsip)* | Semua terautentikasi |
+
+*Endpoint publik `getPublicMonitoringDashboard` tetap bebas `NIP`, `No. HP`, `documentUrl`, `activeDocumentId`, `drive_file_id`, dan `notes`.*

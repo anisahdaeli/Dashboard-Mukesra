@@ -1,0 +1,133 @@
+<script>
+  /**
+   * Wrapper klien manajemen dokumen privat Google Drive (upload, replace soft-archive, link, SIMPEG).
+   * Fase 7 — Verification & Document Management · Modul 7.3
+   */
+  (function (global) {
+    'use strict';
+
+    var ALLOWED_EXT = ['pdf', 'jpg', 'jpeg', 'png'];
+    var ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png'];
+    var MAX_BYTES = 10 * 1024 * 1024;
+
+    function validateClientFile(file) {
+      if (!file) return { valid: false, message: 'Pilih berkas dokumen terlebih dahulu.' };
+      var name = String(file.name || '');
+      var extMatch = name.match(/\.([A-Za-z0-9]+)$/);
+      var ext = extMatch ? extMatch[1].toLowerCase() : '';
+      var mime = String(file.type || '').toLowerCase();
+      if (ALLOWED_EXT.indexOf(ext) === -1 || (mime && ALLOWED_MIME.indexOf(mime) === -1)) {
+        return { valid: false, message: 'Format file tidak diizinkan. Gunakan PDF, JPG, JPEG, atau PNG.' };
+      }
+      if (!file.size || file.size <= 0) {
+        return { valid: false, message: 'File dokumen kosong.' };
+      }
+      if (file.size > MAX_BYTES) {
+        return { valid: false, message: 'Ukuran file melebihi batas maksimum 10 MB.' };
+      }
+      return { valid: true, message: null, ext: ext, mimeType: mime || (ext === 'pdf' ? 'application/pdf' : (ext === 'png' ? 'image/png' : 'image/jpeg')) };
+    }
+
+    function validateClientUrl(rawUrl) {
+      var s = String(rawUrl || '').trim();
+      if (!s) return { valid: false, message: 'URL tautan dokumen wajib diisi.' };
+      if (/^(javascript|data|vbscript|file):/i.test(s) || !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(s)) {
+        return { valid: false, message: 'URL tidak valid atau tidak aman. Gunakan awalan http:// atau https://.' };
+      }
+      return { valid: true, url: s };
+    }
+
+    function readFileAsBase64_(file) {
+      return new Promise(function (resolve, reject) {
+        if (typeof FileReader === 'function') {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(String(reader.result || '')); };
+          reader.onerror = function () { reject(new Error('Gagal membaca berkas lokal.')); };
+          reader.readAsDataURL(file);
+          return;
+        }
+        if (typeof file.arrayBuffer === 'function') {
+          file.arrayBuffer().then(function (buf) {
+            var bytes = new Uint8Array(buf);
+            var bin = '';
+            for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            resolve(global.btoa(bin));
+          }).catch(reject);
+          return;
+        }
+        reject(new Error('Browser tidak mendukung pembacaan file lokal.'));
+      });
+    }
+
+    function uploadFile(params) {
+      var p = params || {};
+      var check = validateClientFile(p.file);
+      if (!check.valid) return Promise.reject(new Error(check.message));
+      if (!global.MukesraAPI) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+
+      return readFileAsBase64_(p.file).then(function (b64) {
+        var action = p.previousDocumentId ? 'replaceDocument' : 'uploadDocument';
+        var payload = {
+          recordId: p.recordId,
+          verificationId: p.verificationId || '',
+          processType: p.processType || '',
+          teamCode: p.teamCode || '',
+          documentTypeCode: p.documentTypeCode || '',
+          filename: p.file.name,
+          mimeType: check.mimeType,
+          fileSizeBytes: p.file.size,
+          base64Content: b64
+        };
+        if (p.previousDocumentId) {
+          payload.previousDocumentId = p.previousDocumentId;
+        }
+        return global.MukesraAPI.request(action, payload);
+      });
+    }
+
+    function registerLink(params) {
+      var p = params || {};
+      var method = String(p.fulfillmentMethod || 'LINK').toUpperCase();
+      if (method === 'LINK') {
+        var uc = validateClientUrl(p.url);
+        if (!uc.valid) return Promise.reject(new Error(uc.message));
+      } else if (method === 'SIMPEG' && p.url) {
+        var sc = validateClientUrl(p.url);
+        if (!sc.valid) return Promise.reject(new Error(sc.message));
+      }
+      if (!global.MukesraAPI) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+
+      var action = p.previousDocumentId ? 'replaceDocument' : 'registerDocumentLink';
+      var payload = {
+        recordId: p.recordId,
+        verificationId: p.verificationId || '',
+        processType: p.processType || '',
+        teamCode: p.teamCode || '',
+        documentTypeCode: p.documentTypeCode || '',
+        fulfillmentMethod: method,
+        url: String(p.url || '').trim(),
+        simpegReference: String(p.simpegReference || '').trim()
+      };
+      if (p.previousDocumentId) {
+        payload.previousDocumentId = p.previousDocumentId;
+      }
+      return global.MukesraAPI.request(action, payload);
+    }
+
+    function getHistory(recordId, teamCode) {
+      if (!global.MukesraAPI) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      return global.MukesraAPI.request('getDocumentHistory', {
+        recordId: recordId,
+        teamCode: teamCode || ''
+      });
+    }
+
+    global.MukesraDocument = Object.freeze({
+      validateClientFile: validateClientFile,
+      validateClientUrl: validateClientUrl,
+      uploadFile: uploadFile,
+      registerLink: registerLink,
+      getHistory: getHistory
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

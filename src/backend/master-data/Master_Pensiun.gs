@@ -384,31 +384,48 @@ function computeAggregateVerificationProgress_(verList) {
     return {
       derivedStatus: APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
       checkedCount: 0,
+      notApplicableCount: 0,
+      completedCount: 0,
+      applicableCount: 0,
       totalTeams: 0,
-      revisionCount: 0
+      revisionCount: 0,
+      completionPercent: 0,
+      readyForFinalization: false
     };
   }
   var checkedCount = 0;
+  var notApplicableCount = 0;
   var revisionCount = 0;
   var startedCount = 0;
   for (var i = 0; i < list.length; i++) {
     var v = list[i];
-    if (v.is_checked === true) {
+    var ds = String(v.derived_status || '').toUpperCase();
+    if (ds === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) {
+      notApplicableCount += 1;
+      startedCount += 1;
+    } else if (v.is_checked === true) {
       checkedCount += 1;
       startedCount += 1;
-    } else if (v.needs_revision === true) {
+    } else if (v.needs_revision === true || ds === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) {
       revisionCount += 1;
       startedCount += 1;
-    } else if (v.fulfillment_method || v.active_document_id || v.document_url) {
+    } else if (v.fulfillment_method || v.active_document_id || v.document_url || ds === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) {
       startedCount += 1;
     }
   }
 
+  var completedCount = checkedCount + notApplicableCount;
+  var applicableCount = Math.max(0, list.length - notApplicableCount);
+  var completionPercent = Math.round((completedCount / list.length) * 100);
+  var readyForFinalization = revisionCount === 0 && completedCount === list.length;
+
   var derived = APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
   if (revisionCount > 0) {
     derived = APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN;
-  } else if (checkedCount === list.length) {
-    derived = APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI;
+  } else if (completedCount === list.length) {
+    derived = checkedCount > 0
+      ? APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
+      : APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU;
   } else if (startedCount > 0) {
     derived = APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
   }
@@ -416,8 +433,13 @@ function computeAggregateVerificationProgress_(verList) {
   return {
     derivedStatus: derived,
     checkedCount: checkedCount,
+    notApplicableCount: notApplicableCount,
+    completedCount: completedCount,
+    applicableCount: applicableCount,
     totalTeams: list.length,
-    revisionCount: revisionCount
+    revisionCount: revisionCount,
+    completionPercent: completionPercent,
+    readyForFinalization: readyForFinalization
   };
 }
 
@@ -572,12 +594,17 @@ function slimProcessListItem_(joinedRow) {
     slimVer[tk] = {
       verificationId: v.verificationId,
       teamCode: v.teamCode,
+      documentTypeCode: v.documentTypeCode || '',
       isChecked: v.isChecked === true,
       fulfillmentMethod: v.fulfillmentMethod || '',
       evidenceRef: v.evidenceRef || '',
+      activeDocumentId: v.activeDocumentId || '',
+      documentUrl: v.documentUrl || '',
       needsRevision: v.needsRevision === true,
       derivedStatus: v.derivedStatus || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
       notes: v.notes || '',
+      verifiedBy: v.verifiedBy || '',
+      verifiedAt: v.verifiedAt || '',
       version: Number(v.version) || 1
     };
   }
@@ -612,6 +639,7 @@ function computeDashboardKpiSummary_() {
     totalKp: kpRows.length,
     totalAll: pensiunRows.length + mutasiRows.length + kpRows.length,
     terverifikasi: 0,
+    tidakBerlaku: 0,
     dalamProses: 0,
     perluPerbaikan: 0,
     belumDiverifikasi: 0
@@ -620,6 +648,7 @@ function computeDashboardKpiSummary_() {
     for (var ri = 0; ri < rows.length; ri++) {
       var pr = computeAggregateVerificationProgress_(verByRec[rows[ri].record_id] || []);
       if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) kpi.terverifikasi += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) kpi.tidakBerlaku += 1;
       else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) kpi.dalamProses += 1;
       else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) kpi.perluPerbaikan += 1;
       else kpi.belumDiverifikasi += 1;
@@ -689,6 +718,16 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
   var derivedFilter = sanitizeOptionalString_(readPayloadField_(f, 'derivedStatus', 'derived_status'), 30).toUpperCase();
   if (derivedFilter) {
     joined = joined.filter(function (r) { return String(r.derived_status || '').toUpperCase() === derivedFilter; });
+  }
+
+  var teamFilter = sanitizeOptionalString_(readPayloadField_(f, 'teamCode', 'team_code'), 30).toUpperCase();
+  var teamStatusFilter = sanitizeOptionalString_(readPayloadField_(f, 'teamStatus', 'team_status'), 30).toUpperCase();
+  if (teamFilter && teamStatusFilter) {
+    joined = joined.filter(function (r) {
+      var tv = r.verifications && r.verifications[teamFilter];
+      var st = tv ? String(tv.derivedStatus || '').toUpperCase() : APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+      return st === teamStatusFilter;
+    });
   }
 
   var sortBy = sanitizeOptionalString_(p.sortBy, 40) || 'record_id';
@@ -977,8 +1016,13 @@ function sanitizePublicProcessItem_(joinedRow, processType, maskName) {
     derived_status: String(joinedRow.derived_status || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI),
     verificationProgress: {
       checkedCount: Number(progress.checkedCount) || 0,
+      notApplicableCount: Number(progress.notApplicableCount) || 0,
+      completedCount: Number(progress.completedCount) || Number(progress.checkedCount) || 0,
+      applicableCount: Number(progress.applicableCount) || Number(progress.totalTeams) || 0,
       totalTeams: Number(progress.totalTeams) || 0,
-      revisionCount: Number(progress.revisionCount) || 0
+      revisionCount: Number(progress.revisionCount) || 0,
+      completionPercent: Number(progress.completionPercent) || 0,
+      readyForFinalization: progress.readyForFinalization === true
     },
     verifications: cleanVer
   };
@@ -1098,6 +1142,7 @@ function handleGetPublicMonitoringDashboard_(context) {
     totalKp: kpRows.length,
     totalAll: pensiunRows.length + mutasiRows.length + kpRows.length,
     terverifikasi: 0,
+    tidakBerlaku: 0,
     dalamProses: 0,
     perluPerbaikan: 0,
     belumDiverifikasi: 0
@@ -1106,6 +1151,7 @@ function handleGetPublicMonitoringDashboard_(context) {
     for (var ri = 0; ri < rows.length; ri++) {
       var pr = computeAggregateVerificationProgress_(verByRec[rows[ri].record_id] || []);
       if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) kpi.terverifikasi += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) kpi.tidakBerlaku += 1;
       else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) kpi.dalamProses += 1;
       else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) kpi.perluPerbaikan += 1;
       else kpi.belumDiverifikasi += 1;

@@ -499,6 +499,89 @@
           + ' | No. SK: ' + skVal;
         meta.textContent = extra;
         card.appendChild(meta);
+
+        // Ringkasan 6 Tim Verifikator & Aksi Verifikasi / Finalisasi / Buka Kunci (Fase 7)
+        var prog = r.verificationProgress || {};
+        var progRow = d.createElement('div');
+        progRow.className = 'ui-table-actions';
+        progRow.style.marginTop = '0.35rem';
+        var progPill = d.createElement('span');
+        progPill.className = 'verif-progress-pill';
+        var doneCnt = prog.completedCount !== undefined ? prog.completedCount : (prog.checkedCount || 0);
+        progPill.textContent = 'Progres: ' + doneCnt + '/' + (prog.totalTeams || 6) + ' tim selesai (' + (prog.completionPercent || 0) + '%)';
+        progRow.appendChild(progPill);
+        if (String(r.record_status || '').toUpperCase() === 'FINAL') {
+          var lockPill = d.createElement('span');
+          lockPill.className = 'status-badge status-badge--terverifikasi';
+          lockPill.textContent = 'Final / Terkunci';
+          progRow.appendChild(lockPill);
+        }
+        card.appendChild(progRow);
+
+        var verMap = r.verifications || {};
+        var teamDefs = [
+          ['BMNP', 'Surat Bebas BMN'],
+          ['INSPEKTORAT', 'Surat Bebas Temuan'],
+          ['BPK', 'Surat Bebas TGR'],
+          ['PUSDATIN', 'Surat Bebas Laptop Sewa'],
+          ['BKPUK', 'Surat Bebas Sewa Kendaraan'],
+          ['BAGIAN_GAJI', 'SKPP']
+        ];
+        var tGrid = d.createElement('div');
+        tGrid.className = 'ui-detail-teams-grid';
+        tGrid.style.marginTop = '0.5rem';
+        for (var tdIdx = 0; tdIdx < teamDefs.length; tdIdx++) {
+          (function (tc, docLabel) {
+            var tv = verMap[tc] || {};
+            var tBox = d.createElement('div');
+            tBox.className = 'ui-detail-team-card';
+            var tHdr = d.createElement('div');
+            tHdr.className = 'ui-detail-team-card__header';
+            var tName = d.createElement('strong');
+            tName.textContent = tc;
+            tHdr.appendChild(tName);
+            var tSt = String(tv.derivedStatus || 'BELUM_DIVERIFIKASI').toUpperCase();
+            var tBadge = d.createElement('span');
+            tBadge.className = 'status-badge status-badge--' + tSt.toLowerCase().replace(/_/g, '-');
+            tBadge.textContent = tSt === 'TERVERIFIKASI' ? 'Terverifikasi'
+              : (tSt === 'DALAM_PROSES' ? 'Dalam Proses'
+                : (tSt === 'PERLU_PERBAIKAN' ? 'Perlu Perbaikan'
+                  : (tSt === 'TIDAK_BERLAKU' ? 'Tidak Berlaku' : 'Belum Diverifikasi')));
+            tHdr.appendChild(tBadge);
+            tBox.appendChild(tHdr);
+            var tDoc = d.createElement('div');
+            tDoc.className = 'ui-detail-team-card__doc';
+            tDoc.textContent = docLabel + (tv.fulfillmentMethod ? (' · ' + (tv.fulfillmentMethod === 'UNGGAH' ? 'UPLOAD' : tv.fulfillmentMethod)) : '');
+            tBox.appendChild(tDoc);
+            if (tv.notes) {
+              var tNote = d.createElement('div');
+              tNote.className = 'verif-doc-note';
+              tNote.textContent = 'Catatan: ' + tv.notes;
+              tBox.appendChild(tNote);
+            }
+            if (global.MukesraVerification && typeof global.MukesraVerification.openModal === 'function') {
+              var vBtn = d.createElement('button');
+              vBtn.type = 'button';
+              vBtn.className = 'ui-btn ui-btn--outline ui-btn--sm verif-inline-btn';
+              vBtn.textContent = 'Verifikasi';
+              vBtn.addEventListener('click', function () {
+                global.MukesraVerification.openModal({
+                  record: r,
+                  teamCode: tc,
+                  verification: tv,
+                  onSaved: function () {
+                    if (state.detailSnapshot && state.detailSnapshot.pegawai) {
+                      ignoreHandledRejection_(loadPegawaiDetail({ nip: state.detailSnapshot.pegawai.nip }));
+                    }
+                  }
+                });
+              });
+              tBox.appendChild(vBtn);
+            }
+            tGrid.appendChild(tBox);
+          })(teamDefs[tdIdx][0], teamDefs[tdIdx][1]);
+        }
+        card.appendChild(tGrid);
         listEl.appendChild(card);
       }
     }

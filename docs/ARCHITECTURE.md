@@ -239,3 +239,20 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 - **Auto-Detect Baris Header Excel (`Import_Parser.gs` & `Script_Import.html`)**:
   - Fungsi deterministik identik `detectImportHeaderRow(matrixRows, 20)` / `detectBestHeaderRow_(matrixRows, 20)` memberi skor pada 20 baris pertama berdasarkan kata kunci kepegawaian (`NIP`, `Nama`, `Jabatan`, `Unit Kerja`, `Instansi`, `TMT`, `LKSDM`, `Golongan`, `No. HP`, `No. SK`, dll.), kepadatan & keunikan sel teks, serta penalti untuk baris judul (*merged banner*) maupun baris data (`18 digit NIP`/tanggal ISO).
   - Otomatis dijalankan saat upload file dan pergantian sheet, menampilkan indikator `Header terdeteksi otomatis: Baris X`, sambil tetap mengizinkan *override* manual (`Baris Header 1–25`).
+
+
+---
+
+## Arsitektur Fase 7 — Verification Engine & Private Drive Document Management (2026-12-29)
+
+- **Lapisan Verifikasi (`src/backend/verification/`)**:
+  - `Verification_Validator.gs` — matriks transisi 5 status standar, normalisasi `UPLOAD` → `UNGGAH`, validasi 3 komponen utama & keamanan URL (`http/https`).
+  - `Verification_Workflow.gs` — engine terpadu lintas `PENSIUN`/`MUTASI`/`KP`, `LockService`, sinkronisasi otomatis `AKTIF`/`REOPENED` ↔ `SIAP_FINAL`, invalidasi cache + bump `data_version`, penulisan `AUDIT_LOG` & notifikasi `NOTIFICATIONS` (*best-effort*).
+  - `Verification_Finalization.gs` — kunci `FINAL`, blokir mutasi pasca-final (`RECORD_FINALIZED_LOCKED`), serta `reopenRecord` khusus `ADMIN`/`SUPER_ADMIN`.
+  - `Verification_Service.gs` — registrasi 8 endpoint API pada `App_Router.gs`.
+- **Lapisan Dokumen Privat (`src/backend/documents/`)**:
+  - `Document_Permission.gs` — penegakan `DriveApp.Access.PRIVATE` + `DriveApp.Permission.NONE` & cek autentikasi.
+  - `Document_Upload.gs` — sanitasi nama file, validasi ekstensi/MIME (`PDF/JPG/JPEG/PNG`), batas 10 MB, blokir skema URL berbahaya.
+  - `Document_Repository.gs` — hirarki folder `{ROOT}/{processType}/{teamCode}/{year}/{nip}` dan *soft-archive* di `DOCUMENT_RECORDS` (tanpa hapus file permanen).
+  - `Document_Service.gs` — registrasi 4 endpoint API dokumen & penautan otomatis ke `VERIFICATION_RECORDS`.
+- **Isolasi Runtime**: Hanya `Document_Repository.gs` dan `Document_Permission.gs` yang memanggil `DriveApp`; seluruh file `verification/` bebas akses langsung `SpreadsheetApp`/`DriveApp`.

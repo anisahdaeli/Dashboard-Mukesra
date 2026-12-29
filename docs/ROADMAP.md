@@ -109,16 +109,16 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **6.5** | Commit import & import log **`[COMPLETED]`** | `Import_Service.gs` | Commit batch aman, idempotency, `LockService`, `_IMPORT_STAGING_CHUNKS`, `_IMPORT_ROLLBACK_LOG`, `IMPORT_LOG` & `AUDIT_LOG` (`PASS`) |
 
 ### Fase 7 — Verification & Document Management (6 Modul)
-**Tujuan**: Mesin verifikasi model Checkbox + `LINK/UNGGAH/SIMPEG` (`OPEN-01`) dan pengelolaan dokumen Drive `Restricted`, `PDF/JPG/JPEG/PNG`, maks `10 MB`, `Soft archive` (`OPEN-07`). **Agent Utama**: `08`, `09`. **Status Blocker**: Bebas blocker (`OPEN-01` & `OPEN-07` sudah `ACCEPTED`).
+**Tujuan**: Mesin verifikasi model Checkbox + `LINK/UPLOAD (UNGGAH)/SIMPEG` (`OPEN-01`), 5 status standar, dan pengelolaan dokumen Drive `Restricted`, `PDF/JPG/JPEG/PNG`, maks `10 MB`, `Soft archive` (`OPEN-07`). **Agent Utama**: `08`, `09`. **Status**: **`PARTIALLY COMPLETED` (`6/6 IMPLEMENTED`, `255/255` mock `PASS`, flatten `71` file; menunggu persetujuan `clasp push` & uji manual Drive/Browser DEV)**.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **7.1** | Verification engine terpadu | `Verification_Service.gs`, `Verification_Workflow.gs` | Satu engine untuk Pensiun, Mutasi, dan KP |
-| **7.2** | Form verifikasi masing-masing tim | `Page_Verification.html`, `Script_Verification.html` | Verifikator hanya dapat mengedit 3 kolom timnya sendiri |
-| **7.3** | Upload & penyimpanan dokumen Drive | `Document_Service.gs`, `Document_Upload.gs`, `Document_Permission.gs`, `Document_Repository.gs`, `Script_Document.html` | Folder terstruktur, validasi tipe/ukuran, non-publik, histori versi |
-| **7.4** | Validasi status & kelengkapan | `Verification_Validator.gs` | Tolak kombinasi status ilegal (`INVALID_STATUS_COMBINATION`) |
-| **7.5** | Perbaikan & pengajuan ulang | Alur di `Verification_Workflow.gs` | `PERLU_PERBAIKAN` wajib catatan + notifikasi perbaikan |
-| **7.6** | Finalisasi & penguncian data | `Verification_Finalization.gs` | Kunci `FINAL` saat syarat lengkap; `reopenRecord` wajib alasan & audit |
+| **7.1** | Verification engine terpadu **`[IMPLEMENTED]`** | `Verification_Service.gs`, `Verification_Workflow.gs` | Satu engine untuk Pensiun, Mutasi, dan KP; RBAC ketat per tim (`PASS` mock) |
+| **7.2** | Form verifikasi masing-masing tim **`[IMPLEMENTED]`** | `Page_Verification.html`, `Script_Verification.html`, `Styles_Verification.html` | Integrasi di Tab Dashboard Utama & `Detail Pegawai 360°` (`PASS` mock) |
+| **7.3** | Upload & penyimpanan dokumen Drive **`[IMPLEMENTED]`** | `Document_Service.gs`, `Document_Upload.gs`, `Document_Permission.gs`, `Document_Repository.gs`, `Script_Document.html` | Folder `{ROOT}/{Layanan}/{Tim}/{Tahun}/{NIP}`, privat, validasi tipe/ukuran, soft-archive (`PASS` mock) |
+| **7.4** | Validasi status & kelengkapan **`[IMPLEMENTED]`** | `Verification_Validator.gs` | 5 status standar, tolak `Terverifikasi` tanpa bukti & `Perlu Perbaikan`/`Tidak Berlaku` tanpa catatan (`PASS` mock) |
+| **7.5** | Perbaikan & pengajuan ulang **`[IMPLEMENTED]`** | Alur di `Verification_Workflow.gs` | `PERLU_PERBAIKAN` → `resubmitVerification` (`DALAM_PROSES`) + histori lengkap `AUDIT_LOG` (`PASS` mock) |
+| **7.6** | Finalisasi & penguncian data **`[IMPLEMENTED]`** | `Verification_Finalization.gs` | Kunci `FINAL` saat 6 tim `Terverifikasi`/`Tidak Berlaku`; `reopenRecord` wajib alasan & audit (`PASS` mock) |
 
 ### Fase 8 — Period & History (4 Modul)
 **Tujuan**: Isolasi data historis bulanan berbasis Bulan TMT, *carry forward* proses belum selesai, reopen oleh `ADMIN`/`SUPER_ADMIN` (`OPEN-05`). **Agent Utama**: `10`. **Status Blocker**: Bebas blocker (`OPEN-05` inti sudah `ACCEPTED`; hanya `OPEN-05-SLA` untuk Fase 9).

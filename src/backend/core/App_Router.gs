@@ -289,6 +289,12 @@ function ensureSystemRoutesRegistered_() {
   if (typeof registerImportRoutes === 'function') {
     registerImportRoutes();
   }
+  if (typeof registerVerificationRoutes === 'function') {
+    registerVerificationRoutes();
+  }
+  if (typeof registerDocumentRoutes === 'function') {
+    registerDocumentRoutes();
+  }
 }
 
 /**

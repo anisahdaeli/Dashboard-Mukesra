@@ -491,10 +491,39 @@ function validateVerificationCombination(input) {
   var method = (typeof input.fulfillmentMethod === 'string')
     ? input.fulfillmentMethod.trim().toUpperCase()
     : '';
+  if (method === 'UPLOAD') {
+    method = APP_FULFILLMENT_METHODS.UNGGAH;
+  }
+  var requestedStatus = (typeof input.verificationStatus === 'string' && input.verificationStatus.trim())
+    ? input.verificationStatus.trim().toUpperCase()
+    : ((typeof input.derivedStatus === 'string' && input.derivedStatus.trim())
+      ? input.derivedStatus.trim().toUpperCase()
+      : '');
   var documentId = (typeof input.activeDocumentId === 'string') ? input.activeDocumentId.trim() : '';
   var documentUrl = (typeof input.documentUrl === 'string') ? input.documentUrl.trim() : '';
   var notes = (typeof input.verificationNotes === 'string') ? input.verificationNotes.trim() : '';
   var simpegConfirmed = input.simpegConfirmed === true;
+
+  if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) {
+    if (!notes) {
+      return {
+        valid: false,
+        errorCode: API_ERROR_CODES.VALIDATION_ERROR,
+        errors: [createApiErrorItem(
+          API_ERROR_CODES.VALIDATION_ERROR,
+          'Status Tidak Berlaku wajib disertai catatan alasan.',
+          'verificationNotes'
+        )],
+        derivedStatus: null
+      };
+    }
+    return {
+      valid: true,
+      errorCode: null,
+      errors: [],
+      derivedStatus: APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU
+    };
+  }
 
   var allowedMethods = [
     APP_FULFILLMENT_METHODS.LINK,

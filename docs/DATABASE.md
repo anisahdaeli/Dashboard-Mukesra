@@ -343,3 +343,15 @@ Berdasarkan keputusan resmi pengguna (`OPEN-04`), **`SIMPEG 26112026` BUKAN sumb
 | `created_at`, `created_by`, `updated_at`, `updated_by`, `version` | Teknis Audit & Lock | Audit trail & optimistic concurrency locking (`DB_Lock`/`DB_Repository`) | **WAJIB DIPERTAHANKAN** |
 | `keterangan` | Catatan Operasional | Form manual `Page_Mutasi.html`, `Master_Mutasi.gs`, `RBAC_Guard` | **PERTAHANKAN (Opsional UI)** |
 | `no_sk_mutasi` | Tambahan Opsional | Sebelumnya terpisah dari `sk_mutasi_url` / `DOKUMEN SK MUTASI`; kini digantikan oleh `sk_mutasi_url` & `sk_mutasi_doc_id` | **`DIHAPUS FISIK`** *(28 Des 2026 — jalankan `runDropLegacyColumnsDev()` di Spreadsheet DEV)* |
+
+
+---
+
+## Pembaruan Fase 7 — Status Verifikasi 5 Nilai & Struktur Folder Google Drive Privat (2026-12-29)
+
+- Tidak ada sheet baru maupun penghapusan kolom pada 17 sheet kanonik `DB_MUKESRA`. Seluruh fitur Fase 7 menggunakan kembali **`VERIFICATION_RECORDS`**, **`DOCUMENT_RECORDS`**, **`AUDIT_LOG`**, dan **`NOTIFICATIONS`**.
+- **5 Status Verifikasi Standar** pada `VERIFICATION_RECORDS.derived_status`: `BELUM_DIVERIFIKASI` (`Belum Diverifikasi`), `DALAM_PROSES` (`Dalam Proses`), `PERLU_PERBAIKAN` (`Perlu Perbaikan`), `TERVERIFIKASI` (`Terverifikasi`), dan `TIDAK_BERLAKU` (`Tidak Berlaku`).
+- **Riwayat Perubahan & Perbaikan** direkonstruksi dari `AUDIT_LOG` (append-only) melalui `entity_id` (`verification_id` / `record_id`) tanpa menimpa catatan lama.
+- **Struktur Folder Google Drive Privat** di bawah `ScriptProperties.DRIVE_ROOT_FOLDER_ID`:
+  `{ROOT}/{Jenis_Layanan}/{Kode_Tim}/{Tahun_TMT}/{NIP}/{Layanan}_{Tim}_{NIP}_{Timestamp}_{NamaFile}`
+  Seluruh folder & file wajib disetel `DriveApp.Access.PRIVATE` + `DriveApp.Permission.NONE`.

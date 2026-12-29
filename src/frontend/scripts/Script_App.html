@@ -459,6 +459,37 @@
             global.MukesraMasterData.openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
           }
         } : null,
+        onTeamAction: isAuth ? function (row, teamCode) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openModal === 'function') {
+            global.MukesraVerification.openModal({
+              record: row,
+              teamCode: teamCode,
+              onSaved: function () {
+                state.tabLoaded = {};
+                state.kpiLoaded = false;
+                loadDashboardTab_(tabKey, null, true, { silent: true, forceRefresh: true });
+              }
+            });
+          }
+        } : null,
+        onFinalizeClick: isAuth ? function (row) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openFinalizeConfirm === 'function') {
+            global.MukesraVerification.openFinalizeConfirm(row, function () {
+              state.tabLoaded = {};
+              state.kpiLoaded = false;
+              loadDashboardTab_(tabKey, null, true, { forceRefresh: true });
+            });
+          }
+        } : null,
+        onReopenClick: isAuth ? function (row) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openReopenModal === 'function') {
+            global.MukesraVerification.openReopenModal(row, function () {
+              state.tabLoaded = {};
+              state.kpiLoaded = false;
+              loadDashboardTab_(tabKey, null, true, { forceRefresh: true });
+            });
+          }
+        } : null,
         onQueryChange: function (q) {
           loadDashboardTab_(tabKey, q, true);
         }
@@ -811,6 +842,9 @@
       if (global.MukesraRBAC && typeof global.MukesraRBAC.resetSessionState === 'function') {
         global.MukesraRBAC.resetSessionState();
       }
+      if (global.MukesraVerification && typeof global.MukesraVerification.resetSessionState === 'function') {
+        global.MukesraVerification.resetSessionState();
+      }
       var authErr = byId('auth-error');
       if (authErr) {
         authErr.textContent = '';
@@ -932,6 +966,7 @@
       if (global.MukesraMasterData && typeof global.MukesraMasterData.init === 'function') global.MukesraMasterData.init();
       if (global.MukesraMasterForms && typeof global.MukesraMasterForms.init === 'function') global.MukesraMasterForms.init();
       if (global.MukesraImport && typeof global.MukesraImport.init === 'function') global.MukesraImport.init();
+      if (global.MukesraVerification && typeof global.MukesraVerification.init === 'function') global.MukesraVerification.init();
 
       var cancelLoginBtn = byId('auth-cancel-login');
       if (cancelLoginBtn) cancelLoginBtn.addEventListener('click', closeLoginOverlay_);

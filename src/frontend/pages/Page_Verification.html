@@ -1,0 +1,197 @@
+<!-- Antrean Verifikasi 6 Tim (Menu Sidebar: Verifikasi Dokumen) -->
+<section id="page-verification-section" class="ui-card" aria-labelledby="verif-queue-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="verif-queue-heading" class="ui-card__title">Verifikasi Dokumen 6 Tim</h3>
+      <p class="ui-card__subtitle">Antrean pemeriksaan dokumen resmi per tim (BMNP, Inspektorat, BPK, Pusdatin, BKPUK, Bagian Gaji).</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="verif-queue-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang Data</button>
+    </div>
+  </div>
+  <div class="ui-card__body">
+    <form id="verif-queue-filter-form" class="ui-table-toolbar" novalidate>
+      <div class="ui-field ui-table-toolbar__search">
+        <label for="verif-queue-search" class="ui-label">Cari NIP / Nama / ID</label>
+        <input id="verif-queue-search" type="search" class="ui-input" placeholder="Cari NIP 18 digit, nama, atau unit...">
+      </div>
+      <div class="ui-field ui-table-toolbar__filter">
+        <label for="verif-queue-process" class="ui-label">Jenis Layanan</label>
+        <select id="verif-queue-process" class="ui-select">
+          <option value="">Semua Layanan</option>
+          <option value="PENSIUN">Master Pensiun</option>
+          <option value="MUTASI">Master Mutasi</option>
+          <option value="KP">Master KP</option>
+        </select>
+      </div>
+      <div class="ui-field ui-table-toolbar__filter">
+        <label for="verif-queue-team" class="ui-label">Tim Verifikator</label>
+        <select id="verif-queue-team" class="ui-select">
+          <option value="">Semua Tim</option>
+          <option value="BMNP">BMNP — Surat Bebas BMN</option>
+          <option value="INSPEKTORAT">Inspektorat — Surat Bebas Temuan</option>
+          <option value="BPK">BPK — Surat Bebas TGR</option>
+          <option value="PUSDATIN">Pusdatin — Surat Bebas Laptop Sewa</option>
+          <option value="BKPUK">BKPUK — Surat Bebas Sewa Kendaraan</option>
+          <option value="BAGIAN_GAJI">Bagian Gaji — SKPP</option>
+        </select>
+      </div>
+      <div class="ui-field ui-table-toolbar__filter">
+        <label for="verif-queue-status" class="ui-label">Status Verifikasi</label>
+        <select id="verif-queue-status" class="ui-select">
+          <option value="">Semua Status</option>
+          <option value="BELUM_DIVERIFIKASI">Belum Diverifikasi</option>
+          <option value="DALAM_PROSES">Dalam Proses</option>
+          <option value="PERLU_PERBAIKAN">Perlu Perbaikan</option>
+          <option value="TERVERIFIKASI">Terverifikasi</option>
+          <option value="TIDAK_BERLAKU">Tidak Berlaku</option>
+        </select>
+      </div>
+      <button type="submit" id="verif-queue-btn-apply" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+    </form>
+
+    <div id="verif-queue-state"></div>
+    <div class="ui-table-viewport">
+      <table class="ui-table" aria-label="Antrean Verifikasi Dokumen">
+        <thead>
+          <tr>
+            <th scope="col" class="ui-table__col--sticky-no">No</th>
+            <th scope="col" class="ui-table__col--sticky-nip">NIP</th>
+            <th scope="col" class="ui-table__col--sticky-nama">Nama</th>
+            <th scope="col">Layanan</th>
+            <th scope="col">Tim &amp; Berkas Resmi</th>
+            <th scope="col">Pemenuhan</th>
+            <th scope="col">Status Verifikasi</th>
+            <th scope="col">Status Berkas</th>
+            <th scope="col">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="verif-queue-tbody"></tbody>
+      </table>
+    </div>
+    <div class="ui-table-pagination">
+      <span id="verif-queue-page-info">Halaman 1 dari 1 (0 baris)</span>
+      <div id="verif-queue-page-controls" class="ui-table-pagination__controls">
+        <button type="button" id="verif-queue-prev" class="ui-page-btn" aria-label="Halaman sebelumnya" disabled>&lsaquo;</button>
+        <button type="button" id="verif-queue-next" class="ui-page-btn" aria-label="Halaman berikutnya" disabled>&rsaquo;</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Modal Form Verifikasi & Dokumen Privat per Tim -->
+<section id="verif-modal-backdrop" class="verif-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="verif-modal-title" hidden>
+  <div id="verif-modal-card" class="verif-modal-card" tabindex="-1">
+    <div class="ui-card__header">
+      <div>
+        <h3 id="verif-modal-title" class="ui-card__title">Verifikasi Dokumen</h3>
+        <p id="verif-modal-subtitle" class="ui-card__subtitle">Pemeriksaan kelengkapan 3 komponen utama &amp; status verifikasi.</p>
+      </div>
+      <div class="ui-table-actions">
+        <span id="verif-modal-status-badge" class="status-badge status-badge--belum-diverifikasi">Belum Diverifikasi</span>
+        <button type="button" id="verif-modal-close" class="ui-modal__close" aria-label="Tutup jendela verifikasi">&times;</button>
+      </div>
+    </div>
+
+    <div class="verif-modal-body">
+      <div id="verif-modal-lock-bar" class="verif-lock-bar" hidden>
+        Data ini berstatus FINAL / Terkunci atau Anda tidak memiliki hak ubah pada tim ini (hanya baca).
+      </div>
+      <div id="verif-modal-revision-alert" class="verif-revision-alert" hidden></div>
+
+      <div class="verif-identity-strip">
+        <div>
+          <strong id="verif-modal-nama">-</strong>
+          <div id="verif-modal-nip" class="font-mono text-muted">-</div>
+        </div>
+        <div id="verif-modal-team-doc" class="verif-progress-pill">-</div>
+      </div>
+
+      <form id="verif-modal-form" class="ui-form" novalidate>
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label class="ui-label">1. Status Dokumen (Checklist)</label>
+            <label class="ui-verif-control__check">
+              <input id="verif-input-checked" type="checkbox">
+              <span>Dokumen sudah ada / lengkap</span>
+            </label>
+          </div>
+          <div class="ui-field">
+            <label for="verif-input-method" class="ui-label">2. Pemenuhan Dokumen</label>
+            <select id="verif-input-method" class="ui-select">
+              <option value="">— Pilih Metode —</option>
+              <option value="LINK">LINK (Tautan URL Aman)</option>
+              <option value="UNGGAH">UPLOAD (Unggah ke Drive Privat)</option>
+              <option value="SIMPEG">SIMPEG</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="verif-evidence-link-wrap" class="verif-evidence-box" hidden>
+          <label for="verif-input-url" class="ui-label">3. Tautan Dokumen (http:// atau https://)</label>
+          <input id="verif-input-url" type="url" class="ui-input" placeholder="https://drive.google.com/...">
+          <div class="ui-table-actions">
+            <button type="button" id="verif-btn-save-link" class="ui-btn ui-btn--outline ui-btn--sm">Simpan Tautan</button>
+          </div>
+        </div>
+
+        <div id="verif-evidence-upload-wrap" class="verif-evidence-box" hidden>
+          <label for="verif-input-file" class="ui-label">3. Unggah Dokumen Privat (PDF, JPG, JPEG, PNG — maks. 10 MB)</label>
+          <input id="verif-input-file" type="file" class="ui-input" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png">
+          <div id="verif-current-file-info" class="ui-field__hint">Belum ada berkas terunggah.</div>
+          <div class="ui-table-actions">
+            <button type="button" id="verif-btn-upload-file" class="ui-btn ui-btn--outline ui-btn--sm">Unggah Dokumen</button>
+          </div>
+        </div>
+
+        <div id="verif-evidence-simpeg-wrap" class="verif-evidence-box" hidden>
+          <label class="ui-label">3. Pemenuhan via SIMPEG</label>
+          <label class="ui-verif-control__check">
+            <input id="verif-input-simpeg-confirmed" type="checkbox">
+            <span>Terkonfirmasi tersedia di sistem SIMPEG</span>
+          </label>
+          <input id="verif-input-simpeg-ref" type="text" class="ui-input" maxlength="200" placeholder="Nomor/tautan referensi SIMPEG (opsional)">
+          <div class="ui-table-actions">
+            <button type="button" id="verif-btn-save-simpeg" class="ui-btn ui-btn--outline ui-btn--sm">Simpan Referensi SIMPEG</button>
+          </div>
+        </div>
+
+        <div class="ui-field">
+          <label for="verif-input-status" class="ui-label">Status Verifikasi</label>
+          <select id="verif-input-status" class="ui-select">
+            <option value="BELUM_DIVERIFIKASI">Belum Diverifikasi</option>
+            <option value="DALAM_PROSES">Dalam Proses</option>
+            <option value="PERLU_PERBAIKAN">Perlu Perbaikan</option>
+            <option value="TERVERIFIKASI">Terverifikasi</option>
+            <option value="TIDAK_BERLAKU">Tidak Berlaku</option>
+          </select>
+        </div>
+
+        <div class="ui-field">
+          <label for="verif-input-notes" class="ui-label">Catatan / Keterangan Verifikasi (wajib saat Perlu Perbaikan atau Tidak Berlaku)</label>
+          <textarea id="verif-input-notes" rows="3" class="ui-textarea" maxlength="500" placeholder="Tulis hasil pemeriksaan, alasan perbaikan, atau dasar Tidak Berlaku..."></textarea>
+        </div>
+
+        <div id="verif-modal-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+        <div id="verif-modal-success" class="ui-banner ui-banner--success" role="status" hidden></div>
+
+        <div class="ui-card__footer">
+          <button type="button" id="verif-btn-cancel" class="ui-btn ui-btn--outline ui-btn--sm">Tutup</button>
+          <button type="button" id="verif-btn-request-revision" class="ui-btn ui-btn--warning ui-btn--sm">Minta Perbaikan</button>
+          <button type="button" id="verif-btn-resubmit" class="ui-btn ui-btn--secondary ui-btn--sm" hidden>Ajukan Ulang Verifikasi</button>
+          <button type="submit" id="verif-btn-save" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Verifikasi</button>
+        </div>
+      </form>
+
+      <div>
+        <h4 class="verif-section-title">Riwayat Perubahan &amp; Perbaikan</h4>
+        <div id="verif-history-list" class="verif-history-list"></div>
+      </div>
+
+      <div>
+        <h4 class="verif-section-title">Riwayat Dokumen (Aktif &amp; Arsip)</h4>
+        <div id="verif-doc-history-list" class="verif-history-list"></div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -104,10 +104,12 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
   updateImportLogMetadata: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
   deleteImportBatchAndRollback: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
 
-  // Verification Workflow (API_CONTRACT 3.6)
-  getVerificationQueue: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW' }),
+  // Verification Workflow (API_CONTRACT 3.6 + Fase 7)
+  getVerificationQueue: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getVerificationHistory: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   submitVerification: Object.freeze({ resource: 'VERIFICATION', action: 'VERIFY' }),
   requestRevision: Object.freeze({ resource: 'VERIFICATION', action: 'REQUEST_REVISION' }),
+  resubmitVerification: Object.freeze({ resource: 'VERIFICATION', action: 'VERIFY' }),
   finalizeRecord: Object.freeze({ resource: 'VERIFICATION', action: 'FINALIZE' }),
   requestReopenRecord: Object.freeze({ resource: 'VERIFICATION', action: 'REQUEST_REOPEN', skipPeriodCheck: true, skipRecordLockCheck: true }),
   reopenRecord: Object.freeze({ resource: 'VERIFICATION', action: 'REOPEN', skipRecordLockCheck: true }),
@@ -162,6 +164,14 @@ var RBAC_FIELD_ALIAS_MAP_ = Object.freeze({
   notes: 'verification_notes',
   simpegconfirmed: 'simpeg_confirmed',
   simpeg_confirmed: 'simpeg_confirmed',
+  simpegreference: 'simpeg_reference',
+  simpeg_reference: 'simpeg_reference',
+  verificationstatus: 'verification_status',
+  verification_status: 'verification_status',
+  derivedstatus: 'derived_status',
+  derived_status: 'derived_status',
+  filesizebytes: 'file_size_bytes',
+  file_size_bytes: 'file_size_bytes',
   documenttypecode: 'document_type_code',
   document_type_code: 'document_type_code',
   originalfilename: 'filename',
@@ -568,14 +578,19 @@ function validateColumnAccess(roleCode, teamCode, resource, action, payloadOrFie
     }
 
     var canonicalField = normalizeFieldName_(rawKey);
-    var isSimpegFlagAllowed = canonicalField === 'simpeg_confirmed'
+    var isSimpegFlagAllowed = (canonicalField === 'simpeg_confirmed'
+      || canonicalField === 'simpeg_reference'
+      || canonicalField === 'derived_status'
+      || canonicalField === 'verification_status')
       && normResource === 'VERIFICATION'
       && normalizedWhitelist.indexOf('fulfillment_method') !== -1;
+    var isUploadMetaAllowed = canonicalField === 'file_size_bytes'
+      && (normResource === 'DOCUMENTS' || normResource === 'SK_DOCUMENTS');
     var isReopenReasonAllowed = canonicalField === 'reason'
       && normAction === 'REOPEN'
       && normalizedWhitelist.indexOf('reopen_reason') !== -1;
 
-    if (normalizedWhitelist.indexOf(canonicalField) === -1 && !isSimpegFlagAllowed && !isReopenReasonAllowed) {
+    if (normalizedWhitelist.indexOf(canonicalField) === -1 && !isSimpegFlagAllowed && !isUploadMetaAllowed && !isReopenReasonAllowed) {
       return guardDeny_(
         API_ERROR_CODES.RBAC_COLUMN_FORBIDDEN,
         'Field ' + rawKey + ' tidak termasuk dalam wewenang role ' + normRole + '.',

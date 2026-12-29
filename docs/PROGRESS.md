@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 6 — Import & Reconciliation **`COMPLETED`** (`5/5` modul `6.1`–`6.5`, `34/60` modul `COMPLETED`, `249/249` mock `PASS`, flatten **`59` file**); siap lanjut **Fase 7 — Verification & Document Management**
-- **Current Module**: **Fase 6 `COMPLETED` → mulai Fase 7 (`7.1`–`7.6`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`34/60` modul `COMPLETED`**; regresi lokal **`249/249 PASS`** pada 33 suite mock; **`59` file** baseline Fase 6)
+- **Current Phase**: Fase 7 — Verification & Document Management **`PARTIALLY_COMPLETED`** (`6/6` modul `7.1`–`7.6 IMPLEMENTED` & teruji mock lokal, **`255/255` PASS**, flatten **`71` file**; menunggu persetujuan `clasp push` & uji manual Drive/Browser DEV) · Fase 0–6 `COMPLETED`
+- **Current Module**: **Modul 7.1–7.6 (`IMPLEMENTED` / `TESTED` lokal — siap `clasp push` DEV)**
+- **Project Status**: `IN_DEVELOPMENT` (**`34/60` modul `COMPLETED`, `6/60` `IMPLEMENTED`**; regresi lokal **`255/255 PASS`** pada 34 suite mock; **`71` file** siap di-push ke GAS DEV)
 - **Last Update**: 29 Desember 2026
 
 ---
@@ -34,7 +34,7 @@
 | **4** | UI/UX Design System | **5/5 `COMPLETED`** | **`COMPLETED`** | `4.1`–`4.5 COMPLETED` (`185/185` mock + browser Web App DEV `PASS`) |
 | **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
 | **6** | Import & Reconciliation | **5/5 `COMPLETED`** | **`COMPLETED`** | `6.1`–`6.5 COMPLETED` (`UJI-01`–`UJI-08 PASS`, UX A1–A6, Dashboard Publik Bertab B1–B4, Wrap Text/Cache 2 Lapis, & 7 Poin UI/UX/Auto-Header/Real-Time SWR; **`249/249` mock `PASS`**, flatten **`59` file**) |
-| **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
+| **7** | Verification & Documents | 0/6 (`7.1`–`7.6 IMPLEMENTED`) | `PARTIALLY_COMPLETED` | `7.1`–`7.6 IMPLEMENTED` (Verification Engine 6 tim, 3 komponen + 5 status standar, Drive privat terstruktur, perbaikan/pengajuan ulang + riwayat `AUDIT_LOG`, finalisasi `FINAL`/buka kunci `REOPEN`; **`255/255` mock `PASS`**, flatten **`71` file**); menunggu persetujuan `clasp push` & uji manual Drive/Browser |
 | **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
 | **9** | Dashboard & Reporting | 0/5 | `NOT_STARTED` | Siap; KPI opsional SLA menunggu `OPEN-05-SLA` |
 | **10** | Notification & Audit | 0/3 | `NOT_STARTED` | **Siap** (`OPEN-08` internal in-app prioritas) |
@@ -91,6 +91,14 @@
 - `6.3` — Matching & merging berbasis NIP (`COMPLETED` — `src/backend/import/Import_Reconciliation.gs` `OPEN-04`, prioritas `PRIMARY` → `PENDUKUNG` → `DB Pegawai`, provenance)
 - `6.4` — Preview, validasi, & konflik data (`COMPLETED` — `src/backend/import/Import_Validator.gs`, UI diff side-by-side, mode `Abaikan Error` + batal, retensi scroll)
 - `6.5` — Commit import & import log (`COMPLETED` — `src/backend/import/Import_Service.gs`, `_IMPORT_STAGING_CHUNKS`, `_IMPORT_ROLLBACK_LOG`, idempotency, `LockService`, `IMPORT_LOG`, `AUDIT_LOG`, aksi `Detail`/`Edit`/`Hapus & Rollback`)
+
+### Fase 7 — Verification & Document Management (`PARTIALLY_COMPLETED` — Menunggu Manual Test Drive/Browser DEV)
+- `7.1` — Verification engine terpadu (`IMPLEMENTED` — `Verification_Workflow.gs`, `Verification_Service.gs`; RBAC ketat per tim, `LockService`, `AUDIT_LOG`, `data_version`)
+- `7.2` — Form verifikasi masing-masing tim (`IMPLEMENTED` — `Page_Verification.html`, `Script_Verification.html`, `Styles_Verification.html`, integrasi Tab Dashboard & modal `Detail Pegawai 360°`)
+- `7.3` — Upload & penyimpanan dokumen Drive privat (`IMPLEMENTED` — `Document_Permission.gs`, `Document_Upload.gs`, `Document_Repository.gs`, `Document_Service.gs`, `Script_Document.html`; folder `{ROOT}/{processType}/{teamCode}/{year}/{nip}`, `PRIVATE`, PDF/JPG/JPEG/PNG maks 10 MB, soft-archive versi)
+- `7.4` — Validasi status & kelengkapan (`IMPLEMENTED` — `Verification_Validator.gs`, `App_Constants.gs`, `App_Validator.gs`, `Master_Pensiun.gs`; 5 status standar `Belum Diverifikasi`/`Dalam Proses`/`Perlu Perbaikan`/`Terverifikasi`/`Tidak Berlaku`, progres & KPI)
+- `7.5` — Perbaikan & pengajuan ulang (`IMPLEMENTED` — `requestRevision`, `resubmitVerification`, `getVerificationHistory`; riwayat catatan lama tidak tertimpa)
+- `7.6` — Finalisasi & penguncian data (`IMPLEMENTED` — `Verification_Finalization.gs`; kunci `FINAL`, tolak mutasi pasca-final, `reopenRecord` khusus Admin/Super Admin + alasan wajib + `AUDIT_LOG`)
 
 ---
 

@@ -69,26 +69,36 @@
       }
     }
 
+    var VERIFICATION_STATUS_LABELS = Object.freeze({
+      BELUM_DIVERIFIKASI: 'Belum Diverifikasi',
+      DALAM_PROSES: 'Dalam Proses',
+      PERLU_PERBAIKAN: 'Perlu Perbaikan',
+      TERVERIFIKASI: 'Terverifikasi',
+      TIDAK_BERLAKU: 'Tidak Berlaku'
+    });
+
     var DEFAULT_FILTERS = Object.freeze([
       Object.freeze({
         key: 'derived_status',
-        label: 'Status Turunan',
+        label: 'Status Verifikasi',
         options: [
           { value: '', label: 'Semua Status' },
-          { value: 'TERVERIFIKASI', label: 'TERVERIFIKASI' },
-          { value: 'DALAM_PROSES', label: 'DALAM_PROSES' },
-          { value: 'PERLU_PERBAIKAN', label: 'PERLU_PERBAIKAN' },
-          { value: 'BELUM_DIVERIFIKASI', label: 'BELUM_DIVERIFIKASI' }
+          { value: 'BELUM_DIVERIFIKASI', label: 'Belum Diverifikasi' },
+          { value: 'DALAM_PROSES', label: 'Dalam Proses' },
+          { value: 'PERLU_PERBAIKAN', label: 'Perlu Perbaikan' },
+          { value: 'TERVERIFIKASI', label: 'Terverifikasi' },
+          { value: 'TIDAK_BERLAKU', label: 'Tidak Berlaku' }
         ]
       }),
       Object.freeze({
         key: 'record_status',
-        label: 'Status Record',
+        label: 'Status Berkas',
         options: [
           { value: '', label: 'Semua' },
-          { value: 'DRAFT', label: 'DRAFT' },
-          { value: 'BERJALAN', label: 'BERJALAN' },
-          { value: 'FINAL', label: 'FINAL' }
+          { value: 'AKTIF', label: 'AKTIF' },
+          { value: 'SIAP_FINAL', label: 'SIAP_FINAL' },
+          { value: 'FINAL', label: 'FINAL' },
+          { value: 'REOPENED', label: 'REOPENED' }
         ]
       })
     ]);
@@ -263,11 +273,14 @@
       if (s === 'TERVERIFIKASI' || s === 'FINAL' || s === 'SELESAI') {
         return 'status-badge status-badge--terverifikasi';
       }
-      if (s === 'DALAM_PROSES' || s === 'BERJALAN') {
+      if (s === 'DALAM_PROSES' || s === 'BERJALAN' || s === 'SIAP_FINAL') {
         return 'status-badge status-badge--dalam-proses';
       }
-      if (s === 'PERLU_PERBAIKAN' || s === 'DITUTUP' || s === 'ARSIP') {
+      if (s === 'PERLU_PERBAIKAN' || s === 'DITUTUP' || s === 'ARSIP' || s === 'REOPENED') {
         return 'status-badge status-badge--warning';
+      }
+      if (s === 'TIDAK_BERLAKU') {
+        return 'status-badge status-badge--tidak-berlaku';
       }
       return 'status-badge status-badge--belum-diverifikasi';
     }
@@ -509,6 +522,9 @@
         onSave: typeof opts.onSave === 'function' ? opts.onSave : null,
         onExport: typeof opts.onExport === 'function' ? opts.onExport : null,
         onDetailClick: typeof opts.onDetailClick === 'function' ? opts.onDetailClick : null,
+        onTeamAction: typeof opts.onTeamAction === 'function' ? opts.onTeamAction : null,
+        onFinalizeClick: typeof opts.onFinalizeClick === 'function' ? opts.onFinalizeClick : null,
+        onReopenClick: typeof opts.onReopenClick === 'function' ? opts.onReopenClick : null,
         onQueryChange: typeof opts.onQueryChange === 'function' ? opts.onQueryChange : null,
         canEditCell: typeof opts.canEditCell === 'function' ? opts.canEditCell : null
       };
@@ -757,15 +773,22 @@
         var verif = readTeamVerif_(row, teamCode);
         if (state.readOnlyPublic) {
           var pubBadge = doc_().createElement('span');
-          if (verif.isChecked) {
+          var pubSt = String(verif.derivedStatus || '').toUpperCase();
+          if (pubSt === 'TIDAK_BERLAKU') {
+            pubBadge.className = 'status-badge status-badge--tidak-berlaku';
+            pubBadge.textContent = 'Tidak Berlaku';
+          } else if (verif.isChecked || pubSt === 'TERVERIFIKASI') {
             pubBadge.className = 'status-badge status-badge--terverifikasi';
-            pubBadge.textContent = 'Selesai';
-          } else if (verif.needsRevision) {
+            pubBadge.textContent = 'Terverifikasi';
+          } else if (verif.needsRevision || pubSt === 'PERLU_PERBAIKAN') {
             pubBadge.className = 'status-badge status-badge--warning';
-            pubBadge.textContent = 'Perbaikan';
+            pubBadge.textContent = 'Perlu Perbaikan';
+          } else if (pubSt === 'DALAM_PROSES') {
+            pubBadge.className = 'status-badge status-badge--dalam-proses';
+            pubBadge.textContent = 'Dalam Proses';
           } else {
             pubBadge.className = 'status-badge status-badge--belum-diverifikasi';
-            pubBadge.textContent = 'Belum';
+            pubBadge.textContent = 'Belum Diverifikasi';
           }
           return pubBadge;
         }
@@ -774,7 +797,8 @@
         var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
 
         if (global.MukesraForm && typeof global.MukesraForm.createVerificationCellControl === 'function') {
-          return global.MukesraForm.createVerificationCellControl({
+          var wrapTeam = doc_().createElement('div');
+          var ctrlEl = global.MukesraForm.createVerificationCellControl({
             teamCode: teamCode,
             isChecked: Boolean(verif.isChecked),
             fulfillmentMethod: verif.fulfillmentMethod || '',
@@ -807,6 +831,32 @@
               }
             }
           });
+          wrapTeam.appendChild(ctrlEl);
+          if (String(verif.derivedStatus || '').toUpperCase() === 'TIDAK_BERLAKU') {
+            var naBadge = doc_().createElement('span');
+            naBadge.className = 'status-badge status-badge--tidak-berlaku';
+            naBadge.textContent = 'Tidak Berlaku';
+            wrapTeam.appendChild(naBadge);
+          }
+          if (verif.needsRevision && verif.notes) {
+            var revHint = doc_().createElement('div');
+            revHint.className = 'verif-doc-note';
+            revHint.title = String(verif.notes);
+            revHint.textContent = String(verif.notes).substring(0, 60);
+            wrapTeam.appendChild(revHint);
+          }
+          if (state.onTeamAction) {
+            var openVerBtn = doc_().createElement('button');
+            openVerBtn.type = 'button';
+            openVerBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm verif-inline-btn';
+            openVerBtn.textContent = editable ? 'Verifikasi' : 'Lihat';
+            openVerBtn.setAttribute('data-team-verify-btn', teamCode);
+            openVerBtn.addEventListener('click', function () {
+              state.onTeamAction(row, teamCode);
+            });
+            wrapTeam.appendChild(openVerBtn);
+          }
+          return wrapTeam;
         }
 
         var fallback = doc_().createElement('span');
@@ -1332,15 +1382,26 @@
 
               var tdDerived = d.createElement('td');
               var bDerived = d.createElement('span');
-              bDerived.className = statusBadgeClass_(row.derived_status);
-              bDerived.textContent = row.derived_status || 'BELUM_DIVERIFIKASI';
+              var dsCode = String(row.derived_status || 'BELUM_DIVERIFIKASI').toUpperCase();
+              bDerived.className = statusBadgeClass_(dsCode);
+              bDerived.textContent = VERIFICATION_STATUS_LABELS[dsCode] || dsCode;
               tdDerived.appendChild(bDerived);
+              if (row.verificationProgress && typeof row.verificationProgress.totalTeams === 'number' && row.verificationProgress.totalTeams > 0) {
+                var progEl = d.createElement('div');
+                progEl.className = 'ui-field__hint';
+                var compCnt = row.verificationProgress.completedCount !== undefined
+                  ? row.verificationProgress.completedCount
+                  : (row.verificationProgress.checkedCount || 0);
+                progEl.textContent = compCnt + '/' + row.verificationProgress.totalTeams + ' selesai';
+                tdDerived.appendChild(progEl);
+              }
               tr.appendChild(tdDerived);
 
               var tdRecStatus = d.createElement('td');
+              var recStCode = String(row.record_status || 'AKTIF').toUpperCase();
               var bRec = d.createElement('span');
-              bRec.className = statusBadgeClass_(row.record_status);
-              bRec.textContent = row.record_status || 'BERJALAN';
+              bRec.className = statusBadgeClass_(recStCode);
+              bRec.textContent = recStCode === 'FINAL' ? 'Final / Terkunci' : recStCode;
               tdRecStatus.appendChild(bRec);
               tr.appendChild(tdRecStatus);
 
@@ -1360,6 +1421,8 @@
 
               if (!state.hideDetailAction) {
                 var tdAction = d.createElement('td');
+                var actWrap = d.createElement('div');
+                actWrap.className = 'ui-table-actions';
                 var detailBtn = d.createElement('button');
                 detailBtn.type = 'button';
                 detailBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
@@ -1374,7 +1437,34 @@
                   persistPrefs_();
                   render_();
                 });
-                tdAction.appendChild(detailBtn);
+                actWrap.appendChild(detailBtn);
+
+                var rowRole = String(state.roleCode || '').toUpperCase();
+                var rowStatus = String(row.record_status || '').toUpperCase();
+                var isReadyFinal = Boolean(row.verificationProgress && row.verificationProgress.readyForFinalization);
+                if (state.onFinalizeClick && rowStatus !== 'FINAL' && (rowRole === 'SUPER_ADMIN' || rowRole === 'TIM_MUKESRA')) {
+                  var finBtn = d.createElement('button');
+                  finBtn.type = 'button';
+                  finBtn.className = 'ui-btn ui-btn--success ui-btn--sm';
+                  finBtn.textContent = 'Finalisasi';
+                  finBtn.disabled = !isReadyFinal;
+                  finBtn.title = isReadyFinal ? 'Kunci record menjadi FINAL' : 'Semua 6 tim wajib Terverifikasi atau Tidak Berlaku';
+                  finBtn.addEventListener('click', function () {
+                    if (isReadyFinal) state.onFinalizeClick(row);
+                  });
+                  actWrap.appendChild(finBtn);
+                }
+                if (state.onReopenClick && rowStatus === 'FINAL' && (rowRole === 'SUPER_ADMIN' || rowRole === 'ADMIN')) {
+                  var reopenBtn = d.createElement('button');
+                  reopenBtn.type = 'button';
+                  reopenBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
+                  reopenBtn.textContent = 'Buka Kunci';
+                  reopenBtn.addEventListener('click', function () {
+                    state.onReopenClick(row);
+                  });
+                  actWrap.appendChild(reopenBtn);
+                }
+                tdAction.appendChild(actWrap);
                 tr.appendChild(tdAction);
               }
 

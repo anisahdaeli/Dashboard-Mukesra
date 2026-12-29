@@ -1,0 +1,140 @@
+<style id="styles-verification">
+  /* =========================================================================
+   * Styles_Verification.html — Panel & Modal Verifikasi 6 Tim & Dokumen Privat
+   * Fase 7: Seluruh warna wajib merujuk var(--...) di Styles_Theme.html
+   * ========================================================================= */
+
+  .status-badge--tidak-berlaku {
+    background-color: var(--color-neutral-bg);
+    color: var(--color-neutral-text);
+    border: 1px solid var(--color-neutral-border);
+  }
+
+  .verif-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    background-color: var(--color-overlay);
+  }
+
+  .verif-modal-backdrop[hidden] {
+    display: none;
+  }
+
+  .verif-modal-card {
+    width: min(720px, 96vw);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .verif-modal-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .verif-identity-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .verif-evidence-box {
+    padding: var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .verif-revision-alert {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+    font-size: var(--font-size-sm);
+  }
+
+  .verif-lock-bar {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-primary-subtle);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border-strong);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .verif-progress-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    background-color: var(--color-surface-alt);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+  }
+
+  .verif-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .verif-history-item {
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+  }
+
+  .verif-history-item__meta {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+    margin-bottom: 2px;
+  }
+
+  .verif-section-title {
+    margin: 0 0 var(--space-1) 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
+  .verif-inline-btn {
+    margin-top: var(--space-1);
+    align-self: flex-start;
+  }
+
+  .verif-doc-note {
+    font-size: var(--font-size-xs);
+    color: var(--color-warning-text);
+    margin-top: 2px;
+    word-break: break-word;
+  }
+</style>
