@@ -98,15 +98,15 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **5.6** | Detail pegawai & pengelolaan data **`[COMPLETED]`** | `Page_Pegawai.html`, `Script_MasterData.html`, `Master_Pegawai.gs` | Detail 360° identitas + riwayat Pensiun/Mutasi/KP sesuai RBAC (`TC-MST-5.6-01`–`03` `PASS`) |
 
 ### Fase 6 — Import & Reconciliation (5 Modul)
-**Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status**: **`PARTIALLY COMPLETED` (`5/5 IMPLEMENTED`, `211/211` mock `PASS`, menunggu `clasp push` & Manual Test Live GAS DEV `TC-IMP-6.1-03`–`6.5-03`)**; izin Import Pensiun bagi `TIM_MUKESRA` menunggu `OPEN-06-IMPORT` (default aman: `ADMIN`/`SUPER_ADMIN`).
+**Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status**: **`COMPLETED` (`5/5`, 29 Des 2026, `249/249` mock `PASS`, flatten `59` file)**; izin Import Pensiun bagi `TIM_MUKESRA` menunggu `OPEN-06-IMPORT` (default aman: `ADMIN`/`SUPER_ADMIN`).
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **6.1** | Upload & parsing Excel **`[IMPLEMENTED]`** | `Import_Parser.gs`, `Page_Import.html`, `Script_Import.html` | Mendukung multi-file Excel & paksa NIP sebagai teks (unit `PASS`, manual `NOT RUN`) |
-| **6.2** | Mapping kolom sumber data **`[IMPLEMENTED]`** | `Import_Mapping.gs` | Mapping untuk 4 sumber Pensiun + template Mutasi, KP & Pegawai + preset `CONFIG` (unit `PASS`, manual `NOT RUN`) |
-| **6.3** | Matching & merging berbasis NIP **`[IMPLEMENTED]`** | `Import_Reconciliation.gs` | Pencocokan NIP + deteksi duplikat & konflik antar-sumber + `OPEN-04` (unit `PASS`, manual `NOT RUN`) |
-| **6.4** | Preview, validasi, & konflik data **`[IMPLEMENTED]`** | `Import_Validator.gs`, UI Preview di `Page_Import.html` | Tampilkan valid/review/duplikat/error + data lama vs baru sebelum simpan (unit `PASS`, manual `NOT RUN`) |
-| **6.5** | Commit import & import log **`[IMPLEMENTED]`** | `Import_Service.gs` | Commit batch aman, idempotency, `LockService`, **0% verifikasi/dokumen terhapus**, tercatat di `IMPORT_LOG` & `AUDIT_LOG` (unit `PASS`, manual `NOT RUN`) |
+| **6.1** | Upload & parsing Excel **`[COMPLETED]`** | `Import_Parser.gs`, `Page_Import.html`, `Script_Import.html` | Multi-file Excel, NIP teks, auto-detect baris header, chunked >12.000 baris (`PASS`) |
+| **6.2** | Mapping kolom sumber data **`[COMPLETED]`** | `Import_Mapping.gs` | Mapping dinamis, nilai statis per file, lookup `Database Master Pegawai`, preset `CONFIG` (`PASS`) |
+| **6.3** | Matching & merging berbasis NIP **`[COMPLETED]`** | `Import_Reconciliation.gs` | Pencocokan NIP, prioritas `PRIMARY` → `PENDUKUNG` → `DB Pegawai` + `OPEN-04` (`PASS`) |
+| **6.4** | Preview, validasi, & konflik data **`[COMPLETED]`** | `Import_Validator.gs`, UI Preview di `Page_Import.html` | Side-by-side diff, `Abaikan Error` + batal, retensi scroll (`PASS`) |
+| **6.5** | Commit import & import log **`[COMPLETED]`** | `Import_Service.gs` | Commit batch aman, idempotency, `LockService`, `_IMPORT_STAGING_CHUNKS`, `_IMPORT_ROLLBACK_LOG`, `IMPORT_LOG` & `AUDIT_LOG` (`PASS`) |
 
 ### Fase 7 — Verification & Document Management (6 Modul)
 **Tujuan**: Mesin verifikasi model Checkbox + `LINK/UNGGAH/SIMPEG` (`OPEN-01`) dan pengelolaan dokumen Drive `Restricted`, `PDF/JPG/JPEG/PNG`, maks `10 MB`, `Soft archive` (`OPEN-07`). **Agent Utama**: `08`, `09`. **Status Blocker**: Bebas blocker (`OPEN-01` & `OPEN-07` sudah `ACCEPTED`).

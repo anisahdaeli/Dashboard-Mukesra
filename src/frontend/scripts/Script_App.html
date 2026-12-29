@@ -93,8 +93,17 @@
       tabLoading: {},
       kpiLoaded: false,
       lastDurationMs: {},
+      displayedDataVersion: null,
+      pendingServerVersion: null,
+      syncTimerId: null,
+      syncInFlight: false,
+      syncStatusTimerId: null,
+      visibilityBound: false,
       kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
     };
+    var SYNC_INTERVAL_MS = 45000;
+    var pensionsFormHomeParent_ = null;
+    var pensionsFormHomeNext_ = null;
 
     function doc_() { return global.document || null; }
     function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
@@ -105,7 +114,175 @@
       if (!shell) return;
       shell.setAttribute('data-authenticated', isAuthenticated ? 'true' : 'false');
       shell.setAttribute('data-public-mode', publicMode ? 'true' : 'false');
+      shell.setAttribute('data-auth-checking', 'false');
       shell.setAttribute('data-shell-ready', 'true');
+    }
+
+    function setAuthSplashVisible_(visible, message) {
+      var splash = byId('app-auth-splash');
+      var splashTxt = byId('app-auth-splash-text');
+      var shell = byId('app-shell');
+      if (shell) {
+        shell.setAttribute('data-auth-checking', visible ? 'true' : 'false');
+      }
+      if (splash) {
+        splash.hidden = !visible;
+      }
+      if (splashTxt && message) {
+        splashTxt.textContent = message;
+      }
+      if (visible) {
+        var ws = byId('dashboard-workspace');
+        var loginSec = byId('auth-login-section');
+        var ep = getEntryPanel_();
+        var mod = byId('router-module-view');
+        if (ws) ws.hidden = true;
+        if (loginSec) loginSec.hidden = true;
+        if (ep) ep.hidden = true;
+        if (mod) mod.hidden = true;
+      }
+    }
+
+    function showSyncStatusBadge_(message) {
+      var badge = byId('dash-sync-status');
+      if (!badge) return;
+      badge.textContent = message || 'Data diperbarui';
+      badge.hidden = false;
+      if (state.syncStatusTimerId && typeof clearTimeout === 'function') {
+        clearTimeout(state.syncStatusTimerId);
+      }
+      if (typeof setTimeout === 'function') {
+        state.syncStatusTimerId = setTimeout(function () {
+          var el = byId('dash-sync-status');
+          if (el) el.hidden = true;
+          state.syncStatusTimerId = null;
+        }, 3500);
+        if (state.syncStatusTimerId && typeof state.syncStatusTimerId.unref === 'function') {
+          state.syncStatusTimerId.unref();
+        }
+      }
+    }
+
+    function setStaleBannerVisible_(visible, version) {
+      var banner = byId('dash-sync-stale-banner');
+      state.pendingServerVersion = visible ? (version || null) : null;
+      if (banner) {
+        banner.hidden = !visible;
+      }
+    }
+
+    function stopRealtimeSync() {
+      if (state.syncTimerId && typeof clearInterval === 'function') {
+        clearInterval(state.syncTimerId);
+      }
+      state.syncTimerId = null;
+      if (state.syncStatusTimerId && typeof clearTimeout === 'function') {
+        clearTimeout(state.syncStatusTimerId);
+      }
+      state.syncStatusTimerId = null;
+    }
+
+    function startRealtimeSync_() {
+      stopRealtimeSync();
+      var d = doc_();
+      if (!state.visibilityBound && d && typeof d.addEventListener === 'function') {
+        state.visibilityBound = true;
+        d.addEventListener('visibilitychange', function () {
+          if (!d.hidden && d.visibilityState !== 'hidden') {
+            checkForUpdates();
+          }
+        });
+      }
+      if (typeof setInterval === 'function') {
+        state.syncTimerId = setInterval(function () {
+          checkForUpdates();
+        }, SYNC_INTERVAL_MS);
+        if (state.syncTimerId && typeof state.syncTimerId.unref === 'function') {
+          state.syncTimerId.unref();
+        }
+      }
+    }
+
+    function checkForUpdates() {
+      var api = global.MukesraAPI;
+      var d = doc_();
+      var shell = byId('app-shell');
+      if (!api || state.syncInFlight || state.showingLoginForm) return Promise.resolve({ skipped: true });
+      if (shell && shell.getAttribute('data-auth-checking') === 'true') return Promise.resolve({ skipped: true });
+      if (d && (d.hidden || d.visibilityState === 'hidden')) return Promise.resolve({ skipped: true });
+      if (global.MukesraRouter && typeof global.MukesraRouter.getCurrentPage === 'function') {
+        var curPage = global.MukesraRouter.getCurrentPage();
+        if (global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated() && curPage !== 'dashboard') {
+          return Promise.resolve({ skipped: true });
+        }
+      }
+      if (!state.displayedDataVersion) return Promise.resolve({ skipped: true });
+
+      state.syncInFlight = true;
+      return api.request('getDashboardDataVersion', {}, { sessionToken: null })
+        .then(function (res) {
+          state.syncInFlight = false;
+          var serverVer = (res && res.data && res.data.dataVersion)
+            || (res && res.meta && res.meta.dataVersion)
+            || null;
+          if (!serverVer || serverVer === state.displayedDataVersion) {
+            return { updated: false, dataVersion: serverVer };
+          }
+          var activeTable = state.dashTables[state.activeDashTab];
+          var dirtyCount = (activeTable && typeof activeTable.getState === 'function')
+            ? (activeTable.getState().dirtyCount || 0)
+            : 0;
+          if (dirtyCount > 0) {
+            setStaleBannerVisible_(true, serverVer);
+            return { updated: false, staleBanner: true, dataVersion: serverVer };
+          }
+          state.tabLoaded = {};
+          state.kpiLoaded = false;
+          var q = (activeTable && typeof activeTable.getState === 'function')
+            ? activeTable.getState()
+            : null;
+          return loadDashboardTab_(state.activeDashTab, q ? {
+            search: q.search,
+            filters: q.filters,
+            sortBy: q.sortBy,
+            sortDir: q.sortDir,
+            page: q.page,
+            pageSize: q.pageSize
+          } : null, true, { silent: true }).then(function () {
+            showSyncStatusBadge_('Data diperbarui');
+            return { updated: true, dataVersion: serverVer };
+          });
+        })
+        .catch(function () {
+          state.syncInFlight = false;
+          return { updated: false, error: true };
+        });
+    }
+
+    function toggleDashboardPensiunForm_() {
+      var panel = byId('pensiun-form-panel');
+      var host = byId('dash-tab-form-host-pensiun');
+      if (!panel) return;
+      if (host && panel.parentNode !== host) {
+        if (!pensionsFormHomeParent_) {
+          pensionsFormHomeParent_ = panel.parentNode;
+          pensionsFormHomeNext_ = panel.nextSibling;
+        }
+        host.appendChild(panel);
+        panel.hidden = false;
+        return;
+      }
+      panel.hidden = !panel.hidden;
+    }
+
+    function restorePensiunFormHome_() {
+      var panel = byId('pensiun-form-panel');
+      if (!panel || !pensionsFormHomeParent_ || panel.parentNode === pensionsFormHomeParent_) return;
+      try {
+        pensionsFormHomeParent_.insertBefore(panel, pensionsFormHomeNext_);
+      } catch (e) {
+        pensionsFormHomeParent_.appendChild(panel);
+      }
     }
 
     function getEntryPanel_() {
@@ -173,21 +350,24 @@
       return DASH_TABS[0];
     }
 
-    function loadDashboardTab_(tabKey, query, forceReload) {
+    function loadDashboardTab_(tabKey, query, forceReload, loadOptions) {
       var meta = getTabMeta_(tabKey);
+      var opts = loadOptions || {};
       var api = global.MukesraAPI;
       var table = state.dashTables[meta.key];
       if (!api || !table) return Promise.resolve(null);
-      if (!forceReload && !query && state.tabLoaded[meta.key]) {
+      if (!forceReload && !opts.forceRefresh && !query && state.tabLoaded[meta.key]) {
         return Promise.resolve(null);
       }
 
       var isAuth = Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated());
       var q = query || {};
       state.tabLoading[meta.key] = true;
-      setTabLoadingLabel_(meta.key, true);
-      if (!state.tabLoaded[meta.key]) {
-        table.setLoading(true);
+      if (!opts.silent) {
+        setTabLoadingLabel_(meta.key, true);
+        if (!state.tabLoaded[meta.key]) {
+          table.setLoading(true);
+        }
       }
 
       var reqPromise = isAuth
@@ -198,7 +378,8 @@
           sortDir: q.sortDir || 'asc',
           page: q.page || 1,
           pageSize: q.pageSize || 25,
-          includeKpi: !state.kpiLoaded
+          includeKpi: !state.kpiLoaded || opts.forceRefresh === true,
+          forceRefresh: opts.forceRefresh === true
         })
         : api.request('getPublicMonitoringDashboard', {
           processType: meta.processType,
@@ -207,7 +388,8 @@
           sortBy: q.sortBy || 'record_id',
           sortDir: q.sortDir || 'asc',
           page: q.page || 1,
-          pageSize: q.pageSize || 25
+          pageSize: q.pageSize || 25,
+          forceRefresh: opts.forceRefresh === true
         }, { sessionToken: null });
 
       return reqPromise.then(function (res) {
@@ -216,6 +398,10 @@
         setTabLoadingLabel_(meta.key, false);
         var data = (res && res.data) || {};
         var pag = (res && res.meta && res.meta.pagination) || {};
+        if (res && res.meta && res.meta.dataVersion) {
+          state.displayedDataVersion = String(res.meta.dataVersion);
+          setStaleBannerVisible_(false);
+        }
         if (res && res.meta && typeof res.meta.durationMs === 'number') {
           state.lastDurationMs[meta.key] = res.meta.durationMs;
           if (global.console && typeof global.console.debug === 'function') {
@@ -234,10 +420,12 @@
       }).catch(function (err) {
         state.tabLoading[meta.key] = false;
         setTabLoadingLabel_(meta.key, false);
-        table.setError(
-          (err && err.message) ? err.message : ('Gagal memuat ' + meta.label + '.'),
-          function () { loadDashboardTab_(meta.key, q, true); }
-        );
+        if (!opts.silent) {
+          table.setError(
+            (err && err.message) ? err.message : ('Gagal memuat ' + meta.label + '.'),
+            function () { loadDashboardTab_(meta.key, q, true, opts); }
+          );
+        }
         return null;
       });
     }
@@ -426,22 +614,117 @@
       });
       tabsBar.appendChild(tabsList);
 
+      var tabsRight = d.createElement('div');
+      tabsRight.className = 'dash-tabs-right';
+
+      var syncBadge = d.createElement('span');
+      syncBadge.id = 'dash-sync-status';
+      syncBadge.className = 'dash-sync-status';
+      syncBadge.setAttribute('role', 'status');
+      syncBadge.setAttribute('aria-live', 'polite');
+      syncBadge.hidden = true;
+      tabsRight.appendChild(syncBadge);
+
       var refreshBtn = d.createElement('button');
       refreshBtn.type = 'button';
       refreshBtn.id = 'dash-btn-refresh-tab';
-      refreshBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
-      refreshBtn.textContent = 'Muat Ulang Tab';
+      refreshBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+      refreshBtn.textContent = '\u21BB Muat Ulang Data';
+      refreshBtn.title = 'Muat ulang data terbaru langsung dari database';
       refreshBtn.addEventListener('click', function () {
-        switchDashboardTab(state.activeDashTab, true);
+        state.tabLoaded = {};
+        state.kpiLoaded = false;
+        loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
+          showSyncStatusBadge_('Data diperbarui');
+        });
       });
-      tabsBar.appendChild(refreshBtn);
+      tabsRight.appendChild(refreshBtn);
+      tabsBar.appendChild(tabsRight);
       section.appendChild(tabsBar);
+
+      var staleBanner = d.createElement('div');
+      staleBanner.id = 'dash-sync-stale-banner';
+      staleBanner.className = 'ui-banner ui-banner--warning dash-sync-stale-banner';
+      staleBanner.setAttribute('role', 'status');
+      staleBanner.hidden = true;
+      var staleText = d.createElement('span');
+      staleText.textContent = 'Data baru tersedia di server. Perubahan lokal Anda tetap aman hingga Anda memilih muat ulang.';
+      staleBanner.appendChild(staleText);
+      var staleBtn = d.createElement('button');
+      staleBtn.type = 'button';
+      staleBtn.id = 'dash-btn-apply-stale-refresh';
+      staleBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
+      staleBtn.textContent = 'Muat Ulang Sekarang';
+      staleBtn.addEventListener('click', function () {
+        state.tabLoaded = {};
+        state.kpiLoaded = false;
+        setStaleBannerVisible_(false);
+        loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
+          showSyncStatusBadge_('Data diperbarui');
+        });
+      });
+      staleBanner.appendChild(staleBtn);
+      section.appendChild(staleBanner);
 
       DASH_TABS.forEach(function (t, idx) {
         var panel = d.createElement('div');
         panel.id = 'dash-panel-' + t.key;
         panel.setAttribute('role', 'tabpanel');
         panel.hidden = idx !== 0;
+
+        if (t.key === 'kp') {
+          var kpWarn = d.createElement('div');
+          kpWarn.id = 'dash-kp-open02-banner';
+          kpWarn.className = 'ui-banner ui-banner--warning';
+          kpWarn.style.marginBottom = '0.75rem';
+          kpWarn.textContent = 'Modul Master KP masih bersifat sementara (OPEN-02) menunggu konfirmasi mentor mengenai struktur kolom dan kewajiban 6 tim verifikator.';
+          panel.appendChild(kpWarn);
+        }
+
+        var tabActBar = d.createElement('div');
+        tabActBar.id = 'dash-tab-actions-' + t.key;
+        tabActBar.className = 'dash-tab-actions';
+        tabActBar.hidden = true;
+        var tabActLeft = d.createElement('div');
+        tabActLeft.className = 'ui-table-actions';
+        if (t.key === 'pensiun') {
+          var addPenBtn = d.createElement('button');
+          addPenBtn.type = 'button';
+          addPenBtn.id = 'dash-btn-add-pensiun';
+          addPenBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+          addPenBtn.textContent = '+ Tambah Pensiun';
+          addPenBtn.addEventListener('click', toggleDashboardPensiunForm_);
+          tabActLeft.appendChild(addPenBtn);
+        } else if (t.key === 'mutasi') {
+          var addMutBtn = d.createElement('button');
+          addMutBtn.type = 'button';
+          addMutBtn.id = 'dash-btn-add-mutasi';
+          addMutBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+          addMutBtn.textContent = '+ Input Mutasi';
+          addMutBtn.addEventListener('click', function () {
+            if (global.MukesraRouter) global.MukesraRouter.navigate('mutasi-input');
+          });
+          tabActLeft.appendChild(addMutBtn);
+        } else if (t.key === 'kp') {
+          var addKpBtn = d.createElement('button');
+          addKpBtn.type = 'button';
+          addKpBtn.id = 'dash-btn-add-kp';
+          addKpBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+          addKpBtn.textContent = '+ Input KP';
+          addKpBtn.addEventListener('click', function () {
+            if (global.MukesraRouter) global.MukesraRouter.navigate('kp-input');
+          });
+          tabActLeft.appendChild(addKpBtn);
+        }
+        tabActBar.appendChild(tabActLeft);
+        panel.appendChild(tabActBar);
+
+        if (t.key === 'pensiun') {
+          var formHost = d.createElement('div');
+          formHost.id = 'dash-tab-form-host-pensiun';
+          formHost.style.marginBottom = '0.75rem';
+          panel.appendChild(formHost);
+        }
 
         var loadHint = d.createElement('div');
         loadHint.id = 'dash-tab-loading-' + t.key;
@@ -494,12 +777,19 @@
     }
 
     function clearAllSessionUiState_() {
+      stopRealtimeSync();
+      restorePensiunFormHome_();
       state.tabLoaded = {};
       state.tabLoading = {};
       state.kpiLoaded = false;
       state.lastDurationMs = {};
+      state.displayedDataVersion = null;
+      state.pendingServerVersion = null;
       state.activeDashTab = 'pensiun';
       state.showingLoginForm = false;
+      setStaleBannerVisible_(false);
+      var syncBadge = byId('dash-sync-status');
+      if (syncBadge) syncBadge.hidden = true;
       if (global.MukesraModal && typeof global.MukesraModal.close === 'function') {
         global.MukesraModal.close();
       }
@@ -531,6 +821,7 @@
     }
 
     function syncAuthToShell_(user, role, contextMeta) {
+      setAuthSplashVisible_(false);
       var isAuth = Boolean(user);
       var currentUserId = isAuth ? String(user.userId || user.username || '') : null;
       var meta = contextMeta || {};
@@ -582,6 +873,10 @@
         if (roleActions) roleActions.hidden = true;
         if (masterPegBtn) masterPegBtn.hidden = true;
         if (importBtn) importBtn.hidden = true;
+        ['pensiun', 'mutasi', 'kp'].forEach(function (tk) {
+          var ta = byId('dash-tab-actions-' + tk);
+          if (ta) ta.hidden = true;
+        });
         if (loginSec) loginSec.hidden = true;
         if (cancelLoginBtn) cancelLoginBtn.hidden = false;
         var moduleView = byId('router-module-view');
@@ -591,6 +886,7 @@
           rebuildAllDashTables_(false, null, null, null);
         }
         switchDashboardTab('pensiun', sessionChanged);
+        startRealtimeSync_();
         return;
       }
 
@@ -602,6 +898,10 @@
       var canManage = ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(rCode) !== -1;
       if (masterPegBtn) masterPegBtn.hidden = !canManage;
       if (importBtn) importBtn.hidden = !canManage;
+      ['pensiun', 'mutasi', 'kp'].forEach(function (tk) {
+        var ta = byId('dash-tab-actions-' + tk);
+        if (ta) ta.hidden = !canManage;
+      });
 
       if (sessionChanged || !state.dashTables.pensiun) {
         rebuildAllDashTables_(true, role, user, activePeriod);
@@ -615,6 +915,7 @@
         workspace.hidden = false;
       }
       switchDashboardTab(state.activeDashTab, sessionChanged);
+      startRealtimeSync_();
     }
 
     function init(bootstrapConfig) {
@@ -642,12 +943,16 @@
           if (pageId === 'dashboard' && global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated()) {
             var ws = byId('dashboard-workspace');
             if (ws) ws.hidden = false;
+          } else if (pageId === 'pensiun') {
+            restorePensiunFormHome_();
           }
         });
       }
 
       if (global.MukesraAuth && typeof global.MukesraAuth.onAuthChange === 'function') {
         global.MukesraAuth.onAuthChange(syncAuthToShell_);
+        var hasStoredToken = typeof global.MukesraAuth.hasStoredSession === 'function'
+          && global.MukesraAuth.hasStoredSession();
         if (global.MukesraAuth.isAuthenticated()) {
           syncAuthToShell_(
             global.MukesraAuth.getCurrentUser(),
@@ -660,6 +965,9 @@
                 : null
             }
           );
+        } else if (hasStoredToken) {
+          // Tahan render Dashboard Publik saat sesi tersimpan sedang diverifikasi ke server.
+          setAuthSplashVisible_(true, 'Memverifikasi sesi...');
         } else {
           syncAuthToShell_(null, null, {});
         }
@@ -671,6 +979,15 @@
     global.MukesraApp = Object.freeze({
       init: init,
       switchDashboardTab: switchDashboardTab,
+      refreshTab: function (tabKey, opts) {
+        var key = tabKey || state.activeDashTab;
+        state.tabLoaded[key] = false;
+        state.kpiLoaded = false;
+        return loadDashboardTab_(key, null, true, opts || {});
+      },
+      checkForUpdates: checkForUpdates,
+      stopRealtimeSync: stopRealtimeSync,
+      getDataVersion: function () { return state.displayedDataVersion; },
       openLoginOverlay: openLoginOverlay_,
       closeLoginOverlay: closeLoginOverlay_,
       clearAllSessionUiState: clearAllSessionUiState_,

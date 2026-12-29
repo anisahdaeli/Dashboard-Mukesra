@@ -268,14 +268,30 @@
       }
 
       var totalPages = state.totalPages > 0 ? state.totalPages : 1;
-      setText('users-page-info', 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + state.totalItems + ' pengguna)');
-      var prev = byId('users-page-prev');
-      var next = byId('users-page-next');
-      if (prev) {
-        prev.disabled = state.page <= 1;
-      }
-      if (next) {
-        next.disabled = state.page >= state.totalPages;
+      var usersControls = byId('users-page-controls');
+      if (usersControls && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+        global.MukesraTable.renderPaginationControls(usersControls, {
+          page: state.page,
+          totalPages: totalPages,
+          totalItems: state.totalItems,
+          itemLabel: 'baris',
+          infoId: 'users-page-info',
+          prevId: 'users-page-prev',
+          nextId: 'users-page-next',
+          onPageChange: function (p) {
+            loadUsers(p);
+          }
+        });
+      } else {
+        setText('users-page-info', 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + state.totalItems + ' baris)');
+        var prev = byId('users-page-prev');
+        var next = byId('users-page-next');
+        if (prev) {
+          prev.disabled = state.page <= 1;
+        }
+        if (next) {
+          next.disabled = state.page >= state.totalPages;
+        }
       }
       };
       if (global.MukesraScrollState && typeof global.MukesraScrollState.preserve === 'function') {

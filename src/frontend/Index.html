@@ -133,6 +133,14 @@
         <header id="app-header"><?!= includeOptional('Component_Navbar') ?></header>
 
         <main id="app-main" tabindex="-1">
+          <section id="app-auth-splash" class="auth-splash" role="status" aria-live="polite" hidden>
+            <div class="auth-splash__card">
+              <div class="auth-splash__brand">DAMUS BRIN</div>
+              <div class="auth-splash__subtitle">Dashboard Mukesra</div>
+              <div class="ui-spinner" aria-hidden="true"></div>
+              <p id="app-auth-splash-text" class="auth-splash__text">Memverifikasi sesi...</p>
+            </div>
+          </section>
           <?!= includeOptional('Page_Login') ?>
           <section class="entry-panel" aria-labelledby="entry-heading">
             <h1 id="entry-heading"><?= appTitle ?></h1>

@@ -6,6 +6,7 @@
     </div>
     <div class="ui-table-actions">
       <button type="button" id="pegawai-btn-toggle-freeze" class="ui-btn ui-btn--ghost ui-btn--sm">Lepas Freeze</button>
+      <button type="button" id="pegawai-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang Data</button>
       <button type="button" id="pegawai-btn-open-detail-search" class="ui-btn ui-btn--outline ui-btn--sm">Detail Pegawai (NIP)</button>
       <button type="button" id="pegawai-btn-create" class="ui-btn ui-btn--primary ui-btn--sm">+ Tambah Pegawai</button>
     </div>
@@ -147,10 +148,10 @@
       </table>
     </div>
     <div class="ui-table-pagination">
-      <span id="pegawai-page-info">Menampilkan 0 pegawai</span>
-      <div class="ui-table-pagination__controls">
-        <button type="button" id="pegawai-page-prev" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Sebelumnya</button>
-        <button type="button" id="pegawai-page-next" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Berikutnya</button>
+      <span id="pegawai-page-info">Menampilkan 0 baris</span>
+      <div id="pegawai-page-controls" class="ui-table-pagination__controls">
+        <button type="button" id="pegawai-page-prev" class="ui-page-btn" aria-label="Halaman sebelumnya" disabled>&lsaquo;</button>
+        <button type="button" id="pegawai-page-next" class="ui-page-btn" aria-label="Halaman berikutnya" disabled>&rsaquo;</button>
       </div>
     </div>
   </div>

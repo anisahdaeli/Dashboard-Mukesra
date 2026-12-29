@@ -314,10 +314,15 @@ function parseXlsxBase64Workbook(fileName, base64Content, options) {
     );
   }
 
-  var headerRow = opts.headerRow !== undefined && opts.headerRow !== null && opts.headerRow !== ''
-    ? Math.floor(Number(opts.headerRow))
-    : 1;
-  if (!isFinite(headerRow) || headerRow < 1 || headerRow > IMPORT_PARSER_LIMITS.MAX_HEADER_ROW) {
+  var autoDetectRequested = (opts.autoDetectHeader === true)
+    || opts.headerRow === undefined
+    || opts.headerRow === null
+    || opts.headerRow === ''
+    || String(opts.headerRow).toLowerCase() === 'auto';
+  var headerRow = autoDetectRequested
+    ? 1
+    : Math.floor(Number(opts.headerRow));
+  if (!autoDetectRequested && (!isFinite(headerRow) || headerRow < 1 || headerRow > IMPORT_PARSER_LIMITS.MAX_HEADER_ROW)) {
     throw createApiException(
       API_ERROR_CODES.VALIDATION_ERROR,
       'Baris header harus berupa bilangan bulat antara 1 dan ' + IMPORT_PARSER_LIMITS.MAX_HEADER_ROW + '.',
@@ -423,6 +428,11 @@ function parseXlsxBase64Workbook(fileName, base64Content, options) {
   }
 
   var activeMatrix = parsedSheetCache[selectedDef.name];
+  var detectInfo = null;
+  if (autoDetectRequested) {
+    detectInfo = detectImportHeaderRow(activeMatrix.rows, 20);
+    headerRow = detectInfo.headerRow;
+  }
   var extracted = extractHeadersAndRowsFromMatrix_(activeMatrix.rows, headerRow, {
     fileName: cleanName,
     sheetName: selectedDef.name
@@ -434,6 +444,10 @@ function parseXlsxBase64Workbook(fileName, base64Content, options) {
     sheets: sheetsSummary,
     selectedSheet: selectedDef.name,
     headerRow: headerRow,
+    headerAutoDetected: Boolean(autoDetectRequested),
+    detectedHeaderRow: detectInfo ? detectInfo.headerRow : headerRow,
+    headerDetectConfidence: detectInfo ? detectInfo.confidence : 'MANUAL',
+    headerDetectKeywords: detectInfo ? detectInfo.matchedKeywords : [],
     headers: extracted.headers,
     totalDataRows: extracted.rows.length,
     emptyRowsSkipped: extracted.emptyRowsSkipped,
@@ -584,6 +598,142 @@ function normalizeClientParsedSource(sourceInput, sourceIndex) {
     formulaErrorCount: formulaErrors,
     sampleRows: normalizedRows.slice(0, IMPORT_PARSER_LIMITS.SAMPLE_PREVIEW_ROWS),
     rows: normalizedRows
+  };
+}
+
+/**
+ * Mendeteksi baris header paling relevan dari 15-20 baris pertama sheet Excel.
+ * Memakai skoring kata kunci domain kepegawaian, kepadatan sel non-kosong,
+ * keunikan nilai kolom, serta penalti untuk baris judul/data.
+ *
+ * @param {Array<{excelRowNumber: number, cells: Array}>} matrixRows
+ * @param {number=} maxScanRows
+ * @return {{headerRow: number, score: number, confidence: string, matchedKeywords: Array<string>}}
+ */
+function detectImportHeaderRow(matrixRows, maxScanRows) {
+  var rows = Array.isArray(matrixRows) ? matrixRows : [];
+  if (!rows.length) {
+    return { headerRow: 1, score: 0, confidence: 'LOW', matchedKeywords: [] };
+  }
+  var limit = Math.min(rows.length, Number(maxScanRows) || 20);
+  var highKw = ['nip', 'nama'];
+  var medKw = [
+    'jabatan', 'unit kerja', 'unit', 'instansi', 'tmt', 'lksdm',
+    'pangkat', 'golongan', 'gol', 'no hp', 'hp', 'telp', 'telepon',
+    'pemberhentian', 'jenis', 'no sk', 'sk', 'mutasi', 'pensiun',
+    'email', 'unor', 'satker', 'status', 'kp', 'kenaikan'
+  ];
+
+  var best = null;
+  for (var i = 0; i < limit; i++) {
+    var rowObj = rows[i];
+    if (!rowObj || !rowObj.excelRowNumber || rowObj.excelRowNumber > IMPORT_PARSER_LIMITS.MAX_HEADER_ROW) {
+      continue;
+    }
+    var cells = Array.isArray(rowObj.cells) ? rowObj.cells : [];
+    var nonEmpty = [];
+    var uniqueMap = {};
+    var uniqueCount = 0;
+    var numericOrDateCount = 0;
+    var hasNipValue = false;
+    var hasIsoDateValue = false;
+    var hasLongText = false;
+
+    for (var c = 0; c < cells.length; c++) {
+      var raw = cells[c];
+      var str = (raw && typeof raw === 'object' && Object.prototype.hasOwnProperty.call(raw, 'value'))
+        ? String(raw.value === undefined || raw.value === null ? '' : raw.value)
+        : String(raw === undefined || raw === null ? '' : raw);
+      var cleaned = str.replace(/\s+/g, ' ').trim();
+      if (!cleaned) continue;
+      nonEmpty.push(cleaned);
+      var low = cleaned.toLowerCase();
+      if (!uniqueMap[low]) {
+        uniqueMap[low] = true;
+        uniqueCount += 1;
+      }
+      if (/\b\d{18}\b/.test(cleaned)) hasNipValue = true;
+      if (/^\d{4}-\d{2}-\d{2}/.test(cleaned) || /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(cleaned)) {
+        hasIsoDateValue = true;
+        numericOrDateCount += 1;
+      } else if (/^[\d.,\-\s]+$/.test(cleaned)) {
+        numericOrDateCount += 1;
+      }
+      if (cleaned.length > 80) hasLongText = true;
+    }
+
+    if (!nonEmpty.length) continue;
+
+    var score = 0;
+    var kwHits = {};
+    var kwHitCount = 0;
+    for (var t = 0; t < nonEmpty.length; t++) {
+      var token = nonEmpty[t].toLowerCase().replace(/[.:_\-\/]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (token === 'no' || token === 'nomor' || token === 'no urut') {
+        if (!kwHits['no']) {
+          kwHits['no'] = true;
+          kwHitCount += 1;
+          score += 3;
+        }
+      }
+      for (var h = 0; h < highKw.length; h++) {
+        var hk = highKw[h];
+        if (!kwHits[hk] && (token === hk || token.indexOf(hk) !== -1)) {
+          kwHits[hk] = true;
+          kwHitCount += 1;
+          score += 12;
+        }
+      }
+      for (var m = 0; m < medKw.length; m++) {
+        var mk = medKw[m];
+        if (!kwHits[mk] && token.indexOf(mk) !== -1) {
+          kwHits[mk] = true;
+          kwHitCount += 1;
+          score += 6;
+        }
+      }
+    }
+
+    if (nonEmpty.length <= 2) {
+      score -= 25;
+    } else {
+      score += Math.min(nonEmpty.length, 12) * 1.5;
+      if (uniqueCount >= 3) {
+        score += Math.min(uniqueCount, 12);
+      }
+    }
+    if (hasNipValue || hasIsoDateValue || (numericOrDateCount / nonEmpty.length) > 0.5) {
+      score -= 30;
+    }
+    if (hasLongText) {
+      score -= 10;
+    }
+
+    var cand = {
+      headerRow: rowObj.excelRowNumber,
+      score: score,
+      keywordHits: kwHitCount,
+      nonEmptyCount: nonEmpty.length,
+      matchedKeywords: Object.keys(kwHits)
+    };
+
+    if (!best
+      || cand.score > best.score
+      || (cand.score === best.score && cand.keywordHits > best.keywordHits)
+      || (cand.score === best.score && cand.keywordHits === best.keywordHits && cand.nonEmptyCount > best.nonEmptyCount)) {
+      best = cand;
+    }
+  }
+
+  if (!best) {
+    return { headerRow: rows[0].excelRowNumber || 1, score: 0, confidence: 'LOW', matchedKeywords: [] };
+  }
+  var confidence = best.score >= 30 ? 'HIGH' : (best.score >= 12 ? 'MEDIUM' : 'LOW');
+  return {
+    headerRow: best.headerRow,
+    score: Math.round(best.score * 10) / 10,
+    confidence: confidence,
+    matchedKeywords: best.matchedKeywords
   };
 }
 

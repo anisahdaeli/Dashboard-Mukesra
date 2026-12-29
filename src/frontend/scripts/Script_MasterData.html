@@ -221,15 +221,32 @@
         }
       }
 
-      var info = byId('pegawai-page-info');
-      if (info) {
-        info.textContent = 'Halaman ' + state.pegawaiPage + ' dari ' + Math.max(1, state.pegawaiTotalPages)
-          + ' (' + state.pegawaiTotalItems + ' pegawai)';
+      var pegControls = byId('pegawai-page-controls');
+      var pegTotalPages = Math.max(1, state.pegawaiTotalPages);
+      if (pegControls && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+        global.MukesraTable.renderPaginationControls(pegControls, {
+          page: state.pegawaiPage,
+          totalPages: pegTotalPages,
+          totalItems: state.pegawaiTotalItems,
+          itemLabel: 'baris',
+          infoId: 'pegawai-page-info',
+          prevId: 'pegawai-page-prev',
+          nextId: 'pegawai-page-next',
+          onPageChange: function (p) {
+            ignoreHandledRejection_(loadMasterPegawai(p));
+          }
+        });
+      } else {
+        var info = byId('pegawai-page-info');
+        if (info) {
+          info.textContent = 'Halaman ' + state.pegawaiPage + ' dari ' + pegTotalPages
+            + ' (' + state.pegawaiTotalItems + ' baris)';
+        }
+        var prev = byId('pegawai-page-prev');
+        var next = byId('pegawai-page-next');
+        if (prev) prev.disabled = state.pegawaiPage <= 1;
+        if (next) next.disabled = state.pegawaiPage >= state.pegawaiTotalPages;
       }
-      var prev = byId('pegawai-page-prev');
-      var next = byId('pegawai-page-next');
-      if (prev) prev.disabled = state.pegawaiPage <= 1;
-      if (next) next.disabled = state.pegawaiPage >= state.pegawaiTotalPages;
       };
       if (global.MukesraScrollState && typeof global.MukesraScrollState.preserve === 'function') {
         global.MukesraScrollState.preserve(byId('page-pegawai-section'), renderFn_);
@@ -238,9 +255,10 @@
       }
     }
 
-    function loadMasterPegawai(requestedPage) {
+    function loadMasterPegawai(requestedPage, options) {
       var api = global.MukesraAPI;
       if (!api) return Promise.reject(new Error('MukesraAPI belum dimuat.'));
+      var opts = options || {};
 
       var stateBox = byId('pegawai-state-container');
       var tbodyKeep = byId('pegawai-table-body');
@@ -260,7 +278,8 @@
         search: searchEl ? searchEl.value.trim() : '',
         filters: filters,
         page: page,
-        pageSize: state.pegawaiPageSize
+        pageSize: state.pegawaiPageSize,
+        forceRefresh: opts.forceRefresh === true
       }).then(function (res) {
         var data = res.data || {};
         var pag = (res.meta && res.meta.pagination) || {};
@@ -760,6 +779,9 @@
       var next = byId('pegawai-page-next');
       if (next) next.addEventListener('click', function () { if (state.pegawaiPage < state.pegawaiTotalPages) ignoreHandledRejection_(loadMasterPegawai(state.pegawaiPage + 1)); });
 
+      var pegRefreshBtn = byId('pegawai-btn-refresh');
+      if (pegRefreshBtn) pegRefreshBtn.addEventListener('click', function () { ignoreHandledRejection_(loadMasterPegawai(state.pegawaiPage, { forceRefresh: true })); });
+
       var detailSearchBtn = byId('pegawai-btn-open-detail-search');
       if (detailSearchBtn) detailSearchBtn.addEventListener('click', function () { openPegawaiDetail({}); });
 
@@ -847,13 +869,19 @@
       if (mutasiGoBtn) mutasiGoBtn.addEventListener('click', function () { if (global.MukesraRouter) global.MukesraRouter.navigate('mutasi-input'); });
 
       var mutasiBackBtn = byId('mutasi-input-btn-back');
-      if (mutasiBackBtn) mutasiBackBtn.addEventListener('click', function () { if (global.MukesraRouter) global.MukesraRouter.navigate('mutasi'); });
+      if (mutasiBackBtn) mutasiBackBtn.addEventListener('click', function () {
+        if (global.MukesraRouter) global.MukesraRouter.navigate('dashboard');
+        if (global.MukesraApp && typeof global.MukesraApp.switchDashboardTab === 'function') global.MukesraApp.switchDashboardTab('mutasi', false);
+      });
 
       var kpGoBtn = byId('kp-btn-go-input');
       if (kpGoBtn) kpGoBtn.addEventListener('click', function () { if (global.MukesraRouter) global.MukesraRouter.navigate('kp-input'); });
 
       var kpBackBtn = byId('kp-input-btn-back');
-      if (kpBackBtn) kpBackBtn.addEventListener('click', function () { if (global.MukesraRouter) global.MukesraRouter.navigate('kp'); });
+      if (kpBackBtn) kpBackBtn.addEventListener('click', function () {
+        if (global.MukesraRouter) global.MukesraRouter.navigate('dashboard');
+        if (global.MukesraApp && typeof global.MukesraApp.switchDashboardTab === 'function') global.MukesraApp.switchDashboardTab('kp', false);
+      });
     }
 
     function init() {

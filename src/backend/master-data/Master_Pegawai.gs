@@ -322,6 +322,9 @@ function handleSearchPegawaiByNip_(context) {
  */
 function handleListMasterPegawai_(context) {
   var payload = (context && context.payload) || {};
+  if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
+    invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PEGAWAI);
+  }
   var filterDef = (payload.filters && typeof payload.filters === 'object') ? payload.filters : {};
   var eqFilters = {};
 

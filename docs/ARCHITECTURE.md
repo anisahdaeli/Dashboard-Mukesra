@@ -222,3 +222,20 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 
 - **Backup**: Salinan terjadwal `DB_MUKESRA` bertanggal melalui `Backup_Service.gs` + `PERIOD_SNAPSHOTS`.
 - **Git Branching**: `main` (produksi), `develop` (integrasi), `feature/phase-XX-<modul>`, `fix/*`, `hotfix/*` dengan *Conventional Commits*.
+
+
+---
+
+## Arsitektur Real-Time Sync (`data_version` + SWR) & Auto-Detect Header Excel (2026-12-29)
+
+- **Monotonic `data_version` (`DB_Repository.gs`)**:
+  - Setiap pemanggilan `invalidateDbSheetCache()` (dipicu otomatis pada seluruh operasi tulis `INSERT`, `UPDATE`, `DELETE`, `COMMIT IMPORT`, `ROLLBACK`, dan perubahan sel verifikasi) menaikkan counter monotonik `DB_DATA_VER_<ENV>` yang disimpan di memori, `CacheService`, dan fallback `PropertiesService`.
+  - `App_Router.gs` menyertakan `meta.dataVersion` pada setiap respons API dan mengekspos endpoint ringan **`getDashboardDataVersion`** (`requiresAuth: false`, **0 pembacaan Spreadsheet**, **0 PII**) yang hanya mengembalikan `{ dataVersion }`.
+- **Force Refresh & SWR Client Sync (`Master_*.gs`, `Script_App.html`, `Script_MasterData.html`)**:
+  - Parameter `forceRefresh: true` pada `getPublicMonitoringDashboard`, `getPensiunList`, `getMutasiList`, `getKPList`, dan `listMasterPegawai` mem-bypass cache dan membaca ulang data segar dari Google Sheets.
+  - Frontend menyimpan `displayedDataVersion` dan menjalankan pengecekan versi ringan (`getDashboardDataVersion`) saat tab kembali aktif (`visibilitychange`) serta interval `45 detik` (hanya saat halaman visible, bukan splash/login, dan berada di route `dashboard`).
+  - Jika `dataVersion` server lebih baru: bila tidak ada sel kotor (*dirty*), tab aktif di-refresh halus (*silent*) dengan retensi scroll dan badge `"Data diperbarui"`; bila ada perubahan belum tersimpan, muncul banner non-intrusif *"Data baru tersedia di server"* tanpa menimpa input pengguna.
+  - Tombol **`Muat Ulang Data`** selalu tersedia di header tab Dashboard & Master Pegawai untuk *force refresh* (`forceRefresh: true`).
+- **Auto-Detect Baris Header Excel (`Import_Parser.gs` & `Script_Import.html`)**:
+  - Fungsi deterministik identik `detectImportHeaderRow(matrixRows, 20)` / `detectBestHeaderRow_(matrixRows, 20)` memberi skor pada 20 baris pertama berdasarkan kata kunci kepegawaian (`NIP`, `Nama`, `Jabatan`, `Unit Kerja`, `Instansi`, `TMT`, `LKSDM`, `Golongan`, `No. HP`, `No. SK`, dll.), kepadatan & keunikan sel teks, serta penalti untuk baris judul (*merged banner*) maupun baris data (`18 digit NIP`/tanggal ISO).
+  - Otomatis dijalankan saat upload file dan pergantian sheet, menampilkan indikator `Header terdeteksi otomatis: Baris X`, sambil tetap mengizinkan *override* manual (`Baris Header 1–25`).

@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 6 — Import & Reconciliation (`UJI-01`–`UJI-08` **`PASS`**; UX A1–A6, Dashboard Publik Bertab B1–B4, **Wrap Text Kolom Panjang & Optimasi Cache 2 Lapis** selesai lokal, **`241/241`** mock `PASS`, flatten **`59` file**; menunggu persetujuan `clasp push` ulang & uji manual browser) · Fase 0–5 `COMPLETED`
-- **Current Module**: **Modul 6.1–6.5 (`IMPLEMENTED` / `TESTED` lokal — siap `clasp push` ulang)**
-- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`, `5/60` `IMPLEMENTED`**; regresi lokal **`241/241 PASS`** pada 32 suite mock; **`59` file** siap di-push ke GAS DEV)
+- **Current Phase**: Fase 6 — Import & Reconciliation **`COMPLETED`** (`5/5` modul `6.1`–`6.5`, `34/60` modul `COMPLETED`, `249/249` mock `PASS`, flatten **`59` file**); siap lanjut **Fase 7 — Verification & Document Management**
+- **Current Module**: **Fase 6 `COMPLETED` → mulai Fase 7 (`7.1`–`7.6`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`34/60` modul `COMPLETED`**; regresi lokal **`249/249 PASS`** pada 33 suite mock; **`59` file** baseline Fase 6)
 - **Last Update**: 29 Desember 2026
 
 ---
@@ -23,7 +23,7 @@
 
 ---
 
-## Phase Progress (29/60 Modul `COMPLETED` · 25/56 Modul Implementasi)
+## Phase Progress (34/60 Modul `COMPLETED`)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
@@ -33,7 +33,7 @@
 | **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
 | **4** | UI/UX Design System | **5/5 `COMPLETED`** | **`COMPLETED`** | `4.1`–`4.5 COMPLETED` (`185/185` mock + browser Web App DEV `PASS`) |
 | **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
-| **6** | Import & Reconciliation | 0/5 (`6.1`–`6.5 IMPLEMENTED`) | `PARTIALLY_COMPLETED` | `UJI-01`–`UJI-08` **`PASS`**; UX A1–A6, Dashboard Publik Bertab B1–B4, & Optimasi Wrap Text/Cache 2 Lapis selesai lokal (**`241/241` mock `PASS`**, flatten **`59` file**); menunggu persetujuan `clasp push` & uji manual |
+| **6** | Import & Reconciliation | **5/5 `COMPLETED`** | **`COMPLETED`** | `6.1`–`6.5 COMPLETED` (`UJI-01`–`UJI-08 PASS`, UX A1–A6, Dashboard Publik Bertab B1–B4, Wrap Text/Cache 2 Lapis, & 7 Poin UI/UX/Auto-Header/Real-Time SWR; **`249/249` mock `PASS`**, flatten **`59` file**) |
 | **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
 | **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
 | **9** | Dashboard & Reporting | 0/5 | `NOT_STARTED` | Siap; KPI opsional SLA menunggu `OPEN-05-SLA` |
@@ -85,12 +85,12 @@
 - `5.5` — Master KP & Form Input **`[PROVISIONAL OPEN-02]`** (`COMPLETED · PROVISIONAL` — `Master_KP.gs`, `Page_KP.html`; `TC-MST-5.5-01`–`03` `PASS`; menunggu konfirmasi akhir mentor `OPEN-02`)
 - `5.6` — Detail Pegawai 360° & Pengelolaan Data (`COMPLETED` — `Master_Pegawai.gs`, `Page_Pegawai.html`, `Script_MasterData.html`; `TC-MST-5.6-01`–`03` `PASS`)
 
-### Fase 6 — Import & Reconciliation (`PARTIALLY_COMPLETED` — Menunggu Manual Test Live GAS DEV)
-- `6.1` — Upload & parsing Excel (`IMPLEMENTED` — `src/backend/import/Import_Parser.gs`, `Page_Import.html`, `Script_Import.html`; `Test_Import_Parser_Mapping` `PASS`, menunggu `TC-IMP-6.1-03`)
-- `6.2` — Mapping kolom sumber data (`IMPLEMENTED` — `src/backend/import/Import_Mapping.gs` + preset `CONFIG`; `Test_Import_Parser_Mapping` `PASS`, menunggu `TC-IMP-6.2-03`)
-- `6.3` — Matching & merging berbasis NIP (`IMPLEMENTED` — `src/backend/import/Import_Reconciliation.gs` `OPEN-04` + provenance; `Test_Import_Reconciliation_Validator` `PASS`, menunggu `TC-IMP-6.3-03`)
-- `6.4` — Preview, validasi, & konflik data (`IMPLEMENTED` — `src/backend/import/Import_Validator.gs` + UI diff side-by-side; `Test_Import_Reconciliation_Validator` `PASS`, menunggu `TC-IMP-6.4-03`)
-- `6.5` — Commit import & import log (`IMPLEMENTED` — `src/backend/import/Import_Service.gs`, staging sementara tersembunyi `_IMPORT_STAGING_CHUNKS` dengan split `45.000` karakter/sel, upload chunk `500` baris, paginasi preview server, commit slice `2.000` baris, idempotency, `LockService`, `IMPORT_LOG`, `AUDIT_LOG`; `Test_Import_Commit_Service`, `Test_Import_Frontend_E2E`, & `Test_Import_LargeFile_Enrichment` `PASS`, menunggu `TC-IMP-6.5-03`)
+### Fase 6 — Import & Reconciliation (`COMPLETED`)
+- `6.1` — Upload & parsing Excel (`COMPLETED` — `src/backend/import/Import_Parser.gs`, `Page_Import.html`, `Script_Import.html`; auto-detect header row, chunked parsing >12.000 baris)
+- `6.2` — Mapping kolom sumber data (`COMPLETED` — `src/backend/import/Import_Mapping.gs`, preset `CONFIG`, checklist dinamis, nilai statis per file, lookup `Database Master Pegawai`)
+- `6.3` — Matching & merging berbasis NIP (`COMPLETED` — `src/backend/import/Import_Reconciliation.gs` `OPEN-04`, prioritas `PRIMARY` → `PENDUKUNG` → `DB Pegawai`, provenance)
+- `6.4` — Preview, validasi, & konflik data (`COMPLETED` — `src/backend/import/Import_Validator.gs`, UI diff side-by-side, mode `Abaikan Error` + batal, retensi scroll)
+- `6.5` — Commit import & import log (`COMPLETED` — `src/backend/import/Import_Service.gs`, `_IMPORT_STAGING_CHUNKS`, `_IMPORT_ROLLBACK_LOG`, idempotency, `LockService`, `IMPORT_LOG`, `AUDIT_LOG`, aksi `Detail`/`Edit`/`Hapus & Rollback`)
 
 ---
 

@@ -17,7 +17,9 @@
       kp: { title: 'Master KP', groupLabel: 'Kenaikan Pangkat', phaseLabel: 'Fase 5 · Modul 5.5', openDecision: 'OPEN-02' },
       'kp-input': { title: 'Input KP', groupLabel: 'Kenaikan Pangkat', phaseLabel: 'Fase 5 · Modul 5.5', openDecision: 'OPEN-02' },
       verification: { title: 'Verifikasi Dokumen', groupLabel: 'Verifikasi', phaseLabel: 'Fase 7 · Modul 7.2' },
-      import: { title: 'Import Data', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.1' },
+      pegawai: { title: 'Master Pegawai', groupLabel: 'Data & Import', phaseLabel: 'Fase 5 · Modul 5.1' },
+      import: { title: 'Import & Rekonsiliasi', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.1–6.5' },
+      'import-log': { title: 'Riwayat Import Log', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.5' },
       reports: { title: 'Laporan & Analisis', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 9 · Modul 9.5' },
       periods: { title: 'Riwayat Periode', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 8 · Modul 8.1' },
       notifications: { title: 'Notifikasi', groupLabel: 'Utama', phaseLabel: 'Fase 10 · Modul 10.1' },
@@ -94,6 +96,9 @@
         return false;
       }
       var target = normalizePageId_(pageId);
+      if (target === 'import-log') {
+        return canAccessPage('import');
+      }
       if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)
         && typeof state.customRoutes[target].canAccess === 'function') {
         return Boolean(state.customRoutes[target].canAccess());
@@ -281,6 +286,16 @@
         setHidden_(entryPanel, true);
         if (global.MukesraRBAC && typeof global.MukesraRBAC.openUsersView === 'function') {
           global.MukesraRBAC.openUsersView();
+        }
+      } else if (target === 'import-log' && Object.prototype.hasOwnProperty.call(state.customRoutes, 'import')) {
+        setHidden_(dashboardWorkspace, true);
+        setHidden_(usersSection, true);
+        setHidden_(entryPanel, true);
+        var importContainer = ensureModuleViewContainer_();
+        setHidden_(importContainer, false);
+        state.customRoutes['import'].render(importContainer, Object.assign({}, params || {}, { tab: 'history' }));
+        if (global.MukesraImport && typeof global.MukesraImport.switchMainTab === 'function') {
+          global.MukesraImport.switchMainTab('history');
         }
       } else if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)) {
         setHidden_(dashboardWorkspace, true);

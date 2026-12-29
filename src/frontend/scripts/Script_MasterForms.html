@@ -268,6 +268,7 @@
                 if (panel) panel.hidden = true;
                 if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data Pensiun berhasil ditambahkan.');
                 if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('pensiun');
+                if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') global.MukesraApp.refreshTab('pensiun', { forceRefresh: true });
                 return res;
               })
               .catch(function (err) {
@@ -319,6 +320,7 @@
                 setPeriodPreview_('', 'mutasi-period-preview');
                 if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data Mutasi berhasil disimpan.');
                 if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('mutasi');
+                if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') global.MukesraApp.refreshTab('mutasi', { forceRefresh: true });
                 return res;
               })
               .catch(function (err) {
@@ -369,6 +371,7 @@
                 setPeriodPreview_('', 'kp-period-preview');
                 if (global.MukesraToast) global.MukesraToast.success(res.message || 'Data KP (OPEN-02) berhasil disimpan.');
                 if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList('kp');
+                if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') global.MukesraApp.refreshTab('kp', { forceRefresh: true });
                 return res;
               })
               .catch(function (err) {

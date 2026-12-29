@@ -169,3 +169,21 @@ Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Peg
 | `window.MukesraLoading` | `Component_Loading.html` | `show`, `hide`, `reset`, `withLoading`, `renderSkeleton`, `renderEmptyState`, `renderErrorState` |
 | `window.MukesraToast` | `Component_Toast.html` | `show`, `success`, `warning`, `error`, `info`, `dismiss`, `clearAll`, `getActiveCount` |
 | `window.MukesraApp` | `Script_App.html` | `init`, `getPreviewTable`, `getBootstrap` |
+
+
+---
+
+## Pembaruan Fase 6 — Pagination Bernomor, Viewport Tinggi, Splash Sesi, Label Berkas Tim, & Navigasi Ringkas (2026-12-29)
+
+- **Pagination Bernomor Terpusat (`MukesraTable.renderPaginationControls`)**: Seluruh tabel berpaginasi (Master Pensiun, Master Mutasi, Master KP, Master Pegawai, Preview Import, Riwayat Import Log, dan Manajemen Pengguna) memakai format seragam `Halaman X dari Y (Z baris)` dengan tombol `<` / `>`, deretan angka halaman aktif kontras, dan pemotongan elipsis (`1 ... 5 [6] 7 ... 20`) untuk > 7 halaman tanpa reload penuh.
+- **Tinggi Container Tabel (~10 Baris Terlihat)**: `.ui-table-viewport` menggunakan `min-height: clamp(420px, 56vh, 560px)` dan `max-height: clamp(500px, 68vh, 760px)` (responsif di mobile) dengan `padding` sel ringkas agar ~10 baris tampil langsung tanpa scroll vertikal sambil menjaga sticky header dan freeze `No`/`NIP`/`Nama`.
+- **Splash Verifikasi Sesi (`#app-auth-splash`)**: Saat refresh browser dengan token tersimpan di storage (`MukesraAuth.hasStoredSession() === true`), antarmuka menampilkan splash bersih *"Memverifikasi sesi..."* dan menahan render Dashboard Publik hingga validasi selesai sehingga tidak terjadi *flash* layar publik.
+- **Label Resmi Nama Berkas per Tim Verifikator**: Header kolom dan kartu detail menampilkan sub-header resmi sesuai `DB_Initializer.gs`:
+  - `BMNP`: *Surat Bebas BMN*
+  - `INSPEKTORAT`: *Surat Bebas Temuan*
+  - `BPK`: *Surat Bebas TGR*
+  - `PUSDATIN`: *Surat Bebas Laptop Sewa*
+  - `BKPUK`: *Surat Bebas Sewa Kendaraan*
+  - `BAGIAN_GAJI`: *SKPP*
+  - *(OPEN ITEM: `MUKESRA` untuk Pensiun menggunakan `No. SK Pensiun` dari SIASN; `SK_KP` masih provisional `OPEN-02`.)*
+- **Navigasi Ringkas**: Menu duplikat (`Pemberhentian`, `Mutasi`, `Kenaikan Pangkat`: `pensiun`, `mutasi`, `mutasi-input`, `kp`, `kp-input`) disembunyikan dari sidebar karena sudah terpadu dalam tab Dashboard Utama (`Master Pensiun` → `Master Mutasi` → `Master KP`). Aksi asli (`+ Tambah Pensiun`, `+ Input Mutasi`, `+ Input KP`, banner provisional `OPEN-02`) tetap tersedia langsung di masing-masing tab Dashboard. Sidebar tetap menampilkan `Master Pegawai`, `Import & Rekonsiliasi`, `Riwayat Import Log`, serta menu Admin sesuai RBAC.

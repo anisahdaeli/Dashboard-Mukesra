@@ -11,7 +11,7 @@
     'use strict';
 
     var STORAGE_KEY = 'mukesra.sessionToken';
-    var state = { user: null, role: null, permissions: [], allowedMenus: [], activePeriod: null, busy: false, initialized: false };
+    var state = { user: null, role: null, permissions: [], allowedMenus: [], activePeriod: null, busy: false, restoring: false, initialized: false };
     var listeners = [];
 
     function byId(id) {
@@ -238,17 +238,21 @@
       var token = readStoredToken_();
 
       if (!client || !token) {
+        state.restoring = false;
         showLogin('');
         return Promise.resolve(false);
       }
 
+      state.restoring = true;
       client.setSessionToken(token);
       return client.request('getSessionContext', {})
         .then(function (response) {
+          state.restoring = false;
           showApp(response.data);
           return true;
         })
         .catch(function () {
+          state.restoring = false;
           clearLocalSession();
           showLogin('');
           return false;
@@ -400,6 +404,8 @@
       getAllowedMenus: function () { return state.allowedMenus.slice(); },
       getActivePeriod: function () { return state.activePeriod; },
       isAuthenticated: function () { return Boolean(state.user); },
+      hasStoredSession: function () { return Boolean(readStoredToken_()); },
+      isRestoring: function () { return Boolean(state.restoring); },
       onAuthChange: onAuthChange
     });
 

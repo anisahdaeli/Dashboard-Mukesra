@@ -314,9 +314,105 @@
       return new global.DOMParser().parseFromString(xmlText, 'application/xml');
     }
 
+    function detectBestHeaderRow_(matrixRows, maxScanRows) {
+      var rows = Array.isArray(matrixRows) ? matrixRows : [];
+      if (!rows.length) {
+        return { headerRow: 1, score: 0, confidence: 'LOW', matchedKeywords: [] };
+      }
+      var limit = Math.min(rows.length, Number(maxScanRows) || 20);
+      var highKw = ['nip', 'nama'];
+      var medKw = [
+        'jabatan', 'unit kerja', 'unit', 'instansi', 'tmt', 'lksdm',
+        'pangkat', 'golongan', 'gol', 'no hp', 'hp', 'telp', 'telepon',
+        'pemberhentian', 'jenis', 'no sk', 'sk', 'mutasi', 'pensiun',
+        'email', 'unor', 'satker', 'status', 'kp', 'kenaikan'
+      ];
+      var best = null;
+      for (var i = 0; i < limit; i++) {
+        var rowObj = rows[i];
+        if (!rowObj || !rowObj.excelRowNumber || rowObj.excelRowNumber > 25) continue;
+        var cells = Array.isArray(rowObj.cells) ? rowObj.cells : [];
+        var nonEmpty = [];
+        var uniqueMap = {};
+        var uniqueCount = 0;
+        var numericOrDateCount = 0;
+        var hasNipValue = false;
+        var hasIsoDateValue = false;
+        var hasLongText = false;
+        for (var c = 0; c < cells.length; c++) {
+          var cleaned = String(cells[c] === undefined || cells[c] === null ? '' : cells[c]).replace(/\s+/g, ' ').trim();
+          if (!cleaned) continue;
+          nonEmpty.push(cleaned);
+          var low = cleaned.toLowerCase();
+          if (!uniqueMap[low]) {
+            uniqueMap[low] = true;
+            uniqueCount += 1;
+          }
+          if (/\b\d{18}\b/.test(cleaned)) hasNipValue = true;
+          if (/^\d{4}-\d{2}-\d{2}/.test(cleaned) || /^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(cleaned)) {
+            hasIsoDateValue = true;
+            numericOrDateCount += 1;
+          } else if (/^[\d.,\-\s]+$/.test(cleaned)) {
+            numericOrDateCount += 1;
+          }
+          if (cleaned.length > 80) hasLongText = true;
+        }
+        if (!nonEmpty.length) continue;
+        var score = 0;
+        var kwHits = {};
+        var kwHitCount = 0;
+        for (var t = 0; t < nonEmpty.length; t++) {
+          var token = nonEmpty[t].toLowerCase().replace(/[.:_\-\/]+/g, ' ').replace(/\s+/g, ' ').trim();
+          if (token === 'no' || token === 'nomor' || token === 'no urut') {
+            if (!kwHits['no']) { kwHits['no'] = true; kwHitCount += 1; score += 3; }
+          }
+          for (var h = 0; h < highKw.length; h++) {
+            var hk = highKw[h];
+            if (!kwHits[hk] && token.indexOf(hk) !== -1) { kwHits[hk] = true; kwHitCount += 1; score += 12; }
+          }
+          for (var m = 0; m < medKw.length; m++) {
+            var mk = medKw[m];
+            if (!kwHits[mk] && token.indexOf(mk) !== -1) { kwHits[mk] = true; kwHitCount += 1; score += 6; }
+          }
+        }
+        if (nonEmpty.length <= 2) {
+          score -= 25;
+        } else {
+          score += Math.min(nonEmpty.length, 12) * 1.5;
+          if (uniqueCount >= 3) score += Math.min(uniqueCount, 12);
+        }
+        if (hasNipValue || hasIsoDateValue || (numericOrDateCount / nonEmpty.length) > 0.5) {
+          score -= 30;
+        }
+        if (hasLongText) score -= 10;
+        var cand = {
+          headerRow: rowObj.excelRowNumber,
+          score: score,
+          keywordHits: kwHitCount,
+          nonEmptyCount: nonEmpty.length,
+          matchedKeywords: Object.keys(kwHits)
+        };
+        if (!best
+          || cand.score > best.score
+          || (cand.score === best.score && cand.keywordHits > best.keywordHits)
+          || (cand.score === best.score && cand.keywordHits === best.keywordHits && cand.nonEmptyCount > best.nonEmptyCount)) {
+          best = cand;
+        }
+      }
+      if (!best) return { headerRow: rows[0].excelRowNumber || 1, score: 0, confidence: 'LOW', matchedKeywords: [] };
+      var conf = best.score >= 30 ? 'HIGH' : (best.score >= 12 ? 'MEDIUM' : 'LOW');
+      return { headerRow: best.headerRow, score: Math.round(best.score * 10) / 10, confidence: conf, matchedKeywords: best.matchedKeywords };
+    }
+
     function parseXlsxArrayBuffer(fileName, arrayBuffer, options) {
       var opts = options || {};
-      var headerRow = Number(opts.headerRow) || 1;
+      var autoDetectHeader = (opts.autoDetectHeader === true)
+        || opts.headerRow === undefined
+        || opts.headerRow === null
+        || opts.headerRow === ''
+        || String(opts.headerRow).toLowerCase() === 'auto'
+        || Number(opts.headerRow) === 0;
+      var headerRow = autoDetectHeader ? 1 : (Number(opts.headerRow) || 1);
       return unzipXlsxBuffer_(arrayBuffer).then(function (files) {
         var wbText = files['xl/workbook.xml'];
         if (!wbText) throw new Error('xl/workbook.xml tidak ditemukan.');
@@ -409,6 +505,11 @@
         }
         var selectedSheet = opts.sheetName && sheetMatrices[opts.sheetName] ? opts.sheetName : sheets[0].name;
         var active = sheetMatrices[selectedSheet] || [];
+        var detectInfo = null;
+        if (autoDetectHeader) {
+          detectInfo = detectBestHeaderRow_(active, 20);
+          headerRow = detectInfo.headerRow;
+        }
         var hdrRowObj = null;
         for (var h = 0; h < active.length; h++) {
           if (active[h].excelRowNumber === headerRow) { hdrRowObj = active[h]; break; }
@@ -442,6 +543,10 @@
           selectedSheet: selectedSheet,
           sheetName: selectedSheet,
           headerRow: headerRow,
+          headerAutoDetected: Boolean(autoDetectHeader),
+          detectedHeaderRow: detectInfo ? detectInfo.headerRow : headerRow,
+          headerDetectConfidence: detectInfo ? detectInfo.confidence : 'MANUAL',
+          headerDetectKeywords: detectInfo ? detectInfo.matchedKeywords : [],
           headers: headers,
           totalDataRows: rows.length,
           formulaErrorCount: formulaErr,
@@ -474,13 +579,13 @@
           if (!file.size) throw new Error('File "' + file.name + '" kosong.');
           if (file.size > MAX_FILE_BYTES) throw new Error('File "' + file.name + '" melebihi batas 25 MB.');
           return file.arrayBuffer().then(function (ab) {
-            return parseXlsxArrayBuffer(file.name, ab, { headerRow: 1 }).catch(function (err) {
+            return parseXlsxArrayBuffer(file.name, ab, { autoDetectHeader: true }).catch(function (err) {
               if (err && err.message === 'DECOMPRESSION_UNAVAILABLE' && global.MukesraAPI) {
                 return global.MukesraAPI.request('parseImportFile', {
                   processType: state.processType,
                   fileName: file.name,
                   base64Content: arrayBufferToBase64_(ab),
-                  headerRow: 1
+                  autoDetectHeader: true
                 }).then(function (r) { return r.data; });
               }
               throw err;
@@ -801,7 +906,7 @@
           shSel.addEventListener('change', function () {
             if (src._rawBuffer) {
               var ci = state.sources.indexOf(src);
-              parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: shSel.value, headerRow: src.headerRow || 1 }).then(function (re) {
+              parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: shSel.value, autoDetectHeader: true }).then(function (re) {
                 re.sourceId = src.sourceId;
                 re.sourceRole = src.sourceRole;
                 re.sourceMode = src.sourceMode;
@@ -834,7 +939,7 @@
           var newRow = Number(hdrInp.value) || 1;
           if (src._rawBuffer) {
             var ci = state.sources.indexOf(src);
-            parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: src.sheetName, headerRow: newRow }).then(function (re) {
+            parseXlsxArrayBuffer(src.fileName, src._rawBuffer, { sheetName: src.sheetName, headerRow: newRow, autoDetectHeader: false }).then(function (re) {
               re.sourceId = src.sourceId;
               re.sourceRole = src.sourceRole;
               re.sourceMode = src.sourceMode;
@@ -849,6 +954,13 @@
         });
         hdrField.appendChild(hdrLbl);
         hdrField.appendChild(hdrInp);
+        var hdrBadge = d.createElement('span');
+        hdrBadge.className = src.headerAutoDetected ? 'import-badge import-badge--info' : 'import-badge';
+        hdrBadge.setAttribute(src.headerAutoDetected ? 'data-header-auto-badge' : 'data-header-manual-badge', 'true');
+        hdrBadge.textContent = src.headerAutoDetected
+          ? ('Header terdeteksi otomatis: Baris ' + String(src.headerRow || 1))
+          : ('Header diatur manual: Baris ' + String(src.headerRow || 1));
+        hdrField.appendChild(hdrBadge);
         grid.appendChild(hdrField);
         card.appendChild(grid);
 
@@ -1849,9 +1961,25 @@
       var pag = prev.pagination || { page: 1, totalPages: 1, totalItems: (prev.items || []).length };
       state.previewPage = pag.page || 1;
       state.previewTotalPages = pag.totalPages || 1;
-      if (infoEl) infoEl.textContent = 'Halaman ' + state.previewPage + ' dari ' + state.previewTotalPages + ' (' + (pag.totalItems || 0) + ' baris)';
-      if (prevPgBtn) prevPgBtn.disabled = state.previewPage <= 1;
-      if (nextPgBtn) nextPgBtn.disabled = state.previewPage >= state.previewTotalPages;
+      var prevControls = byId('import-preview-page-controls');
+      if (prevControls && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+        global.MukesraTable.renderPaginationControls(prevControls, {
+          page: state.previewPage,
+          totalPages: state.previewTotalPages,
+          totalItems: pag.totalItems || 0,
+          itemLabel: 'baris',
+          infoId: 'import-preview-page-info',
+          prevId: 'import-preview-prev',
+          nextId: 'import-preview-next',
+          onPageChange: function (p) {
+            loadPreviewPage_(p);
+          }
+        });
+      } else {
+        if (infoEl) infoEl.textContent = 'Halaman ' + state.previewPage + ' dari ' + state.previewTotalPages + ' (' + (pag.totalItems || 0) + ' baris)';
+        if (prevPgBtn) prevPgBtn.disabled = state.previewPage <= 1;
+        if (nextPgBtn) nextPgBtn.disabled = state.previewPage >= state.previewTotalPages;
+      }
 
       var itemsToShow = prev.pagination ? (prev.items || []) : filtered.slice(0, 100);
       itemsToShow.forEach(function (it) {
@@ -2196,12 +2324,29 @@
           tr.appendChild(tdAct);
           tbody.appendChild(tr);
         });
-        var info = byId('import-history-page-info');
-        if (info) info.textContent = 'Halaman ' + state.historyPage + ' dari ' + state.historyTotalPages;
-        var prev = byId('import-history-prev');
-        var next = byId('import-history-next');
-        if (prev) prev.disabled = state.historyPage <= 1;
-        if (next) next.disabled = state.historyPage >= state.historyTotalPages;
+        var histControls = byId('import-history-page-controls');
+        var histTotalItems = (pag && pag.totalItems !== undefined) ? pag.totalItems : items.length;
+        if (histControls && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+          global.MukesraTable.renderPaginationControls(histControls, {
+            page: state.historyPage,
+            totalPages: state.historyTotalPages,
+            totalItems: histTotalItems,
+            itemLabel: 'baris',
+            infoId: 'import-history-page-info',
+            prevId: 'import-history-prev',
+            nextId: 'import-history-next',
+            onPageChange: function (p) {
+              loadHistory(p).catch(function () {});
+            }
+          });
+        } else {
+          var info = byId('import-history-page-info');
+          if (info) info.textContent = 'Halaman ' + state.historyPage + ' dari ' + state.historyTotalPages + ' (' + histTotalItems + ' baris)';
+          var prev = byId('import-history-prev');
+          var next = byId('import-history-next');
+          if (prev) prev.disabled = state.historyPage <= 1;
+          if (next) next.disabled = state.historyPage >= state.historyTotalPages;
+        }
         });
         return res;
       });
@@ -2659,6 +2804,8 @@
       init: init,
       hideSection: hideSection,
       openPage: openPage,
+      switchMainTab: switchTab_,
+      detectHeaderRow: detectBestHeaderRow_,
       resetWizard: resetWizard,
       parseXlsxArrayBuffer: parseXlsxArrayBuffer,
       moveSource: moveSource,

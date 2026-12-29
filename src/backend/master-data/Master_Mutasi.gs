@@ -59,6 +59,10 @@ function registerMasterMutasiRoutes() {
  */
 function handleGetMutasiList_(context) {
   var payload = (context && context.payload) || {};
+  if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
+    invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_MUTASI);
+    invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+  }
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_MUTASI,
     APP_PROCESS_TYPES.MUTASI,

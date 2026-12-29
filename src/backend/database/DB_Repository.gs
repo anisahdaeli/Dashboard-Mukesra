@@ -57,6 +57,10 @@ var DB_EXEC_SHEET_CACHE_ = {};
 var DB_EXEC_CACHE_STATS_ = { hits: 0, misses: 0 };
 /** @type {?string} */
 var DB_PUB_VER_MEM_ = null;
+/** @type {?string} */
+var DB_DATA_VER_MEM_ = null;
+/** @type {number} */
+var DB_DATA_VER_SEQ_ = 0;
 
 /**
  * Mengosongkan cache memori per-eksekusi dan mereset statistik hit/miss.
@@ -808,6 +812,7 @@ function invalidateDbSheetCache(sheetName) {
   if (shouldBumpPub) {
     bumpPublicDashboardCacheVersion_();
   }
+  bumpGlobalDataVersion_();
   return removed;
 }
 
@@ -1101,10 +1106,68 @@ function getPublicDashboardCacheVersion_() {
 }
 
 /**
+ * Membaca versi global data (untuk sinkronisasi real-time / SWR lintas tab & pengguna).
+ * Disimpan di memori, CacheService, dan fallback PropertiesService.
+ * @return {string}
+ */
+function getGlobalDataVersion_() {
+  var verKey = 'DB_DATA_VER_' + getAppEnvironment();
+  var cache = getScriptCacheSafe_();
+  if (cache) {
+    try {
+      var cached = cache.get(verKey);
+      if (cached) {
+        DB_DATA_VER_MEM_ = String(cached);
+        return DB_DATA_VER_MEM_;
+      }
+    } catch (e) {
+      // Lanjut fallback PropertiesService.
+    }
+  }
+  if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+    try {
+      var propVal = PropertiesService.getScriptProperties().getProperty(verKey);
+      if (propVal) {
+        DB_DATA_VER_MEM_ = String(propVal);
+        if (cache) {
+          try { cache.put(verKey, DB_DATA_VER_MEM_, 21600); } catch (ce) {}
+        }
+        return DB_DATA_VER_MEM_;
+      }
+    } catch (pe) {
+      // Best-effort.
+    }
+  }
+  return DB_DATA_VER_MEM_ || '1';
+}
+
+/**
+ * Menaikkan versi global data secara monotonik setiap kali ada operasi tulis.
+ * @return {string}
+ */
+function bumpGlobalDataVersion_() {
+  DB_DATA_VER_SEQ_ += 1;
+  var nextVer = String(Date.now()) + '-' + String(DB_DATA_VER_SEQ_);
+  DB_DATA_VER_MEM_ = nextVer;
+  var verKey = 'DB_DATA_VER_' + getAppEnvironment();
+  var cache = getScriptCacheSafe_();
+  if (cache) {
+    try { cache.put(verKey, nextVer, 21600); } catch (e) {}
+  }
+  if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+    try {
+      PropertiesService.getScriptProperties().setProperty(verKey, nextVer);
+    } catch (pe) {}
+  }
+  return nextVer;
+}
+
+/**
  * Menaikkan versi generasi cache publik agar seluruh entri monitoring publik lama langsung basi.
  */
 function bumpPublicDashboardCacheVersion_() {
-  var nextVer = String(Date.now());
+  DB_DATA_VER_SEQ_ += 1;
+  var nextVer = String(Date.now()) + '-' + String(DB_DATA_VER_SEQ_);
   DB_PUB_VER_MEM_ = nextVer;
   var cache = getScriptCacheSafe_();
   if (!cache) return;

@@ -717,6 +717,10 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
  */
 function handleGetPensiunList_(context) {
   var payload = (context && context.payload) || {};
+  if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
+    invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PENSIUN);
+    invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+  }
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_PENSIUN,
     APP_PROCESS_TYPES.PENSIUN,
@@ -1049,7 +1053,18 @@ function handleGetPublicMonitoringDashboard_(context) {
     String(safePayload.pageSize)
   ].join('|').substring(0, 180);
 
-  if (typeof dbReadPublicCache === 'function') {
+  if (p.forceRefresh === true) {
+    var pubSheet = procType === APP_PROCESS_TYPES.MUTASI
+      ? APP_SHEET_NAMES.MASTER_MUTASI
+      : (procType === APP_PROCESS_TYPES.KP ? APP_SHEET_NAMES.MASTER_KP : APP_SHEET_NAMES.MASTER_PENSIUN);
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(pubSheet);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+    }
+    if (typeof bumpPublicDashboardCacheVersion_ === 'function') {
+      bumpPublicDashboardCacheVersion_();
+    }
+  } else if (typeof dbReadPublicCache === 'function') {
     var cachedPub = dbReadPublicCache(pubCacheKey);
     if (cachedPub && cachedPub.data && cachedPub.meta) {
       return createApiSuccessResponse(

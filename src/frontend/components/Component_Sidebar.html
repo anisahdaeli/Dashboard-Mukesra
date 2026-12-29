@@ -39,11 +39,15 @@
     'use strict';
 
     var COLLAPSE_STORAGE_KEY = 'mukesra.sidebarCollapsed';
+    var SIDEBAR_HIDDEN_MENU_IDS = Object.freeze({
+      pensiun: true,
+      mutasi: true,
+      'mutasi-input': true,
+      kp: true,
+      'kp-input': true
+    });
     var GROUP_ORDER = [
       'UTAMA',
-      'PEMBERHENTIAN',
-      'MUTASI',
-      'KP',
       'VERIFIKASI',
       'DATA',
       'ANALISIS',
@@ -51,9 +55,6 @@
     ];
     var GROUP_LABELS = {
       UTAMA: 'Utama',
-      PEMBERHENTIAN: 'Pemberhentian',
-      MUTASI: 'Mutasi',
-      KP: 'Kenaikan Pangkat',
       VERIFIKASI: 'Verifikasi',
       DATA: 'Data & Import',
       ANALISIS: 'Analisis & Histori',
@@ -61,13 +62,10 @@
     };
     var MENU_CODES = {
       dashboard: 'DB',
-      pensiun: 'PS',
-      mutasi: 'MT',
-      'mutasi-input': 'IM',
-      kp: 'KP',
-      'kp-input': 'IK',
       verification: 'VF',
+      pegawai: 'PG',
       import: 'UP',
+      'import-log': 'RI',
       reports: 'LP',
       periods: 'PR',
       notifications: 'NT',
@@ -158,7 +156,44 @@
       }
       clearChildren_(container);
 
-      var sorted = state.menus.slice().sort(function (a, b) {
+      var visibleMenus = [];
+      var hasImport = false;
+      var hasPegawai = false;
+      var hasImportLog = false;
+      for (var m = 0; m < state.menus.length; m++) {
+        var raw = state.menus[m];
+        if (!raw || !raw.menuId || SIDEBAR_HIDDEN_MENU_IDS[raw.menuId]) {
+          continue;
+        }
+        var copy = Object.assign({}, raw);
+        if (copy.menuId === 'import') {
+          hasImport = true;
+          copy.label = 'Import & Rekonsiliasi';
+        }
+        if (copy.menuId === 'pegawai') hasPegawai = true;
+        if (copy.menuId === 'import-log') hasImportLog = true;
+        visibleMenus.push(copy);
+      }
+      if (hasImport && !hasPegawai) {
+        visibleMenus.push({
+          menuId: 'pegawai',
+          page: 'pegawai',
+          group: 'DATA',
+          label: 'Master Pegawai',
+          sortOrder: 7.5
+        });
+      }
+      if (hasImport && !hasImportLog) {
+        visibleMenus.push({
+          menuId: 'import-log',
+          page: 'import-log',
+          group: 'DATA',
+          label: 'Riwayat Import Log',
+          sortOrder: 8.5
+        });
+      }
+
+      var sorted = visibleMenus.sort(function (a, b) {
         return (a.sortOrder || 0) - (b.sortOrder || 0);
       });
 

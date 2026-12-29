@@ -376,7 +376,7 @@ test('4.5-E2E: Full Fase 4 SPA integration with 18-file backend (login -> VERIFI
   await flush();
   assert.equal(dom.byId('app-shell').getAttribute('data-authenticated'), 'true');
   assert.equal(dom.byId('navbar-period-badge').textContent, 'Januari 2027 · Periode Aktif');
-  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 8);
+  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 5);
   assert.equal(win.MukesraRouter.navigate('settings-users').code, 'RBAC_FORBIDDEN');
   assert.equal(win.MukesraApp.getPreviewTable().getState().userTeamCode, 'BMNP');
 
@@ -387,7 +387,7 @@ test('4.5-E2E: Full Fase 4 SPA integration with 18-file backend (login -> VERIFI
 
   await win.MukesraAuth.login('admin.data1', PW);
   await flush();
-  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 15);
+  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 12);
   assert.equal(win.MukesraRouter.navigate('settings-users').allowed, true);
   await flush();
   assert.equal(dom.byId('rbac-users-section').hidden, false);

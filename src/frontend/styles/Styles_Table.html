@@ -83,7 +83,8 @@
   .ui-table-viewport {
     position: relative;
     width: 100%;
-    max-height: 68vh;
+    min-height: clamp(420px, 56vh, 560px);
+    max-height: clamp(500px, 68vh, 760px);
     overflow: auto;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
@@ -102,9 +103,10 @@
 
   .ui-table th,
   .ui-table td {
-    padding: var(--space-2) var(--space-3);
+    padding: 0.4rem var(--space-3);
     text-align: left;
     vertical-align: top;
+    line-height: 1.35;
     border-right: 1px solid var(--color-border-subtle);
     border-bottom: 1px solid var(--color-border-subtle);
     background-color: var(--color-surface);
@@ -223,11 +225,93 @@
     color: var(--color-text-muted);
   }
 
+  .ui-team-th {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 8.5rem;
+    max-width: 11.5rem;
+    white-space: normal;
+  }
+
+  .ui-team-th__name {
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.2;
+    color: var(--color-primary);
+  }
+
+  .ui-team-th__doc {
+    font-size: 0.7rem;
+    font-weight: var(--font-weight-normal);
+    line-height: 1.2;
+    color: var(--color-text-muted);
+    white-space: normal;
+  }
+
+  .ui-detail-team-card__doc {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    margin: 0;
+  }
+
   .ui-table-pagination__controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .ui-table-pagination__pages {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .ui-page-btn {
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    cursor: pointer;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .ui-page-btn:hover:not(:disabled):not(.ui-page-btn--active) {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .ui-page-btn--active {
+    color: var(--color-text-inverse);
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .ui-page-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .ui-page-ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    user-select: none;
   }
 
   /* Mode Detail Pegawai (tanpa scroll horizontal) */
@@ -496,7 +580,50 @@
     color: var(--color-text-muted);
   }
 
+  /* Banner Sinkronisasi & Kontekstual Tab Dashboard */
+  .dash-tab-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .dash-sync-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.6rem;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    background-color: var(--color-success-bg);
+    color: var(--color-success-text);
+    border: 1px solid var(--color-success-border);
+  }
+
+  .dash-sync-stale-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .dash-tabs-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   @media (max-width: 768px) {
+    .ui-table-viewport {
+      min-height: clamp(360px, 50vh, 480px);
+      max-height: clamp(420px, 60vh, 560px);
+    }
+
     .dash-chart-slot__grid,
     .ui-detail-identity-grid,
     .ui-detail-teams-grid {

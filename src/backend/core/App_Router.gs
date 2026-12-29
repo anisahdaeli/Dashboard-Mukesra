@@ -145,6 +145,9 @@ function dispatchApiRequest(requestEnvelope) {
     if (typeof getDbExecutionCacheStats_ === 'function') {
       finalResponse.meta.cache = getDbExecutionCacheStats_();
     }
+    if (typeof getGlobalDataVersion_ === 'function') {
+      finalResponse.meta.dataVersion = getGlobalDataVersion_();
+    }
     if (typeof isDevelopmentEnvironment === 'function' && isDevelopmentEnvironment() && typeof console !== 'undefined' && console.info) {
       console.info('[API_PERF] action=' + normalized.action + ' durationMs=' + durationMs);
     }
@@ -227,6 +230,20 @@ function ensureSystemRoutesRegistered_() {
       return createApiSuccessResponse(
         baseData,
         'Sistem API Dashboard Mukesra BRIN aktif',
+        null,
+        context.requestId
+      );
+    }
+  });
+
+  registerApiRouteInternal_('getDashboardDataVersion', {
+    requiresAuth: false,
+    description: 'Endpoint ringan pengecekan versi data terkini tanpa membaca Spreadsheet atau PII.',
+    handler: function (context) {
+      var ver = (typeof getGlobalDataVersion_ === 'function') ? getGlobalDataVersion_() : '1';
+      return createApiSuccessResponse(
+        { dataVersion: ver },
+        'Versi data terkini',
         null,
         context.requestId
       );

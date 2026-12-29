@@ -66,6 +66,10 @@ function registerMasterKpRoutes() {
  */
 function handleGetKpList_(context) {
   var payload = (context && context.payload) || {};
+  if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
+    invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_KP);
+    invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+  }
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_KP,
     APP_PROCESS_TYPES.KP,

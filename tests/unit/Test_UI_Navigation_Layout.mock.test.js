@@ -238,15 +238,15 @@ test('4.2-A1: Styles_Layout.html has balanced braces, zero hex literals, and val
   checkStyleIntegrity(read('src/frontend/styles/Styles_Layout.html'), 'styles-layout');
 });
 
-test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP', () => {
+test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (simplified without duplicate Pensiun/Mutasi/KP)', () => {
   const cases = [
-    ['SUPER_ADMIN', 16, true, true],
-    ['ADMIN', 15, true, false],
-    ['TIM_MUKESRA', 14, false, false],
-    ['VERIFIKATOR_BMNP', 8, false, false]
+    ['SUPER_ADMIN', 13, true, true, true],
+    ['ADMIN', 12, true, false, true],
+    ['TIM_MUKESRA', 11, false, false, true],
+    ['VERIFIKATOR_BMNP', 5, false, false, false]
   ];
 
-  for (const [role, expectedCount, canUsers, canRbac] of cases) {
+  for (const [role, expectedCount, canUsers, canRbac, canData] of cases) {
     const { dom, win, menus } = createHarness(role);
     win.MukesraSidebar.setMenus(menus, 'dashboard');
     const buttons = dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link');
@@ -254,8 +254,12 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
     const ids = buttons.map((b) => b.getAttribute('data-menu-id'));
     assert.equal(ids.includes('settings-users'), canUsers, `${role} settings-users visibility`);
     assert.equal(ids.includes('settings-rbac'), canRbac, `${role} settings-rbac visibility`);
-    const kpBtn = buttons.find((b) => b.getAttribute('data-menu-id') === 'kp');
-    assert.ok(kpBtn && kpBtn.children.some((c) => c.textContent === 'OPEN-02'), `${role} KP should carry OPEN-02 badge`);
+    assert.equal(ids.includes('pegawai'), canData, `${role} pegawai visibility`);
+    assert.equal(ids.includes('import'), canData, `${role} import visibility`);
+    assert.equal(ids.includes('import-log'), canData, `${role} import-log visibility`);
+    for (const hiddenId of ['pensiun', 'mutasi', 'mutasi-input', 'kp', 'kp-input']) {
+      assert.equal(ids.includes(hiddenId), false, `${role} duplicate menu ${hiddenId} must be hidden`);
+    }
     const dashBtn = buttons.find((b) => b.getAttribute('data-menu-id') === 'dashboard');
     assert.equal(dashBtn.getAttribute('aria-current'), 'page');
   }

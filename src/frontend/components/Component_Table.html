@@ -15,12 +15,12 @@
     'use strict';
 
     var VERIFIER_TEAMS = Object.freeze([
-      Object.freeze({ code: 'BMNP', label: 'BMNP' }),
-      Object.freeze({ code: 'INSPEKTORAT', label: 'Inspektorat' }),
-      Object.freeze({ code: 'BPK', label: 'BPK' }),
-      Object.freeze({ code: 'PUSDATIN', label: 'Pusdatin' }),
-      Object.freeze({ code: 'BKPUK', label: 'BKPUK' }),
-      Object.freeze({ code: 'BAGIAN_GAJI', label: 'Bagian Gaji' })
+      Object.freeze({ code: 'BMNP', label: 'BMNP', docLabel: 'Surat Bebas BMN' }),
+      Object.freeze({ code: 'INSPEKTORAT', label: 'Inspektorat', docLabel: 'Surat Bebas Temuan' }),
+      Object.freeze({ code: 'BPK', label: 'BPK', docLabel: 'Surat Bebas TGR' }),
+      Object.freeze({ code: 'PUSDATIN', label: 'Pusdatin', docLabel: 'Surat Bebas Laptop Sewa' }),
+      Object.freeze({ code: 'BKPUK', label: 'BKPUK', docLabel: 'Surat Bebas Sewa Kendaraan' }),
+      Object.freeze({ code: 'BAGIAN_GAJI', label: 'Bagian Gaji', docLabel: 'SKPP' })
     ]);
 
     var PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
@@ -892,10 +892,18 @@
 
           var hdr = d.createElement('div');
           hdr.className = 'ui-detail-team-card__header';
+          var titleWrap = d.createElement('div');
           var title = d.createElement('h5');
           title.className = 'ui-detail-team-card__title';
           title.textContent = team.label;
-          hdr.appendChild(title);
+          titleWrap.appendChild(title);
+          if (team.docLabel) {
+            var docSub = d.createElement('p');
+            docSub.className = 'ui-detail-team-card__doc';
+            docSub.textContent = team.docLabel;
+            titleWrap.appendChild(docSub);
+          }
+          hdr.appendChild(titleWrap);
 
           var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, team.code, row, state.periodStatus, state.canEditCell);
           var badge = d.createElement('span');
@@ -1242,7 +1250,24 @@
           addHeader_('Status Berkas', { sortKey: 'record_status' });
 
           for (var tcIdx = 0; tcIdx < VERIFIER_TEAMS.length; tcIdx++) {
-            addHeader_(VERIFIER_TEAMS[tcIdx].label);
+            var tcTeam = VERIFIER_TEAMS[tcIdx];
+            var tcTh = d.createElement('th');
+            tcTh.setAttribute('scope', 'col');
+            tcTh.title = tcTeam.docLabel ? (tcTeam.label + ' — ' + tcTeam.docLabel) : tcTeam.label;
+            var tcWrap = d.createElement('div');
+            tcWrap.className = 'ui-team-th';
+            var tcName = d.createElement('span');
+            tcName.className = 'ui-team-th__name';
+            tcName.textContent = tcTeam.label;
+            tcWrap.appendChild(tcName);
+            if (tcTeam.docLabel) {
+              var tcDoc = d.createElement('span');
+              tcDoc.className = 'ui-team-th__doc';
+              tcDoc.textContent = tcTeam.docLabel;
+              tcWrap.appendChild(tcDoc);
+            }
+            tcTh.appendChild(tcWrap);
+            hr.appendChild(tcTh);
           }
           if (!state.hideDetailAction) {
             addHeader_('Aksi');
@@ -1365,37 +1390,28 @@
         var pager = d.createElement('div');
         pager.className = 'ui-table-pagination';
         var info = d.createElement('span');
-        info.textContent = 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + totalItems + ' data)';
+        info.textContent = 'Halaman ' + state.page + ' dari ' + totalPages + ' (' + totalItems + ' baris)';
         pager.appendChild(info);
 
         var controls = d.createElement('div');
         controls.className = 'ui-table-pagination__controls';
-        var prevBtn = d.createElement('button');
-        prevBtn.type = 'button';
-        prevBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
-        prevBtn.textContent = 'Sebelumnya';
-        prevBtn.disabled = state.page <= 1;
-        prevBtn.addEventListener('click', function () {
-          if (state.page > 1) {
-            state.page -= 1;
-            emitQueryChange_();
-            render_();
+        renderPaginationControls(controls, {
+          page: state.page,
+          totalPages: totalPages,
+          totalItems: totalItems,
+          itemLabel: 'baris',
+          onPageChange: function (targetPage) {
+            if (targetPage !== state.page && targetPage >= 1 && targetPage <= totalPages) {
+              state.page = targetPage;
+              emitQueryChange_();
+              render_();
+              var vpNow = containerEl && typeof containerEl.querySelector === 'function'
+                ? containerEl.querySelector('.ui-table-viewport')
+                : null;
+              if (vpNow) vpNow.scrollTop = 0;
+            }
           }
         });
-        var nextBtn = d.createElement('button');
-        nextBtn.type = 'button';
-        nextBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
-        nextBtn.textContent = 'Berikutnya';
-        nextBtn.disabled = state.page >= totalPages;
-        nextBtn.addEventListener('click', function () {
-          if (state.page < totalPages) {
-            state.page += 1;
-            emitQueryChange_();
-            render_();
-          }
-        });
-        controls.appendChild(prevBtn);
-        controls.appendChild(nextBtn);
         pager.appendChild(controls);
         shell.appendChild(pager);
 
@@ -1501,10 +1517,105 @@
       });
     }
 
+    function buildPaginationSequence_(page, totalPages) {
+      var tp = Math.max(1, Number(totalPages) || 1);
+      var cur = Math.min(Math.max(1, Number(page) || 1), tp);
+      var seq = [];
+      if (tp <= 7) {
+        for (var i = 1; i <= tp; i++) seq.push(i);
+        return seq;
+      }
+      if (cur <= 3) {
+        return [1, 2, 3, 4, '...', tp];
+      }
+      if (cur >= tp - 2) {
+        return [1, '...', tp - 3, tp - 2, tp - 1, tp];
+      }
+      return [1, '...', cur - 1, cur, cur + 1, '...', tp];
+    }
+
+    function renderPaginationControls(container, options) {
+      var d = doc_();
+      if (!container || !d) return null;
+      var opts = options || {};
+      var totalPages = Math.max(1, Number(opts.totalPages) || 1);
+      var page = Math.min(Math.max(1, Number(opts.page) || 1), totalPages);
+      var totalItems = Math.max(0, Number(opts.totalItems) || 0);
+      var itemLabel = opts.itemLabel || 'baris';
+      var onPageChange = typeof opts.onPageChange === 'function' ? opts.onPageChange : function () {};
+
+      if (opts.infoId) {
+        var infoEl = d.getElementById(opts.infoId);
+        if (infoEl) {
+          infoEl.textContent = 'Halaman ' + page + ' dari ' + totalPages + ' (' + totalItems + ' ' + itemLabel + ')';
+        }
+      }
+
+      clearEl_(container);
+
+      var prevBtn = d.createElement('button');
+      prevBtn.type = 'button';
+      if (opts.prevId) prevBtn.id = opts.prevId;
+      prevBtn.className = 'ui-page-btn';
+      prevBtn.textContent = '<';
+      prevBtn.setAttribute('aria-label', 'Halaman sebelumnya');
+      prevBtn.disabled = page <= 1;
+      prevBtn.addEventListener('click', function () {
+        if (page > 1) onPageChange(page - 1);
+      });
+      container.appendChild(prevBtn);
+
+      var pagesWrap = d.createElement('span');
+      pagesWrap.className = 'ui-table-pagination__pages';
+      var seq = buildPaginationSequence_(page, totalPages);
+      for (var i = 0; i < seq.length; i++) {
+        (function (token) {
+          if (token === '...') {
+            var dots = d.createElement('span');
+            dots.className = 'ui-page-ellipsis';
+            dots.setAttribute('aria-hidden', 'true');
+            dots.textContent = '...';
+            pagesWrap.appendChild(dots);
+            return;
+          }
+          var pBtn = d.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = token === page ? 'ui-page-btn ui-page-btn--active' : 'ui-page-btn';
+          pBtn.textContent = String(token);
+          pBtn.setAttribute('data-page', String(token));
+          pBtn.setAttribute('aria-label', 'Halaman ' + token);
+          if (token === page) {
+            pBtn.setAttribute('aria-current', 'page');
+          }
+          pBtn.addEventListener('click', function () {
+            if (token !== page) onPageChange(token);
+          });
+          pagesWrap.appendChild(pBtn);
+        })(seq[i]);
+      }
+      container.appendChild(pagesWrap);
+
+      var nextBtn = d.createElement('button');
+      nextBtn.type = 'button';
+      if (opts.nextId) nextBtn.id = opts.nextId;
+      nextBtn.className = 'ui-page-btn';
+      nextBtn.textContent = '>';
+      nextBtn.setAttribute('aria-label', 'Halaman berikutnya');
+      nextBtn.disabled = page >= totalPages;
+      nextBtn.addEventListener('click', function () {
+        if (page < totalPages) onPageChange(page + 1);
+      });
+      container.appendChild(nextBtn);
+
+      return { page: page, totalPages: totalPages, totalItems: totalItems, sequence: seq };
+    }
+
     global.MukesraTable = Object.freeze({
       VERIFIER_TEAMS: VERIFIER_TEAMS,
       PAGE_SIZES: PAGE_SIZES,
       buildCsvContent: buildCsvContent,
+      buildPaginationSequence: buildPaginationSequence_,
+      renderPaginationControls: renderPaginationControls,
       getSampleMasterDataset: getSampleMasterDataset,
       create: create
     });
