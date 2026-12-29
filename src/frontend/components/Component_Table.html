@@ -26,6 +26,48 @@
     var PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
     var PREFS_PREFIX = 'mukesra.tablePrefs.';
     var MUTABLE_PERIOD_STATUSES = ['AKTIF'];
+    var WRAP_COLUMN_KEYS = Object.freeze({
+      unit_kerja: true,
+      unit_kerja_existing: true,
+      instansi_asal: true,
+      instansi_penerima: true,
+      jabatan: true,
+      jenis_pemberhentian: true,
+      no_sk_pensiun: true,
+      sk_mutasi_url: true,
+      no_sk_kp: true,
+      sk_kp_url: true,
+      unor: true,
+      keterangan: true,
+      email: true,
+      pangkat_golongan: true
+    });
+    var WIDE_WRAP_KEYS = Object.freeze({
+      unit_kerja: true,
+      unit_kerja_existing: true,
+      instansi_penerima: true,
+      jabatan: true,
+      sk_mutasi_url: true,
+      sk_kp_url: true,
+      unor: true
+    });
+
+    function fillClampedCell_(td, text, extraClasses, isWide) {
+      var d = doc_();
+      var val = String(text === undefined || text === null ? '' : text);
+      td.className = (extraClasses ? extraClasses + ' ' : '')
+        + 'ui-cell-wrap' + (isWide ? ' ui-cell-wrap--wide' : '');
+      td.title = val;
+      if (d && typeof d.createElement === 'function') {
+        var box = d.createElement('div');
+        box.className = 'ui-cell-clamp';
+        box.title = val;
+        box.textContent = val;
+        td.appendChild(box);
+      } else {
+        td.textContent = val;
+      }
+    }
 
     var DEFAULT_FILTERS = Object.freeze([
       Object.freeze({
@@ -1241,15 +1283,20 @@
                 for (var cCell = 0; cCell < state.columns.length; cCell++) {
                   var ccDef = state.columns[cCell];
                   var tdCustom = d.createElement('td');
-                  tdCustom.className = ccDef.plainText ? 'ui-table-cell--readonly font-mono' : 'ui-table-cell--readonly';
+                  var baseCls = ccDef.plainText ? 'ui-table-cell--readonly font-mono' : 'ui-table-cell--readonly';
                   var cv = row[ccDef.key];
-                  tdCustom.textContent = (cv !== undefined && cv !== null && String(cv).trim() !== '') ? String(cv) : '-';
+                  var displayCv = (cv !== undefined && cv !== null && String(cv).trim() !== '') ? String(cv) : '-';
+                  if (ccDef.wrap === true || WRAP_COLUMN_KEYS[ccDef.key]) {
+                    fillClampedCell_(tdCustom, displayCv, baseCls, Boolean(WIDE_WRAP_KEYS[ccDef.key]));
+                  } else {
+                    tdCustom.className = baseCls;
+                    tdCustom.textContent = displayCv;
+                  }
                   tr.appendChild(tdCustom);
                 }
               } else {
                 var tdUnit = d.createElement('td');
-                tdUnit.className = 'ui-table-cell--readonly';
-                tdUnit.textContent = String(row.unit_kerja || row.unit_kerja_existing || '-');
+                fillClampedCell_(tdUnit, String(row.unit_kerja || row.unit_kerja_existing || '-'), 'ui-table-cell--readonly', true);
                 tr.appendChild(tdUnit);
 
                 var tdLksdm = d.createElement('td');

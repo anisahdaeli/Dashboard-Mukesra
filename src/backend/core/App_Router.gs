@@ -70,7 +70,11 @@ function listRegisteredApiActions() {
  * @return {Object} Amplop respons terstandarisasi 7-field.
  */
 function dispatchApiRequest(requestEnvelope) {
+  var startedAtMs = Date.now();
   var requestId = generateRequestId();
+  if (typeof resetDbExecutionCache_ === 'function') {
+    resetDbExecutionCache_();
+  }
 
   try {
     ensureSystemRoutesRegistered_();
@@ -132,6 +136,17 @@ function dispatchApiRequest(requestEnvelope) {
       finalResponse = result;
     } else {
       finalResponse = createApiSuccessResponse(result, 'OK', null, requestId);
+    }
+    var durationMs = Math.max(0, Date.now() - startedAtMs);
+    if (!finalResponse.meta || typeof finalResponse.meta !== 'object') {
+      finalResponse.meta = {};
+    }
+    finalResponse.meta.durationMs = durationMs;
+    if (typeof getDbExecutionCacheStats_ === 'function') {
+      finalResponse.meta.cache = getDbExecutionCacheStats_();
+    }
+    if (typeof isDevelopmentEnvironment === 'function' && isDevelopmentEnvironment() && typeof console !== 'undefined' && console.info) {
+      console.info('[API_PERF] action=' + normalized.action + ' durationMs=' + durationMs);
     }
     return (typeof sanitizeForGasRpc === 'function')
       ? sanitizeForGasRpc(finalResponse)

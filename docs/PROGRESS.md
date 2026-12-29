@@ -5,10 +5,10 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 6 — Import & Reconciliation (`UJI-01`–`UJI-08` **`PASS`**; penyempurnaan UX poin A1–A6 & Dashboard Publik Bertab B1–B4 **`IMPLEMENTED` / `TESTED` lokal**, **`238/238`** mock `PASS`, flatten **`59` file**; menunggu persetujuan `clasp push` ulang & uji manual browser atas pembaruan UX/dashboard publik) · Fase 0–5 `COMPLETED`
+- **Current Phase**: Fase 6 — Import & Reconciliation (`UJI-01`–`UJI-08` **`PASS`**; UX A1–A6, Dashboard Publik Bertab B1–B4, **Wrap Text Kolom Panjang & Optimasi Cache 2 Lapis** selesai lokal, **`241/241`** mock `PASS`, flatten **`59` file**; menunggu persetujuan `clasp push` ulang & uji manual browser) · Fase 0–5 `COMPLETED`
 - **Current Module**: **Modul 6.1–6.5 (`IMPLEMENTED` / `TESTED` lokal — siap `clasp push` ulang)**
-- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`, `5/60` `IMPLEMENTED`**; regresi lokal **`238/238 PASS`** pada 31 suite mock; **`59` file** siap di-push ke GAS DEV)
-- **Last Update**: 28 Desember 2026
+- **Project Status**: `IN_DEVELOPMENT` (**`29/60` modul `COMPLETED`, `5/60` `IMPLEMENTED`**; regresi lokal **`241/241 PASS`** pada 32 suite mock; **`59` file** siap di-push ke GAS DEV)
+- **Last Update**: 29 Desember 2026
 
 ---
 
@@ -33,7 +33,7 @@
 | **3** | Authentication & Authorization | **5/5 `COMPLETED`** | **`COMPLETED`** | `3.1`–`3.5 COMPLETED` (`160/160` mock, Live GAS DEV `PASS`) |
 | **4** | UI/UX Design System | **5/5 `COMPLETED`** | **`COMPLETED`** | `4.1`–`4.5 COMPLETED` (`185/185` mock + browser Web App DEV `PASS`) |
 | **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
-| **6** | Import & Reconciliation | 0/5 (`6.1`–`6.5 IMPLEMENTED`) | `PARTIALLY_COMPLETED` | `UJI-01`–`UJI-08` **`PASS`**; UX A1–A6 & Dashboard Publik Bertab B1–B4 selesai lokal (**`238/238` mock `PASS`**, flatten **`59` file**); menunggu persetujuan `clasp push` & uji manual pembaruan UX/publik |
+| **6** | Import & Reconciliation | 0/5 (`6.1`–`6.5 IMPLEMENTED`) | `PARTIALLY_COMPLETED` | `UJI-01`–`UJI-08` **`PASS`**; UX A1–A6, Dashboard Publik Bertab B1–B4, & Optimasi Wrap Text/Cache 2 Lapis selesai lokal (**`241/241` mock `PASS`**, flatten **`59` file**); menunggu persetujuan `clasp push` & uji manual |
 | **7** | Verification & Documents | 0/6 | `NOT_STARTED` | **Siap** (`OPEN-01` & `OPEN-07` disetujui) |
 | **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
 | **9** | Dashboard & Reporting | 0/5 | `NOT_STARTED` | Siap; KPI opsional SLA menunggu `OPEN-05-SLA` |

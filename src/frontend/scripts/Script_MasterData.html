@@ -23,7 +23,7 @@
     var state = {
       initialized: false,
       pegawaiPage: 1,
-      pegawaiPageSize: 10,
+      pegawaiPageSize: 25,
       pegawaiTotalPages: 1,
       pegawaiTotalItems: 0,
       pegawaiItems: [],
@@ -144,23 +144,34 @@
             tr.appendChild(tdNama);
 
             var pegCols = [
-              [item.no_hp, true],
-              [item.email, false],
-              [item.jabatan, false],
-              [item.pangkat_golongan, false],
-              [item.tmt_golongan, false],
-              [item.tgl_pensiun_simpeg, false],
-              [item.instansi_asal, false],
-              [item.unit_kerja, false],
-              [item.unor, false],
-              [item.lksdm, true],
-              [item.status_kepegawaian, false]
+              [item.no_hp, true, false, false],
+              [item.email, false, true, false],
+              [item.jabatan, false, true, true],
+              [item.pangkat_golongan, false, true, false],
+              [item.tmt_golongan, false, false, false],
+              [item.tgl_pensiun_simpeg, false, false, false],
+              [item.instansi_asal, false, true, false],
+              [item.unit_kerja, false, true, true],
+              [item.unor, false, true, true],
+              [item.lksdm, true, false, false],
+              [item.status_kepegawaian, false, false, false]
             ];
             for (var pc = 0; pc < pegCols.length; pc++) {
               var tdCol = d.createElement('td');
-              if (pegCols[pc][1]) tdCol.className = 'font-mono';
               var pv = pegCols[pc][0];
-              tdCol.textContent = (pv !== undefined && pv !== null && String(pv).trim() !== '') ? String(pv) : '-';
+              var textVal = (pv !== undefined && pv !== null && String(pv).trim() !== '') ? String(pv) : '-';
+              if (pegCols[pc][2]) {
+                tdCol.className = 'ui-cell-wrap' + (pegCols[pc][3] ? ' ui-cell-wrap--wide' : '');
+                tdCol.title = textVal;
+                var clampDiv = d.createElement('div');
+                clampDiv.className = 'ui-cell-clamp';
+                clampDiv.title = textVal;
+                clampDiv.textContent = textVal;
+                tdCol.appendChild(clampDiv);
+              } else {
+                if (pegCols[pc][1]) tdCol.className = 'font-mono';
+                tdCol.textContent = textVal;
+              }
               tr.appendChild(tdCol);
             }
 
@@ -324,6 +335,7 @@
         columns: Array.isArray(columns) ? columns : (PROCESS_TABLE_COLUMNS[key] || null),
         rows: [],
         serverSide: true,
+        pageSize: 25,
         roleCode: roleCtx.roleCode,
         userTeamCode: roleCtx.teamCode,
         hideModeToggle: true,
@@ -357,7 +369,7 @@
         sortBy: q.sortBy || 'record_id',
         sortDir: q.sortDir || 'asc',
         page: q.page || 1,
-        pageSize: q.pageSize || 10
+        pageSize: q.pageSize || 25
       }).then(function (res) {
         var data = res.data || {};
         var pag = (res.meta && res.meta.pagination) || {};

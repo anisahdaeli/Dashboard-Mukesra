@@ -422,30 +422,37 @@ function computeAggregateVerificationProgress_(verList) {
 }
 
 /**
- * Menggabungkan array record proses dengan VERIFICATION_RECORDS dalam 1 kali batch read.
+ * Menggabungkan array record proses dengan VERIFICATION_RECORDS dalam 1 kali batch read (cached).
  *
  * @param {Array<Object>} records Baris proses.
  * @param {string} processType PENSIUN | MUTASI | KP.
+ * @param {Object=} options { useCache?: boolean, verByRecordMap?: Object<string, Array<Object>> }.
  * @return {Array<Object>}
  */
-function joinProcessRecordsWithVerifications_(records, processType) {
+function joinProcessRecordsWithVerifications_(records, processType, options) {
   if (!Array.isArray(records) || records.length === 0) {
     return [];
   }
-  var idSet = {};
-  for (var i = 0; i < records.length; i++) {
-    if (records[i] && records[i].record_id) {
-      idSet[records[i].record_id] = true;
-    }
-  }
+  var opts = (options && typeof options === 'object') ? options : {};
+  var useCache = opts.useCache !== false;
+  var grouped = opts.verByRecordMap || null;
 
-  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
-  var grouped = {};
-  for (var j = 0; j < allVer.length; j++) {
-    var v = allVer[j];
-    if (!idSet[v.record_id]) continue;
-    if (!grouped[v.record_id]) grouped[v.record_id] = [];
-    grouped[v.record_id].push(v);
+  if (!grouped) {
+    var idSet = {};
+    for (var i = 0; i < records.length; i++) {
+      if (records[i] && records[i].record_id) {
+        idSet[records[i].record_id] = true;
+      }
+    }
+
+    var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: useCache });
+    grouped = {};
+    for (var j = 0; j < allVer.length; j++) {
+      var v = allVer[j];
+      if (!idSet[v.record_id]) continue;
+      if (!grouped[v.record_id]) grouped[v.record_id] = [];
+      grouped[v.record_id].push(v);
+    }
   }
 
   return records.map(function (rec) {
@@ -532,19 +539,119 @@ function getProcessRecordDetailCommon_(sheetName, processType, recordId, session
 }
 
 /**
+ * Merampingkan satu baris record proses hasil join untuk daftar tabel (menjaga kolom bisnis,
+ * created_at, dan metadata kontrol verifikasi sambil membuang kolom teknis internal yang tidak ditampilkan).
+ *
+ * @param {Object} joinedRow
+ * @return {Object}
+ */
+function slimProcessListItem_(joinedRow) {
+  var dropKeys = {
+    created_by: true,
+    updated_at: true,
+    updated_by: true,
+    is_carried_forward: true,
+    source_period_id: true,
+    import_batch_id: true,
+    sk_mutasi_doc_id: true,
+    sk_kp_doc_id: true
+  };
+  var out = {};
+  var keys = Object.keys(joinedRow || {});
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (dropKeys[k] || k === 'verifications') continue;
+    out[k] = joinedRow[k];
+  }
+  var slimVer = {};
+  var rawVer = (joinedRow && joinedRow.verifications && typeof joinedRow.verifications === 'object') ? joinedRow.verifications : {};
+  var tKeys = Object.keys(rawVer);
+  for (var t = 0; t < tKeys.length; t++) {
+    var tk = tKeys[t];
+    var v = rawVer[tk] || {};
+    slimVer[tk] = {
+      verificationId: v.verificationId,
+      teamCode: v.teamCode,
+      isChecked: v.isChecked === true,
+      fulfillmentMethod: v.fulfillmentMethod || '',
+      evidenceRef: v.evidenceRef || '',
+      needsRevision: v.needsRevision === true,
+      derivedStatus: v.derivedStatus || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
+      notes: v.notes || '',
+      version: Number(v.version) || 1
+    };
+  }
+  out.verifications = slimVer;
+  return out;
+}
+
+/**
+ * Menghitung ringkasan KPI lintas 3 proses (memanfaatkan Tier-1/Tier-2 cache; 0 read duplikat).
+ * @return {Object}
+ */
+function computeDashboardKpiSummary_() {
+  var nonVoid_ = function (r) {
+    return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
+  };
+  var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: true }).filter(nonVoid_);
+  var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: true }).filter(nonVoid_);
+  var kpRows = dbFindAll(APP_SHEET_NAMES.MASTER_KP, { useCache: true }).filter(nonVoid_);
+  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: true });
+
+  var verByRec = {};
+  for (var vi = 0; vi < allVer.length; vi++) {
+    var vr = allVer[vi];
+    if (!vr || !vr.record_id) continue;
+    if (!verByRec[vr.record_id]) verByRec[vr.record_id] = [];
+    verByRec[vr.record_id].push(vr);
+  }
+
+  var kpi = {
+    totalPensiun: pensiunRows.length,
+    totalMutasi: mutasiRows.length,
+    totalKp: kpRows.length,
+    totalAll: pensiunRows.length + mutasiRows.length + kpRows.length,
+    terverifikasi: 0,
+    dalamProses: 0,
+    perluPerbaikan: 0,
+    belumDiverifikasi: 0
+  };
+  var countRows_ = function (rows) {
+    for (var ri = 0; ri < rows.length; ri++) {
+      var pr = computeAggregateVerificationProgress_(verByRec[rows[ri].record_id] || []);
+      if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) kpi.terverifikasi += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) kpi.dalamProses += 1;
+      else if (pr.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) kpi.perluPerbaikan += 1;
+      else kpi.belumDiverifikasi += 1;
+    }
+  };
+  countRows_(pensiunRows);
+  countRows_(mutasiRows);
+  countRows_(kpRows);
+  return kpi;
+}
+
+/**
  * Helper query list proses umum dengan filter periodId/status/lksdm/derivedStatus + join verifikasi.
  *
  * @param {string} sheetName Sheet proses.
  * @param {string} processType PENSIUN | MUTASI | KP.
  * @param {Object} payload Payload query.
  * @param {Array<string>} searchFields Daftar kolom pencarian.
+ * @param {Object=} options { useCache?: boolean, slim?: boolean, preloadedRows?: Array<Object>, verByRecordMap?: Object }.
  * @return {{items: Array<Object>, meta: Object}}
  */
-function queryProcessListCommon_(sheetName, processType, payload, searchFields) {
+function queryProcessListCommon_(sheetName, processType, payload, searchFields, options) {
+  var opts = (options && typeof options === 'object') ? options : {};
+  var useCache = opts.useCache !== false;
+  var slim = opts.slim !== false;
   var p = (payload && typeof payload === 'object') ? payload : {};
   var f = (p.filters && typeof p.filters === 'object') ? p.filters : {};
 
-  var rawRows = dbFindAll(sheetName, { useCache: false }).filter(function (r) {
+  var sourceRows = Array.isArray(opts.preloadedRows)
+    ? opts.preloadedRows
+    : dbFindAll(sheetName, { useCache: useCache });
+  var rawRows = sourceRows.filter(function (r) {
     return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
   });
 
@@ -574,7 +681,10 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields) 
     });
   }
 
-  var joined = joinProcessRecordsWithVerifications_(rawRows, processType);
+  var joined = joinProcessRecordsWithVerifications_(rawRows, processType, {
+    useCache: useCache,
+    verByRecordMap: opts.verByRecordMap || null
+  });
 
   var derivedFilter = sanitizeOptionalString_(readPayloadField_(f, 'derivedStatus', 'derived_status'), 30).toUpperCase();
   if (derivedFilter) {
@@ -594,7 +704,8 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields) 
   var pag = validatePaginationParams(p);
   var totalItems = joined.length;
   var startIdx = (pag.page - 1) * pag.pageSize;
-  var items = joined.slice(startIdx, startIdx + pag.pageSize);
+  var pageItems = joined.slice(startIdx, startIdx + pag.pageSize);
+  var items = slim ? pageItems.map(slimProcessListItem_) : pageItems;
   return {
     items: items,
     meta: createPaginationMeta(pag.page, pag.pageSize, totalItems)
@@ -605,14 +716,19 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields) 
  * Handler: getPensiunList
  */
 function handleGetPensiunList_(context) {
+  var payload = (context && context.payload) || {};
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_PENSIUN,
     APP_PROCESS_TYPES.PENSIUN,
-    context.payload,
+    payload,
     ['record_id', 'nip', 'nama', 'unit_kerja', 'instansi_asal', 'jenis_pemberhentian', 'no_sk_pensiun']
   );
+  var data = { items: result.items };
+  if (payload.includeKpi === true) {
+    data.kpi = computeDashboardKpiSummary_();
+  }
   return createApiSuccessResponse(
-    { items: result.items },
+    data,
     'Daftar Master Pensiun berhasil diambil',
     result.meta,
     context.requestId
@@ -898,19 +1014,61 @@ function handleGetPublicMonitoringDashboard_(context) {
     : APP_PROCESS_TYPES.PENSIUN;
   var maskName = shouldMaskPublicName_();
 
-  var sheetByType = {};
-  sheetByType[APP_PROCESS_TYPES.PENSIUN] = APP_SHEET_NAMES.MASTER_PENSIUN;
-  sheetByType[APP_PROCESS_TYPES.MUTASI] = APP_SHEET_NAMES.MASTER_MUTASI;
-  sheetByType[APP_PROCESS_TYPES.KP] = APP_SHEET_NAMES.MASTER_KP;
+  var allowedSortFields = {
+    record_id: true,
+    nama: true,
+    derived_status: true,
+    record_status: true,
+    unit_kerja: true,
+    unit_kerja_existing: true,
+    lksdm: true,
+    tmt_pensiun: true,
+    tmt_mutasi: true,
+    tmt_kp: true
+  };
+  var safePayload = {
+    search: p.search || '',
+    filters: p.filters || {},
+    periodId: p.periodId || '',
+    sortBy: allowedSortFields[String(p.sortBy || '')] ? String(p.sortBy) : 'record_id',
+    sortDir: p.sortDir || 'asc',
+    page: p.page || 1,
+    pageSize: p.pageSize || 25
+  };
+
+  // Cek cache publik terisolasi terlebih dahulu (0 pembacaan Spreadsheet saat hit).
+  var pubCacheKey = [
+    procType,
+    maskName ? 'M1' : 'M0',
+    String(safePayload.search).trim().toLowerCase(),
+    String(safePayload.periodId),
+    JSON.stringify(safePayload.filters || {}),
+    safePayload.sortBy,
+    safePayload.sortDir,
+    String(safePayload.page),
+    String(safePayload.pageSize)
+  ].join('|').substring(0, 180);
+
+  if (typeof dbReadPublicCache === 'function') {
+    var cachedPub = dbReadPublicCache(pubCacheKey);
+    if (cachedPub && cachedPub.data && cachedPub.meta) {
+      return createApiSuccessResponse(
+        cachedPub.data,
+        'Data monitoring publik berhasil dimuat (cache)',
+        cachedPub.meta,
+        context.requestId
+      );
+    }
+  }
 
   var nonVoidFilter_ = function (r) {
     return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
   };
-  var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: false }).filter(nonVoidFilter_);
-  var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: false }).filter(nonVoidFilter_);
-  var kpRows = dbFindAll(APP_SHEET_NAMES.MASTER_KP, { useCache: false }).filter(nonVoidFilter_);
+  var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: true }).filter(nonVoidFilter_);
+  var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: true }).filter(nonVoidFilter_);
+  var kpRows = dbFindAll(APP_SHEET_NAMES.MASTER_KP, { useCache: true }).filter(nonVoidFilter_);
 
-  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: true });
   var verByRec = {};
   for (var vi = 0; vi < allVer.length; vi++) {
     var vr = allVer[vi];
@@ -942,38 +1100,33 @@ function handleGetPublicMonitoringDashboard_(context) {
   countKpiForRows_(mutasiRows);
   countKpiForRows_(kpRows);
 
-  // Filter hanya pada kolom non-sensitif (pencarian TIDAK pernah mencocokkan NIP / No. HP / No. SK).
+  // Gunakan kembali rows & verByRec yang sudah dimuat (menghilangkan baca ulang duplikat!).
+  var rowsByType = {};
+  rowsByType[APP_PROCESS_TYPES.PENSIUN] = pensiunRows;
+  rowsByType[APP_PROCESS_TYPES.MUTASI] = mutasiRows;
+  rowsByType[APP_PROCESS_TYPES.KP] = kpRows;
+
+  var sheetByType = {};
+  sheetByType[APP_PROCESS_TYPES.PENSIUN] = APP_SHEET_NAMES.MASTER_PENSIUN;
+  sheetByType[APP_PROCESS_TYPES.MUTASI] = APP_SHEET_NAMES.MASTER_MUTASI;
+  sheetByType[APP_PROCESS_TYPES.KP] = APP_SHEET_NAMES.MASTER_KP;
+
   var searchColsByType = {};
   searchColsByType[APP_PROCESS_TYPES.PENSIUN] = ['record_id', 'nama', 'unit_kerja', 'instansi_asal', 'jenis_pemberhentian'];
   searchColsByType[APP_PROCESS_TYPES.MUTASI] = ['record_id', 'nama', 'jabatan', 'instansi_penerima', 'unit_kerja_existing', 'instansi_asal'];
   searchColsByType[APP_PROCESS_TYPES.KP] = ['record_id', 'nama', 'jenis_kp', 'unit_kerja', 'golongan_lama', 'golongan_baru'];
 
-  var allowedSortFields = {
-    record_id: true,
-    nama: true,
-    derived_status: true,
-    record_status: true,
-    unit_kerja: true,
-    unit_kerja_existing: true,
-    lksdm: true,
-    tmt_pensiun: true,
-    tmt_mutasi: true,
-    tmt_kp: true
-  };
-  var safePayload = {
-    search: p.search || '',
-    filters: p.filters || {},
-    periodId: p.periodId || '',
-    sortBy: allowedSortFields[String(p.sortBy || '')] ? String(p.sortBy) : 'record_id',
-    sortDir: p.sortDir || 'asc',
-    page: p.page || 1,
-    pageSize: p.pageSize || 10
-  };
   var result = queryProcessListCommon_(
     sheetByType[procType],
     procType,
     safePayload,
-    searchColsByType[procType]
+    searchColsByType[procType],
+    {
+      useCache: true,
+      slim: false,
+      preloadedRows: rowsByType[procType],
+      verByRecordMap: verByRec
+    }
   );
 
   var sanitizedItems = result.items.map(function (row) {
@@ -997,15 +1150,21 @@ function handleGetPublicMonitoringDashboard_(context) {
     activePeriod = null;
   }
 
+  var responseData = {
+    publicMode: true,
+    nameMasked: maskName,
+    processType: procType,
+    activePeriod: activePeriod,
+    kpi: kpi,
+    items: sanitizedItems
+  };
+
+  if (typeof dbWritePublicCache === 'function') {
+    dbWritePublicCache(pubCacheKey, { data: responseData, meta: result.meta }, 180);
+  }
+
   return createApiSuccessResponse(
-    {
-      publicMode: true,
-      nameMasked: maskName,
-      processType: procType,
-      activePeriod: activePeriod,
-      kpi: kpi,
-      items: sanitizedItems
-    },
+    responseData,
     'Data monitoring publik berhasil dimuat',
     result.meta,
     context.requestId

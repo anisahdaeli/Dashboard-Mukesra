@@ -872,7 +872,14 @@
             var tr = d.createElement('tr');
             showCols.forEach(function (col) {
               var td = d.createElement('td');
-              td.textContent = (sr.values && sr.values[col] !== undefined) ? String(sr.values[col]) : '';
+              var rawSample = (sr.values && sr.values[col] !== undefined) ? String(sr.values[col]) : '';
+              td.className = 'ui-cell-wrap';
+              td.title = rawSample;
+              var smpBox = d.createElement('div');
+              smpBox.className = 'ui-cell-clamp';
+              smpBox.title = rawSample;
+              smpBox.textContent = rawSample;
+              td.appendChild(smpBox);
               tr.appendChild(td);
             });
             tb.appendChild(tr);
@@ -1957,9 +1964,25 @@
           diffs.forEach(function (fd) {
             var tr = d.createElement('tr');
             var tdF = d.createElement('td'); tdF.textContent = fd.label || fd.field;
-            var tdOld = d.createElement('td'); tdOld.className = it.existingRecordId ? 'import-diff-old' : ''; tdOld.textContent = fd.dbValue || '(kosong)';
-            var tdNew = d.createElement('td'); tdNew.className = 'import-diff-new';
-            tdNew.textContent = fd.incomingValue || '(kosong)';
+            var oldTxt = fd.dbValue || '(kosong)';
+            var newTxt = fd.incomingValue || '(kosong)';
+            var tdOld = d.createElement('td');
+            tdOld.className = (it.existingRecordId ? 'import-diff-old ' : '') + 'ui-cell-wrap';
+            tdOld.title = oldTxt;
+            var oldBox = d.createElement('div');
+            oldBox.className = 'ui-cell-clamp';
+            oldBox.title = oldTxt;
+            oldBox.textContent = oldTxt;
+            tdOld.appendChild(oldBox);
+
+            var tdNew = d.createElement('td');
+            tdNew.className = 'import-diff-new ui-cell-wrap';
+            tdNew.title = newTxt;
+            var newBox = d.createElement('div');
+            newBox.className = 'ui-cell-clamp';
+            newBox.title = newTxt;
+            newBox.textContent = newTxt;
+            tdNew.appendChild(newBox);
             if (fd.sourceTag === 'DB Pegawai') {
               var srcTag = d.createElement('span');
               srcTag.className = 'import-status-badge import-status-badge--db';

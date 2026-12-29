@@ -353,7 +353,7 @@ function handleListMasterPegawai_(context) {
     sortDir: sanitizeOptionalString_(payload.sortDir, 10) || 'asc',
     page: payload.page,
     pageSize: payload.pageSize,
-    useCache: false
+    useCache: true
   });
 
   var items = result.items.map(function (r) { return formatPegawaiDto_(r); });

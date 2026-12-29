@@ -91,6 +91,8 @@
       dashTables: {},
       tabLoaded: {},
       tabLoading: {},
+      kpiLoaded: false,
+      lastDurationMs: {},
       kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
     };
 
@@ -195,7 +197,8 @@
           sortBy: q.sortBy || 'record_id',
           sortDir: q.sortDir || 'asc',
           page: q.page || 1,
-          pageSize: q.pageSize || 10
+          pageSize: q.pageSize || 25,
+          includeKpi: !state.kpiLoaded
         })
         : api.request('getPublicMonitoringDashboard', {
           processType: meta.processType,
@@ -204,7 +207,7 @@
           sortBy: q.sortBy || 'record_id',
           sortDir: q.sortDir || 'asc',
           page: q.page || 1,
-          pageSize: q.pageSize || 10
+          pageSize: q.pageSize || 25
         }, { sessionToken: null });
 
       return reqPromise.then(function (res) {
@@ -213,7 +216,16 @@
         setTabLoadingLabel_(meta.key, false);
         var data = (res && res.data) || {};
         var pag = (res && res.meta && res.meta.pagination) || {};
-        if (data.kpi) updateKpiDisplay_(data.kpi);
+        if (res && res.meta && typeof res.meta.durationMs === 'number') {
+          state.lastDurationMs[meta.key] = res.meta.durationMs;
+          if (global.console && typeof global.console.debug === 'function') {
+            global.console.debug('[DAMUS_PERF] tab=' + meta.key + ' durationMs=' + res.meta.durationMs);
+          }
+        }
+        if (data.kpi) {
+          state.kpiLoaded = true;
+          updateKpiDisplay_(data.kpi);
+        }
         if (!isAuth && data.activePeriod && global.MukesraNavbar) {
           global.MukesraNavbar.setActivePeriod(data.activePeriod);
         }
@@ -244,7 +256,7 @@
         columns: colDefs,
         rows: [],
         serverSide: true,
-        pageSize: 10,
+        pageSize: 25,
         roleCode: isAuth ? ((role && role.roleCode) || (user && user.roleCode) || '') : '',
         userTeamCode: isAuth ? ((user && user.teamCode) || '') : '',
         periodStatus: (activePeriod && activePeriod.periodStatus) || 'AKTIF',
@@ -484,6 +496,8 @@
     function clearAllSessionUiState_() {
       state.tabLoaded = {};
       state.tabLoading = {};
+      state.kpiLoaded = false;
+      state.lastDurationMs = {};
       state.activeDashTab = 'pensiun';
       state.showingLoginForm = false;
       if (global.MukesraModal && typeof global.MukesraModal.close === 'function') {

@@ -58,14 +58,19 @@ function registerMasterMutasiRoutes() {
  * Handler: getMutasiList
  */
 function handleGetMutasiList_(context) {
+  var payload = (context && context.payload) || {};
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_MUTASI,
     APP_PROCESS_TYPES.MUTASI,
-    context.payload,
+    payload,
     ['record_id', 'nip', 'nama', 'unit_kerja_existing', 'instansi_asal', 'instansi_penerima', 'sk_mutasi_url']
   );
+  var data = { items: result.items };
+  if (payload.includeKpi === true) {
+    data.kpi = computeDashboardKpiSummary_();
+  }
   return createApiSuccessResponse(
-    { items: result.items },
+    data,
     'Daftar Master Mutasi berhasil diambil',
     result.meta,
     context.requestId

@@ -1522,6 +1522,11 @@ function handleImportCommit_(context) {
       });
 
       clearImportStaging_(importId);
+      if (typeof invalidateDbSheetCache === 'function') {
+        invalidateDbSheetCache(entity.targetSheet);
+        invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+        invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PEGAWAI);
+      }
 
       return {
         importId: importId,
@@ -1941,6 +1946,11 @@ function handleDeleteImportBatchAndRollback_(context) {
 
     clearImportStaging_(importId);
     dbHardDeleteRowsByIds(APP_SHEET_NAMES.IMPORT_LOG, [importId]);
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(entity.targetSheet);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PEGAWAI);
+    }
 
     return {
       importId: importId,

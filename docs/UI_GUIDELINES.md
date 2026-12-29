@@ -87,6 +87,11 @@
 - Saat tautan dibuka tanpa login, tampil langsung **Dashboard Utama** (mode monitoring publik) dengan tombol **`Masuk (Login)`** di navbar.
 - Urutan tab wajib di semua peran: **`Master Pensiun`** (default aktif) → **`Master Mutasi`** → **`Master KP`**, masing-masing dengan pencarian, filter, dan cache independen.
 
+### 5.5 Utility Wrap Text 2–3 Baris Kolom Panjang (`Styles_Table.html`)
+- Kolom teks panjang (`Unit Kerja` / `Unit Kerja Existing`, `Instansi Asal` / `Instansi Penerima`, `Jabatan`, `Jenis Pemberhentian`, `No. SK`, `Dokumen SK`, `Email`, `Pangkat/Golongan`, `Unor`, `Keterangan`) menggunakan class reusable **`.ui-cell-wrap`** (`min-width: 10.5rem; max-width: 16.5rem`, varian **`.ui-cell-wrap--wide`** `12.5rem–19rem`) serta wrapper dalam **`<div class="ui-cell-clamp" title="...">`** (`-webkit-line-clamp: 3; white-space: normal; word-break: break-word; overflow-wrap: anywhere; overflow: hidden`).
+- Selalu sertakan atribut **`title`** berisi teks lengkap agar isi yang terpotong pada baris ke-3 tetap mudah dibaca saat hover.
+- Wrapper dalam (`<div>`) menjaga `<td>` tetap `display: table-cell` sehingga alignment kolom freeze (`NIP` & `NAMA`) tidak terganggu.
+
 ### 4.2 Navbar / Header Atas
 - Judul halaman & breadcrumb singkat.
 - **Indikator & Pemilih Periode Bulan TMT** (contoh: `Januari 2027 · Periode Aktif` atau banner `ARSIP · Read-only`).

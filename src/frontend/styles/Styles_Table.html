@@ -320,6 +320,32 @@
     border: 1px solid var(--color-success-border);
   }
 
+  /* Utility Wrap Text 2-3 Baris untuk Kolom Panjang (Unit Kerja, Instansi, Jabatan, No. SK) */
+  .ui-cell-wrap {
+    min-width: 10.5rem;
+    max-width: 16.5rem;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-cell-wrap--wide {
+    min-width: 12.5rem;
+    max-width: 19rem;
+  }
+
+  .ui-cell-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    max-height: calc(1.35em * 3);
+  }
+
   /* Modal / Drawer Card Pop-up Detail Pegawai 360° */
   .ui-detail-modal-backdrop {
     position: fixed;

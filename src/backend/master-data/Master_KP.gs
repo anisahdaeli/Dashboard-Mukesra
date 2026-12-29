@@ -65,14 +65,19 @@ function registerMasterKpRoutes() {
  * Handler: getKPList
  */
 function handleGetKpList_(context) {
+  var payload = (context && context.payload) || {};
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_KP,
     APP_PROCESS_TYPES.KP,
-    context.payload,
+    payload,
     ['record_id', 'nip', 'nama', 'unit_kerja', 'jenis_kp', 'golongan_lama', 'golongan_baru', 'no_sk_kp']
   );
+  var data = { items: result.items, provisional: MASTER_KP_PROVISIONAL_META_ };
+  if (payload.includeKpi === true) {
+    data.kpi = computeDashboardKpiSummary_();
+  }
   return createApiSuccessResponse(
-    { items: result.items, provisional: MASTER_KP_PROVISIONAL_META_ },
+    data,
     'Daftar Master KP (Provisional OPEN-02) berhasil diambil',
     result.meta,
     context.requestId

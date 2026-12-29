@@ -65,6 +65,12 @@ flowchart TD
 - **Mode Terautentikasi & Isolasi State Sesi**:
   - Endpoint privat (`getPensiunList`, `getMutasiList`, `getKPList`, `getPegawaiDetail`, dll.) tetap mewajibkan sesi valid & RBAC di backend (`AUTH_UNAUTHENTICATED` / `RBAC_FORBIDDEN`).
   - Saat **logout** maupun **pergantian akun**, `Script_App.html` (`clearAllSessionUiState_()`) wajib membersihkan seluruh state sementara frontend (`MukesraImport.resetWizard`, `MukesraMasterData.resetSessionState`, `MukesraMasterForms.resetSessionState`, `MukesraRBAC.resetSessionState`, `MukesraModal.close`, `MukesraToast.clearAll`, dan cache tab dashboard) agar pesan error atau data sesi sebelumnya tidak pernah bocor ke pengguna berikutnya.
+- **Strategi Caching 2 Lapis & Telemetri Performa (`DB_Repository.gs`, `App_Router.gs`)**:
+  - **Tier-1 (Per-Execution Memory Cache):** `DB_EXEC_SHEET_CACHE_` direset pada awal `dispatchApiRequest()` agar satu request tidak pernah membaca sheet yang sama dua kali.
+  - **Tier-2 (`CacheService` Ber-Chunk):** mendukung 5 tabel referensi (`DB_REF_*`, TTL `300s`) dan 6 tabel operasional (`DB_OPS_*`: `MASTER_PEGAWAI`, `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`, `VERIFICATION_RECORDS`, `PERIODS`, TTL `240s`). Payload `> 85 KB` otomatis dipecah (`_C0.._C{n-1}`, maks 12 chunk / ~1 MB) menggunakan `getAll`/`putAll`.
+  - **Auto-Invalidation:** seluruh operasi tulis (`dbInsertRows`, `dbUpdateRow`, `dbBatchUpdateRows`, `dbHardDeleteRowsByIds`, `dbRestoreRowsFromSnapshots`, `importCommit`, `deleteImportBatchAndRollback`) memanggil `invalidateDbSheetCache()`, menghapus Tier-1 + seluruh chunk Tier-2, serta menaikkan generasi `DB_PUB_VER_<ENV>` (invalidasi O(1) bagi cache publik).
+  - **Isolasi Cache Publik vs Privat:** response `getPublicMonitoringDashboard` disimpan di namespace terpisah `PUB_DASH_<ENV>_<ver>_*` (TTL `180s`) hanya setelah lolos *strict allowlist sanitizer* (`sanitizePublicProcessItem_`), sehingga tidak pernah bercampur dengan data sensitif sesi login.
+  - **Single-Call Bootstrap & Payload Ramping:** `getPensiunList`/`getMutasiList`/`getKPList` menerima `includeKpi: true` untuk mengembalikan KPI + data tab pertama dalam 1 RPC (`pageSize` default `25`), dan `slimProcessListItem_()` memangkas field internal yang tidak dipakai tabel. Setiap respons menyertakan `meta.durationMs` & `meta.cache` (`[API_PERF]` di DEV).
 
 Setiap permintaan mutasi maupun pembacaan dari frontend wajib melewati jalur standar tanpa pintasan:
 

@@ -22,12 +22,64 @@ var DB_CACHEABLE_REFERENCE_SHEETS_ = Object.freeze([
   'STATUS_REFERENCE'
 ]);
 
+/** @const {Array<string>} */
+var DB_CACHEABLE_OPERATIONAL_SHEETS_ = Object.freeze([
+  'MASTER_PEGAWAI',
+  'MASTER_PENSIUN',
+  'MASTER_MUTASI',
+  'MASTER_KP',
+  'VERIFICATION_RECORDS',
+  'PERIODS'
+]);
+
+/** @const {Array<string>} */
+var DB_PUBLIC_CACHE_AFFECTING_SHEETS_ = Object.freeze([
+  'MASTER_PENSIUN',
+  'MASTER_MUTASI',
+  'MASTER_KP',
+  'VERIFICATION_RECORDS',
+  'PERIODS',
+  'CONFIG'
+]);
+
 /** @const {number} */
 var DB_CACHE_MAX_BYTES_ = 95000;
+/** @const {number} */
+var DB_CHUNK_MAX_BYTES_ = 85000;
+/** @const {number} */
+var DB_MAX_CACHE_CHUNKS_ = 12;
+/** @const {number} */
+var DB_OPERATIONAL_CACHE_TTL_SECONDS_ = 240;
+
+/** @type {Object<string, Array<Object>>} Tier-1 per-execution memory cache. */
+var DB_EXEC_SHEET_CACHE_ = {};
+/** @type {{hits: number, misses: number}} */
+var DB_EXEC_CACHE_STATS_ = { hits: 0, misses: 0 };
+/** @type {?string} */
+var DB_PUB_VER_MEM_ = null;
+
+/**
+ * Mengosongkan cache memori per-eksekusi dan mereset statistik hit/miss.
+ */
+function resetDbExecutionCache_() {
+  DB_EXEC_SHEET_CACHE_ = {};
+  DB_EXEC_CACHE_STATS_ = { hits: 0, misses: 0 };
+}
+
+/**
+ * Mengembalikan salinan statistik cache memori eksekusi aktif.
+ * @return {{hits: number, misses: number}}
+ */
+function getDbExecutionCacheStats_() {
+  return {
+    hits: DB_EXEC_CACHE_STATS_.hits,
+    misses: DB_EXEC_CACHE_STATS_.misses
+  };
+}
 
 /**
  * Membaca seluruh record non-kosong dari satu sheet secara batch.
- * Mendukung cache otomatis untuk 5 tabel referensi statis.
+ * Menggunakan cache 2 lapis: Tier-1 memori per-eksekusi + Tier-2 CacheService ber-chunk.
  *
  * @param {string} sheetName Nama sheet resmi.
  * @param {Object=} options { includeRowIndex?: boolean, stripSensitive?: boolean, useCache?: boolean }.
@@ -38,14 +90,24 @@ function dbFindAll(sheetName, options) {
   var includeRowIndex = opts.includeRowIndex === true;
   var stripSensitive = opts.stripSensitive === true;
   var useCache = opts.useCache !== false;
-  var isCacheable = isCacheableReferenceSheet_(sheetName);
+  var isCacheable = isAnyCacheableSheet_(sheetName);
 
   var records = null;
-  if (useCache && !includeRowIndex && isCacheable) {
-    records = readReferenceCache_(sheetName);
+  if (useCache && !includeRowIndex) {
+    if (Object.prototype.hasOwnProperty.call(DB_EXEC_SHEET_CACHE_, sheetName)) {
+      records = DB_EXEC_SHEET_CACHE_[sheetName];
+      DB_EXEC_CACHE_STATS_.hits += 1;
+    } else if (isCacheable) {
+      records = readReferenceCache_(sheetName);
+      if (records !== null) {
+        DB_EXEC_SHEET_CACHE_[sheetName] = records;
+        DB_EXEC_CACHE_STATS_.hits += 1;
+      }
+    }
   }
 
   if (records === null) {
+    DB_EXEC_CACHE_STATS_.misses += 1;
     var headers = getDbSheetHeaders(sheetName);
     var sheet = getDbSheet(sheetName);
     var lastRow = sheet.getLastRow();
@@ -65,8 +127,11 @@ function dbFindAll(sheetName, options) {
       }
     }
 
-    if (useCache && !includeRowIndex && isCacheable) {
-      writeReferenceCache_(sheetName, records);
+    if (useCache && !includeRowIndex) {
+      DB_EXEC_SHEET_CACHE_[sheetName] = records;
+      if (isCacheable) {
+        writeReferenceCache_(sheetName, records);
+      }
     }
   }
 
@@ -360,9 +425,7 @@ function dbInsertRows(sheetName, records, options) {
   applyRepoPlainTextFormat_(sheet, startRow, rows.length, plainTextCols);
   sheet.getRange(startRow, 1, rows.length, headers.length).setValues(rows);
 
-  if (isCacheableReferenceSheet_(sheetName)) {
-    invalidateDbReferenceCache(sheetName);
-  }
+  invalidateDbSheetCache(sheetName);
 
   return {
     sheetName: sheetName,
@@ -470,9 +533,7 @@ function dbUpdateRow(sheetName, idValue, patchObj, options) {
   applyRepoPlainTextFormat_(sheet, rowNumber, 1, plainTextCols);
   sheet.getRange(rowNumber, 1, 1, headers.length).setValues([serialized]);
 
-  if (isCacheableReferenceSheet_(sheetName)) {
-    invalidateDbReferenceCache(sheetName);
-  }
+  invalidateDbSheetCache(sheetName);
 
   var updatedRecord = deserializeRowToRecord(sheetName, serialized);
   return {
@@ -637,9 +698,7 @@ function dbBatchUpdateRows(sheetName, updates, options) {
   applyRepoPlainTextFormat_(sheet, startRow, rowCount, plainTextCols);
   sheet.getRange(startRow, 1, rowCount, headers.length).setValues(sliceToWrite);
 
-  if (isCacheableReferenceSheet_(sheetName)) {
-    invalidateDbReferenceCache(sheetName);
-  }
+  invalidateDbSheetCache(sheetName);
 
   return {
     sheetName: sheetName,
@@ -709,24 +768,51 @@ function dbSoftDeleteRow(sheetName, idValue, options) {
  * @param {string=} sheetName Nama sheet opsional.
  * @return {Array<string>} Daftar sheet yang cache-nya diinvalidasi.
  */
-function invalidateDbReferenceCache(sheetName) {
+function invalidateDbSheetCache(sheetName) {
+  var targets = sheetName
+    ? [sheetName]
+    : DB_CACHEABLE_REFERENCE_SHEETS_.concat(DB_CACHEABLE_OPERATIONAL_SHEETS_);
   var cache = getScriptCacheSafe_();
-  var targets = sheetName ? [sheetName] : DB_CACHEABLE_REFERENCE_SHEETS_.slice();
-  if (!cache) {
-    return [];
-  }
-
   var removed = [];
+  var shouldBumpPub = false;
+
   for (var i = 0; i < targets.length; i++) {
-    var key = getReferenceCacheKey_(targets[i]);
+    var tgt = targets[i];
+    delete DB_EXEC_SHEET_CACHE_[tgt];
+    if (DB_PUBLIC_CACHE_AFFECTING_SHEETS_.indexOf(tgt) !== -1) {
+      shouldBumpPub = true;
+    }
+    if (!cache) continue;
+    var baseKey = getReferenceCacheKey_(tgt);
     try {
-      cache.remove(key);
-      removed.push(targets[i]);
+      var rawMeta = cache.get(baseKey);
+      if (rawMeta && rawMeta.charAt(0) === '{') {
+        try {
+          var meta = JSON.parse(rawMeta);
+          if (meta && meta.__chunked === true && meta.count > 0) {
+            for (var c = 0; c < meta.count; c++) {
+              cache.remove(baseKey + '_C' + c);
+            }
+          }
+        } catch (parseErr) {
+          // Tetap lanjut hapus baseKey.
+        }
+      }
+      cache.remove(baseKey);
+      removed.push(tgt);
     } catch (err) {
       // Kegagalan CacheService tidak boleh mengganggu operasi database utama.
     }
   }
+
+  if (shouldBumpPub) {
+    bumpPublicDashboardCacheVersion_();
+  }
   return removed;
+}
+
+function invalidateDbReferenceCache(sheetName) {
+  return invalidateDbSheetCache(sheetName);
 }
 
 /**
@@ -969,10 +1055,103 @@ function isCacheableReferenceSheet_(sheetName) {
 
 /**
  * @param {string} sheetName Nama sheet.
+ * @return {boolean}
+ */
+function isCacheableOperationalSheet_(sheetName) {
+  return DB_CACHEABLE_OPERATIONAL_SHEETS_.indexOf(sheetName) !== -1;
+}
+
+/**
+ * @param {string} sheetName Nama sheet.
+ * @return {boolean}
+ */
+function isAnyCacheableSheet_(sheetName) {
+  return isCacheableReferenceSheet_(sheetName) || isCacheableOperationalSheet_(sheetName);
+}
+
+/**
+ * @param {string} sheetName Nama sheet.
  * @return {string}
  */
 function getReferenceCacheKey_(sheetName) {
-  return 'DB_REF_' + getAppEnvironment() + '_' + sheetName;
+  var prefix = isCacheableReferenceSheet_(sheetName) ? 'DB_REF_' : 'DB_OPS_';
+  return prefix + getAppEnvironment() + '_' + sheetName;
+}
+
+/**
+ * Membaca versi generasi cache publik untuk invalidasi O(1) yang terisolasi dari cache privat.
+ * @return {string}
+ */
+function getPublicDashboardCacheVersion_() {
+  var cache = getScriptCacheSafe_();
+  if (!cache) return DB_PUB_VER_MEM_ || '1';
+  var verKey = 'DB_PUB_VER_' + getAppEnvironment();
+  try {
+    var v = cache.get(verKey);
+    if (v) {
+      DB_PUB_VER_MEM_ = String(v);
+      return DB_PUB_VER_MEM_;
+    }
+    var initVer = DB_PUB_VER_MEM_ || '1';
+    cache.put(verKey, initVer, 21600);
+    return initVer;
+  } catch (e) {
+    return DB_PUB_VER_MEM_ || '1';
+  }
+}
+
+/**
+ * Menaikkan versi generasi cache publik agar seluruh entri monitoring publik lama langsung basi.
+ */
+function bumpPublicDashboardCacheVersion_() {
+  var nextVer = String(Date.now());
+  DB_PUB_VER_MEM_ = nextVer;
+  var cache = getScriptCacheSafe_();
+  if (!cache) return;
+  try {
+    cache.put('DB_PUB_VER_' + getAppEnvironment(), nextVer, 21600);
+  } catch (e) {
+    // Best-effort.
+  }
+}
+
+/**
+ * Membaca entri cache monitoring publik (terisolasi dari data privat/login).
+ * @param {string} subKey
+ * @return {?Object}
+ */
+function dbReadPublicCache(subKey) {
+  var cache = getScriptCacheSafe_();
+  if (!cache || !subKey) return null;
+  var fullKey = 'PUB_DASH_' + getAppEnvironment() + '_' + getPublicDashboardCacheVersion_() + '_' + subKey;
+  try {
+    var raw = cache.get(fullKey);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Menyimpan entri cache monitoring publik (terisolasi dari data privat/login).
+ * @param {string} subKey
+ * @param {Object} valueObj
+ * @param {number=} ttlSeconds
+ */
+function dbWritePublicCache(subKey, valueObj, ttlSeconds) {
+  var cache = getScriptCacheSafe_();
+  if (!cache || !subKey || !valueObj) return;
+  var fullKey = 'PUB_DASH_' + getAppEnvironment() + '_' + getPublicDashboardCacheVersion_() + '_' + subKey;
+  try {
+    var raw = JSON.stringify(valueObj);
+    if (raw.length <= DB_CHUNK_MAX_BYTES_) {
+      cache.put(fullKey, raw, Number(ttlSeconds) || 180);
+    }
+  } catch (e) {
+    // Best-effort.
+  }
 }
 
 /**
@@ -991,7 +1170,7 @@ function getScriptCacheSafe_() {
 }
 
 /**
- * @param {string} sheetName Nama sheet referensi.
+ * @param {string} sheetName Nama sheet cacheable.
  * @return {?Array<Object>}
  */
 function readReferenceCache_(sheetName) {
@@ -999,20 +1178,47 @@ function readReferenceCache_(sheetName) {
   if (!cache) {
     return null;
   }
+  var baseKey = getReferenceCacheKey_(sheetName);
   try {
-    var cached = cache.get(getReferenceCacheKey_(sheetName));
+    var cached = cache.get(baseKey);
     if (!cached) {
       return null;
     }
     var parsed = JSON.parse(cached);
-    return Array.isArray(parsed) ? parsed : null;
+    if (Array.isArray(parsed)) {
+      return parsed;
+    }
+    if (parsed && parsed.__chunked === true && parsed.count > 0) {
+      var chunkKeys = [];
+      for (var i = 0; i < parsed.count; i++) {
+        chunkKeys.push(baseKey + '_C' + i);
+      }
+      var joined = '';
+      if (typeof cache.getAll === 'function') {
+        var map = cache.getAll(chunkKeys) || {};
+        for (var k = 0; k < chunkKeys.length; k++) {
+          var part = map[chunkKeys[k]];
+          if (part === undefined || part === null) return null;
+          joined += String(part);
+        }
+      } else {
+        for (var j = 0; j < chunkKeys.length; j++) {
+          var pSingle = cache.get(chunkKeys[j]);
+          if (pSingle === undefined || pSingle === null) return null;
+          joined += String(pSingle);
+        }
+      }
+      var arr = JSON.parse(joined);
+      return Array.isArray(arr) ? arr : null;
+    }
+    return null;
   } catch (err) {
     return null;
   }
 }
 
 /**
- * @param {string} sheetName Nama sheet referensi.
+ * @param {string} sheetName Nama sheet cacheable.
  * @param {Array<Object>} records Record hasil baca sheet.
  */
 function writeReferenceCache_(sheetName, records) {
@@ -1020,14 +1226,32 @@ function writeReferenceCache_(sheetName, records) {
   if (!cache) {
     return;
   }
+  var baseKey = getReferenceCacheKey_(sheetName);
+  var ttl = isCacheableReferenceSheet_(sheetName)
+    ? DB_CONFIG_CONSTANTS.REFERENCE_CACHE_TTL_SECONDS
+    : DB_OPERATIONAL_CACHE_TTL_SECONDS_;
   try {
     var payload = JSON.stringify(records);
-    if (payload.length <= DB_CACHE_MAX_BYTES_) {
-      cache.put(
-        getReferenceCacheKey_(sheetName),
-        payload,
-        DB_CONFIG_CONSTANTS.REFERENCE_CACHE_TTL_SECONDS
-      );
+    if (payload.length <= DB_CHUNK_MAX_BYTES_) {
+      cache.put(baseKey, payload, ttl);
+      return;
+    }
+    var count = Math.ceil(payload.length / DB_CHUNK_MAX_BYTES_);
+    if (count > DB_MAX_CACHE_CHUNKS_) {
+      return;
+    }
+    var batch = {};
+    for (var i = 0; i < count; i++) {
+      batch[baseKey + '_C' + i] = payload.substring(i * DB_CHUNK_MAX_BYTES_, (i + 1) * DB_CHUNK_MAX_BYTES_);
+    }
+    batch[baseKey] = JSON.stringify({ __chunked: true, count: count });
+    if (typeof cache.putAll === 'function') {
+      cache.putAll(batch, ttl);
+    } else {
+      var bKeys = Object.keys(batch);
+      for (var bk = 0; bk < bKeys.length; bk++) {
+        cache.put(bKeys[bk], batch[bKeys[bk]], ttl);
+      }
     }
   } catch (err) {
     // Kegagalan simpan cache tidak memengaruhi hasil baca.
