@@ -131,15 +131,15 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **8.4** | Analisis lintas periode **`[COMPLETED]`** | `Period_Analytics.gs`, tab `Riwayat Periode` Detail 360°, `docs/BUKU_SAKU_PERIODE.md` | Bedakan *Posisi Akhir*, *Pegawai Unik*, & *Aktivitas Verifikasi*; filter `Semua`/`Bulan`/`T1–T4`/`S1–S2`/`Tahun`/`Rentang Kustom` lintas tahun; endpoint publik agregat non-PII; Buku Saku pengguna (`PASS`) |
 
 ### Fase 9 — Dashboard & Reporting (5 Modul)
-**Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* menunggu `OPEN-05-SLA`.
+**Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Status**: **`IMPLEMENTED` (`5/5`, 30 Des 2026; `283/283` mock `PASS`, flatten `89` file; menunggu uji manual DEV & `clasp push`)**. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* tetap nonaktif menunggu `OPEN-05-SLA`.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **9.1** | KPI & perhitungan statistik | `Dashboard_Metrics.gs`, `Dashboard_Aggregation.gs` | Seluruh angka dihitung dari DB (tanpa data dummy di produksi) |
-| **9.2** | Dashboard utama | `Dashboard_Service.gs`, `Page_Dashboard.html`, `Styles_Dashboard.html` | Kartu KPI, progres total, & progres 6 tim akurat |
-| **9.3** | Grafik progres & analisis tim | `Script_Dashboard.html` | Tren bulanan/triwulanan/semesteran/tahunan interaktif |
-| **9.4** | Filter periode & drill-down | `Script_Dashboard.html`, integrasi ke `Page_*.html` | Filter multi-dimensi + klik KPI/tim membuka data terfilter |
-| **9.5** | Export & laporan | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | Laporan per proses/tim/periode + export Excel/CSV sesuai filter & RBAC |
+| **9.1** | KPI & perhitungan statistik **`[IMPLEMENTED]`** | `Dashboard_Metrics.gs`, `Dashboard_Aggregation.gs`, cache terversi `DB_Repository.gs` | Agregasi terpadu (basis baris layanan/pegawai), invalidasi otomatis via `data_version`, SLA feature-flagged `OPEN-05-SLA` (`PASS` mock) |
+| **9.2** | Dashboard utama **`[IMPLEMENTED]`** | `Dashboard_Service.gs`, `Page_Dashboard.html`, `Styles_Dashboard.html`, `Script_App.html` | Tata letak kompak 3 baris (KPI 5 kolom sejajar, grafik 2 kolom 65%/35% collapsible, tab + aksi 1 baris) (`PASS` mock) |
+| **9.3** | Grafik progres & analisis tim **`[IMPLEMENTED]`** | `Script_Dashboard.html` | Stacked bar 6 tim (4 status aktual + `Perlu Perbaikan`), perbandingan 3 layanan, tren bulanan, & tabel peringkat tim (`PASS` mock) |
+| **9.4** | Filter periode & drill-down **`[IMPLEMENTED]`** | `Component_Navbar.html`, `Component_Table.html`, `Script_App.html`, `App_Router.gs` | `<optgroup>` + dialog `Rentang Kustom...` 1 baris Navbar, drill-down lintas 3 tab + badge & auto-switch, reset `Bersihkan Filter` (`PASS` mock) |
+| **9.5** | Export & laporan **`[IMPLEMENTED]`** | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | CSV UTF-8 BOM anti formula injection + cetak/PDF ber-kop + redaksi kolom RBAC Verifikator + `AUDIT_LOG` `EXPORT` (`PASS` mock) |
 
 ### Fase 10 — Notification & Audit (3 Modul)
 **Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status Blocker**: Bebas blocker.

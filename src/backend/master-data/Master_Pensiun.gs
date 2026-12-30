@@ -648,10 +648,15 @@ function slimProcessListItem_(joinedRow) {
 }
 
 /**
- * Menghitung ringkasan KPI lintas 3 proses (memanfaatkan Tier-1/Tier-2 cache; 0 read duplikat).
+ * Menghitung ringkasan KPI lintas 3 proses (mendelegasikan ke computeUnifiedDashboardMetrics_
+ * sebagai Single Source of Truth Fase 9, dengan fallback aman untuk pengujian terisolasi).
  * @return {Object}
  */
 function computeDashboardKpiSummary_(periodId) {
+  if (typeof computeUnifiedDashboardMetrics_ === 'function') {
+    var unified = computeUnifiedDashboardMetrics_({ periodId: periodId || '' }, { useCache: true, publicMode: false });
+    return unified.kpi;
+  }
   var pFilter = sanitizeOptionalString_(periodId, 30);
   var pFilterSet = pFilter
     ? (typeof resolveFilterDataPeriodIdSet_ === 'function'
@@ -865,7 +870,14 @@ function handleGetPensiunList_(context) {
   );
   var data = { items: result.items };
   if (payload.includeKpi === true) {
-    data.kpi = computeDashboardKpiSummary_(readPayloadField_(payload, 'periodId', 'period_id'));
+    var pidReq = readPayloadField_(payload, 'periodId', 'period_id');
+    if (typeof computeUnifiedDashboardMetrics_ === 'function') {
+      var dashSum = computeUnifiedDashboardMetrics_({ periodId: pidReq || '' }, { useCache: payload.forceRefresh !== true, publicMode: false });
+      data.kpi = dashSum.kpi;
+      data.dashboardSummary = dashSum;
+    } else {
+      data.kpi = computeDashboardKpiSummary_(pidReq);
+    }
   }
   return createApiSuccessResponse(
     data,
@@ -1346,6 +1358,15 @@ function handleGetPublicMonitoringDashboard_(context) {
     availablePeriods = [];
   }
 
+  var pubDashboardSummary = null;
+  if (typeof computeUnifiedDashboardMetrics_ === 'function') {
+    pubDashboardSummary = computeUnifiedDashboardMetrics_(
+      { periodId: pubPeriodFilter || '' },
+      { useCache: p.forceRefresh !== true, publicMode: true }
+    );
+    kpi = pubDashboardSummary.kpi;
+  }
+
   var responseData = {
     publicMode: true,
     nameMasked: maskName,
@@ -1354,6 +1375,7 @@ function handleGetPublicMonitoringDashboard_(context) {
     availablePeriods: availablePeriods,
     selectedPeriodId: pubPeriodFilter || '',
     kpi: kpi,
+    dashboardSummary: pubDashboardSummary,
     items: sanitizedItems
   };
 

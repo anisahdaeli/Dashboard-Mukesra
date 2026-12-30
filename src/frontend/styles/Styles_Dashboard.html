@@ -1,0 +1,595 @@
+<style id="styles-dashboard">
+  /* =========================================================================
+   * Styles_Dashboard.html — Dashboard Utama Kompak, Grafik 6 Tim, & Laporan
+   * Fase 9 — Dashboard & Reporting (Modul 9.2–9.5)
+   * Seluruh warna wajib merujuk token var(--...) di Styles_Theme.html (zero hex).
+   * ========================================================================= */
+
+  /* Banner Monitoring Publik Ringkas */
+  .dash-public-banner--compact {
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-normal);
+  }
+
+  /* Baris 1 — KPI 5 Kolom Sejajar (1 Baris Penuh di Desktop 1280px–1440px) */
+  .dash-kpi-row-5,
+  #dashboard-kpi-grid.dash-kpi-row-5 {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card {
+    padding: var(--space-3) var(--space-3);
+    gap: 2px;
+    min-width: 0;
+    cursor: pointer;
+    text-align: left;
+    border-radius: var(--radius-md);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-secondary);
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .ui-kpi-card--drill-active {
+    border-color: var(--color-secondary);
+    box-shadow: var(--shadow-md);
+    background-color: var(--color-secondary-subtle);
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card__label {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card__value {
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-tight);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .dash-kpi-row-5 .ui-kpi-card__meta {
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-tight);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dash-kpi-skeleton {
+    display: inline-block;
+    width: 3rem;
+    height: 1.5rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface-hover);
+  }
+
+  /* Baris 2 — Grafik Ringkas 2 Kolom (~65% Kiri / ~35% Kanan) + Collapse/Expand */
+  .dash-visual-shell {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .dash-visual-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .dash-visual-header--collapsed {
+    margin-bottom: 0;
+  }
+
+  .dash-visual-header__left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .dash-visual-title {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+
+  .dash-unit-hint {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-subtle);
+  }
+
+  .dash-visual-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .dash-visual-card {
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .dash-visual-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .dash-visual-card__title {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  /* Legend Status Konsisten */
+  .dash-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+
+  .dash-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .dash-legend__dot {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* Stacked Bar Horizontal 6 Tim */
+  .dash-team-chart {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dash-team-row {
+    display: grid;
+    grid-template-columns: 6.75rem minmax(0, 1fr) 4.5rem;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .dash-team-row__label {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dash-stacked-track {
+    display: flex;
+    width: 100%;
+    height: 1.125rem;
+    overflow: hidden;
+    background-color: var(--color-surface-hover);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-pill);
+  }
+
+  .dash-stacked-seg {
+    display: block;
+    height: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    transition: opacity var(--transition-fast), filter var(--transition-fast);
+  }
+
+  .dash-stacked-seg:hover {
+    opacity: 0.85;
+  }
+
+  .dash-stacked-seg:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+
+  .dash-seg--diunggah { background-color: var(--color-success); }
+  .dash-seg--proses { background-color: var(--color-accent); }
+  .dash-seg--revisi { background-color: var(--color-danger); }
+  .dash-seg--belum { background-color: var(--color-warning); }
+  .dash-seg--tidak { background-color: var(--color-border-strong); }
+
+  .dash-team-row__stat {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-muted);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* Proporsi 3 Layanan (Kanan Atas) */
+  .dash-service-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--space-3);
+  }
+
+  .dash-service-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    padding: var(--space-1) var(--space-2);
+    text-align: left;
+    cursor: pointer;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  }
+
+  .dash-service-btn:hover {
+    border-color: var(--color-secondary);
+    background-color: var(--color-secondary-subtle);
+  }
+
+  .dash-service-btn__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+  }
+
+  .dash-service-btn__track {
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    background-color: var(--color-surface-hover);
+    border-radius: var(--radius-pill);
+  }
+
+  .dash-service-btn__fill {
+    display: block;
+    height: 100%;
+    background-color: var(--color-secondary);
+    border-radius: var(--radius-pill);
+  }
+
+  /* Sorotan Perhatian Cepat (Drill-Down Chips) */
+  .dash-attention-box {
+    padding-top: var(--space-2);
+    border-top: 1px dashed var(--color-border);
+  }
+
+  .dash-attention-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: var(--space-1);
+  }
+
+  .dash-attention-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  }
+
+  .dash-attention-chip:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .dash-attention-chip--danger {
+    color: var(--color-danger-text);
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+  }
+
+  .dash-attention-chip--warning {
+    color: var(--color-warning-text);
+    background-color: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+  }
+
+  .dash-attention-chip--info {
+    color: var(--color-info-text);
+    background-color: var(--color-info-bg);
+    border-color: var(--color-info-border);
+  }
+
+  .dash-attention-chip--success {
+    color: var(--color-success-text);
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success-border);
+  }
+
+  /* Baris 3 — Toolbar Tab & Aksi 1 Baris */
+  .dash-tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    padding: var(--space-1) 0;
+  }
+
+  .dash-tabs-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .dash-tab__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    margin-left: 4px;
+    padding: 0 5px;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-hover);
+    color: var(--color-text);
+  }
+
+  .dash-tab--active .dash-tab__count {
+    background-color: var(--color-surface);
+    color: var(--color-primary);
+  }
+
+  .dash-drilldown-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-xs);
+    color: var(--color-info-text);
+    background-color: var(--color-info-bg);
+    border: 1px solid var(--color-info-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .dash-drilldown-bar[hidden] {
+    display: none;
+  }
+
+  /* Halaman Laporan & Analisis (Modul 9.5) */
+  .reports-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .reports-header-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .reports-toolbar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+  }
+
+  .reports-export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .reports-grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+  }
+
+  .reports-trend-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .reports-trend-row {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) 5.5rem;
+    gap: var(--space-2);
+    align-items: center;
+    font-size: var(--font-size-xs);
+  }
+
+  .reports-trend-track {
+    height: 0.875rem;
+    overflow: hidden;
+    background-color: var(--color-surface-hover);
+    border-radius: var(--radius-pill);
+  }
+
+  .reports-trend-fill {
+    display: block;
+    height: 100%;
+    background-color: var(--color-primary);
+    border-radius: var(--radius-pill);
+  }
+
+  .reports-sla-note {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-xs);
+    color: var(--color-warning-text);
+    background-color: var(--color-warning-bg);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .reports-print-only {
+    display: none;
+  }
+
+  /* Dialog Rentang Kustom Navbar (Modul 9.4) */
+  .navbar-custom-range-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+  }
+
+  .navbar-custom-range-error {
+    margin-top: var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--color-danger-text);
+  }
+
+  /* Responsif Tablet & Mobile */
+  @media (max-width: 1099px) {
+    .dash-kpi-row-5,
+    #dashboard-kpi-grid.dash-kpi-row-5 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .dash-visual-grid,
+    .reports-grid-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .dash-kpi-row-5,
+    #dashboard-kpi-grid.dash-kpi-row-5 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dash-team-row {
+      grid-template-columns: 5.5rem minmax(0, 1fr) 3.75rem;
+    }
+
+    .navbar-custom-range-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Tampilan Cetak / Simpan sebagai PDF Bersih */
+  @media print {
+    #app-sidebar,
+    #app-header,
+    #dashboard-workspace,
+    #app-toast-container,
+    #app-modal-container,
+    #app-loading-overlay,
+    .no-print {
+      display: none !important;
+    }
+
+    body,
+    #app-workspace,
+    #app-main {
+      margin: 0 !important;
+      padding: 0 !important;
+      max-width: none !important;
+      background-color: var(--color-surface) !important;
+    }
+
+    .reports-print-only {
+      display: block !important;
+    }
+
+    .reports-print-kop {
+      padding-bottom: var(--space-3);
+      margin-bottom: var(--space-4);
+      border-bottom: 2px solid var(--color-primary);
+    }
+
+    .reports-print-kop h2 {
+      margin: 0 0 4px 0;
+      color: var(--color-primary);
+    }
+
+    .reports-print-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-muted);
+    }
+
+    .reports-print-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--font-size-xs);
+    }
+
+    .reports-print-table th,
+    .reports-print-table td {
+      padding: 4px 6px;
+      border: 1px solid var(--color-border);
+      text-align: left;
+      word-break: break-word;
+    }
+
+    .reports-print-table th {
+      background-color: var(--color-surface-hover);
+      color: var(--color-primary);
+    }
+  }
+</style>

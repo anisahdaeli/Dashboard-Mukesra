@@ -564,6 +564,7 @@
         onFinalizeClick: typeof opts.onFinalizeClick === 'function' ? opts.onFinalizeClick : null,
         onReopenClick: typeof opts.onReopenClick === 'function' ? opts.onReopenClick : null,
         onQueryChange: typeof opts.onQueryChange === 'function' ? opts.onQueryChange : null,
+        onClearFilters: typeof opts.onClearFilters === 'function' ? opts.onClearFilters : null,
         canEditCell: typeof opts.canEditCell === 'function' ? opts.canEditCell : null
       };
 
@@ -856,14 +857,43 @@
         return false;
       }
 
-      function clearFilters_() {
-        if (!hasActiveFilters_()) return false;
+      function clearFilters_(clearOptions) {
+        var optsC = clearOptions || {};
+        if (!hasActiveFilters_() && !optsC.force) return false;
         state.search = '';
         state.filters = {};
         state.teamScope = 'ANY';
         state.teamCodes = [];
         state.page = 1;
-        emitQueryChange_();
+        if (!optsC.silent) {
+          emitQueryChange_();
+          if (state.onClearFilters) {
+            state.onClearFilters();
+          }
+        }
+        render_();
+        return true;
+      }
+
+      function applyFilters_(spec, applyOptions) {
+        var s = (spec && typeof spec === 'object') ? spec : {};
+        var optsA = applyOptions || {};
+        state.search = s.search !== undefined ? String(s.search || '') : '';
+        state.filters = {};
+        var filterSrc = (s.filters && typeof s.filters === 'object') ? s.filters : s;
+        ['derived_status', 'record_status', 'team_status', 'lksdm'].forEach(function (k) {
+          if (filterSrc[k] !== undefined && filterSrc[k] !== null && String(filterSrc[k]).trim() !== '') {
+            state.filters[k] = String(filterSrc[k]).trim();
+          }
+        });
+        state.teamScope = String(s.teamScope || filterSrc.team_scope || 'ANY').toUpperCase();
+        state.teamCodes = Array.isArray(s.teamCodes)
+          ? s.teamCodes.slice()
+          : (Array.isArray(filterSrc.team_codes) ? filterSrc.team_codes.slice() : []);
+        state.page = 1;
+        if (!optsA.silent) {
+          emitQueryChange_();
+        }
         render_();
         return true;
       }
@@ -1959,6 +1989,7 @@
         },
         hasActiveFilters: hasActiveFilters_,
         clearFilters: clearFilters_,
+        applyFilters: applyFilters_,
         setSort: function (sortBy, sortDir) {
           state.sortBy = sortBy || state.sortBy;
           state.sortDir = sortDir === 'desc' ? 'desc' : 'asc';

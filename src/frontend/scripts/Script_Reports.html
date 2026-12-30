@@ -1,0 +1,650 @@
+<script>
+  /**
+   * Kontroler Frontend Fase 9 Modul 9.5 — Halaman Laporan & Analisis.
+   * Mendukung:
+   * - Sinkronisasi otomatis dengan Period Switcher di Navbar (termasuk Rentang Kustom).
+   * - Grafik Progres 6 Tim, 3 Layanan, Tren Bulanan, & Tabel Analisis Tim (reuse MukesraDashboard).
+   * - Drill-down lintas 3 tab ke Dashboard Utama saat klik kartu KPI / segmen tim.
+   * - Export CSV UTF-8 BOM via backend (formula injection protection, RBAC kolom, AUDIT_LOG).
+   * - Tampilan Cetak / Simpan PDF bersih ber-kop resmi.
+   *
+   * Zero .innerHTML, zero kode hex.
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      periodId: '',
+      loadSeq: 0,
+      lastReport: null,
+      homeParent: null,
+      homeNext: null,
+      filters: {
+        processType: 'ALL',
+        derived_status: '',
+        record_status: '',
+        team_status: '',
+        team_scope: 'ANY',
+        team_codes: [],
+        search: ''
+      },
+      page: 1,
+      pageSize: 25
+    };
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function toast_(type, msg) {
+      if (global.MukesraToast && typeof global.MukesraToast[type] === 'function') {
+        global.MukesraToast[type](msg);
+      }
+    }
+
+    function downloadTextFile_(content, filename, mimeType) {
+      if (!global.Blob || !global.URL || typeof global.URL.createObjectURL !== 'function' || !doc_()) {
+        return false;
+      }
+      try {
+        var blob = new global.Blob([content], { type: mimeType || 'text/csv;charset=utf-8;' });
+        var url = global.URL.createObjectURL(blob);
+        var link = doc_().createElement('a');
+        link.href = url;
+        link.download = filename || 'laporan-damus.csv';
+        doc_().body.appendChild(link);
+        link.click();
+        doc_().body.removeChild(link);
+        global.URL.revokeObjectURL(url);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function hasActiveFilters_() {
+      var f = state.filters;
+      return f.processType !== 'ALL'
+        || Boolean(f.derived_status)
+        || Boolean(f.record_status)
+        || Boolean(f.team_status)
+        || Boolean(String(f.search || '').trim());
+    }
+
+    function syncFilterControls_() {
+      var procEl = byId('reports-filter-process');
+      var dsEl = byId('reports-filter-derived');
+      var rsEl = byId('reports-filter-record-status');
+      var tsEl = byId('reports-filter-team-status');
+      var scWrap = byId('reports-filter-team-scope-wrap');
+      var scEl = byId('reports-filter-team-scope');
+      var tcWrap = byId('reports-filter-team-code-wrap');
+      var tcEl = byId('reports-filter-team-code');
+      var srchEl = byId('reports-filter-search');
+      var clrBtn = byId('reports-btn-clear');
+
+      if (procEl) procEl.value = state.filters.processType || 'ALL';
+      if (dsEl) dsEl.value = state.filters.derived_status || '';
+      if (rsEl) rsEl.value = state.filters.record_status || '';
+      if (tsEl) tsEl.value = state.filters.team_status || '';
+      if (scEl) scEl.value = state.filters.team_scope || 'ANY';
+      if (scWrap) scWrap.hidden = !state.filters.team_status;
+      if (tcWrap) tcWrap.hidden = !(state.filters.team_status && state.filters.team_scope === 'SELECTED');
+      if (tcEl && state.filters.team_codes && state.filters.team_codes[0]) tcEl.value = state.filters.team_codes[0];
+      if (srchEl) srchEl.value = state.filters.search || '';
+      if (clrBtn) clrBtn.disabled = !hasActiveFilters_();
+    }
+
+    function readFilterControls_() {
+      var procEl = byId('reports-filter-process');
+      var dsEl = byId('reports-filter-derived');
+      var rsEl = byId('reports-filter-record-status');
+      var tsEl = byId('reports-filter-team-status');
+      var scEl = byId('reports-filter-team-scope');
+      var tcEl = byId('reports-filter-team-code');
+      var srchEl = byId('reports-filter-search');
+
+      state.filters.processType = procEl ? (procEl.value || 'ALL') : 'ALL';
+      state.filters.derived_status = dsEl ? (dsEl.value || '') : '';
+      state.filters.record_status = rsEl ? (rsEl.value || '') : '';
+      state.filters.team_status = tsEl ? (tsEl.value || '') : '';
+      state.filters.team_scope = (state.filters.team_status && scEl) ? (scEl.value || 'ANY') : 'ANY';
+      state.filters.team_codes = (state.filters.team_status && state.filters.team_scope === 'SELECTED' && tcEl && tcEl.value)
+        ? [tcEl.value]
+        : [];
+      state.filters.search = srchEl ? String(srchEl.value || '').trim() : '';
+      syncFilterControls_();
+    }
+
+    function buildQueryPayload_() {
+      var f = {};
+      if (state.filters.derived_status) f.derived_status = state.filters.derived_status;
+      if (state.filters.record_status) f.record_status = state.filters.record_status;
+      if (state.filters.team_status) {
+        f.team_status = state.filters.team_status;
+        f.team_scope = state.filters.team_scope || 'ANY';
+        if (f.team_scope === 'SELECTED' && state.filters.team_codes.length) {
+          f.team_codes = state.filters.team_codes.slice();
+        }
+      }
+      var activePid = state.periodId;
+      if (activePid === undefined || activePid === null) {
+        activePid = (global.MukesraApp && typeof global.MukesraApp.getSelectedPeriodId === 'function')
+          ? global.MukesraApp.getSelectedPeriodId()
+          : '';
+      }
+      return {
+        periodId: activePid || '',
+        processType: state.filters.processType || 'ALL',
+        search: state.filters.search || '',
+        filters: f,
+        page: state.page,
+        pageSize: state.pageSize
+      };
+    }
+
+    function triggerDrillDownToDashboard_(spec) {
+      if (global.MukesraApp && typeof global.MukesraApp.applyDashboardDrillDown === 'function') {
+        global.MukesraApp.applyDashboardDrillDown(spec);
+      }
+    }
+
+    function renderKpiCards_(summary) {
+      var grid = byId('reports-kpi-grid');
+      var d = doc_();
+      if (!grid || !d) return;
+      clearEl_(grid);
+      var kpi = (summary && summary.kpi) || {};
+      var lock = kpi.lockStatus || {};
+      var cards = [
+        {
+          id: 'total',
+          label: 'Total Berkas Aktif',
+          value: kpi.totalAll || 0,
+          meta: 'Pegawai unik: ' + (kpi.uniqueNipCount || 0) + ' · Final: ' + (lock.final || 0),
+          variant: 'primary',
+          drill: { kind: 'total', label: 'Semua Berkas Periode Aktif' }
+        },
+        {
+          id: 'diunggah',
+          label: 'Diunggah (Terverifikasi)',
+          value: kpi.terverifikasi || 0,
+          meta: 'Baris selesai (' + (kpi.completionPercent || 0) + '%)',
+          variant: 'success',
+          drill: { kind: 'derived_status', derivedStatus: 'TERVERIFIKASI', label: 'Terverifikasi (Diunggah)' }
+        },
+        {
+          id: 'proses',
+          label: 'Dalam Proses',
+          value: kpi.dalamProses || 0,
+          meta: 'Sedang diproses tim',
+          variant: 'info',
+          drill: { kind: 'derived_status', derivedStatus: 'DALAM_PROSES', label: 'Dalam Proses' }
+        },
+        {
+          id: 'belum',
+          label: 'Belum Ada',
+          value: kpi.belumDiverifikasi || 0,
+          meta: 'Belum diverifikasi · Revisi: ' + (kpi.perluPerbaikan || 0),
+          variant: 'warning',
+          drill: { kind: 'derived_status', derivedStatus: 'BELUM_DIVERIFIKASI', label: 'Belum Ada' }
+        },
+        {
+          id: 'tidak',
+          label: 'Tidak Diterbitkan',
+          value: kpi.tidakBerlaku || 0,
+          meta: 'Aktif/Siap Final: ' + (lock.activeTotal || 0),
+          variant: 'neutral',
+          drill: { kind: 'derived_status', derivedStatus: 'TIDAK_BERLAKU', label: 'Tidak Diterbitkan' }
+        }
+      ];
+
+      cards.forEach(function (c) {
+        var btn = d.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ui-kpi-card ui-kpi-card--' + c.variant;
+        btn.title = c.label + ' — basis satuan: baris pegawai/layanan. Klik untuk drill-down ke Dashboard Utama.';
+        btn.setAttribute('data-report-kpi', c.id);
+
+        var lbl = d.createElement('div');
+        lbl.className = 'ui-kpi-card__label';
+        lbl.textContent = c.label;
+        var val = d.createElement('div');
+        val.className = 'ui-kpi-card__value';
+        val.textContent = String(c.value);
+        var meta = d.createElement('div');
+        meta.className = 'ui-kpi-card__meta';
+        meta.textContent = c.meta;
+
+        btn.appendChild(lbl);
+        btn.appendChild(val);
+        btn.appendChild(meta);
+        btn.addEventListener('click', function () {
+          triggerDrillDownToDashboard_(c.drill);
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderPreviewTable_(report) {
+      var host = byId('reports-preview-table-host');
+      var infoEl = byId('reports-page-info');
+      var pagerEl = byId('reports-page-controls');
+      var scopeNote = byId('reports-scope-note');
+      var d = doc_();
+      if (!host || !d) return;
+      clearEl_(host);
+
+      var meta = (report && report.reportMeta) || {};
+      if (scopeNote) {
+        scopeNote.textContent = meta.columnScope === 'FULL_OPERATIONAL'
+          ? 'Cakupan kolom: Lengkap operasional (tanpa raw Drive File ID).'
+          : 'Cakupan kolom: Verifikator read-only (tanpa No. HP, tautan/ID Drive mentah, & catatan internal 5 tim lain).';
+      }
+
+      var rows = (report && Array.isArray(report.rows)) ? report.rows : [];
+      var pag = (report && report.pagination) || { page: 1, totalPages: 1, totalItems: 0 };
+
+      if (!rows.length) {
+        if (global.MukesraLoading && typeof global.MukesraLoading.renderEmptyState === 'function') {
+          global.MukesraLoading.renderEmptyState(host, {
+            title: 'Tidak Ada Data',
+            message: 'Tidak ada baris laporan yang cocok dengan filter dan periode terpilih.'
+          });
+        } else {
+          host.textContent = 'Tidak ada data yang cocok.';
+        }
+      } else {
+        var table = d.createElement('table');
+        table.className = 'ui-table';
+        var thead = d.createElement('thead');
+        var hr = d.createElement('tr');
+        var cols = [
+          { key: '_no', label: 'No' },
+          { key: 'process_type', label: 'Layanan' },
+          { key: 'period_id', label: 'Periode TMT' },
+          { key: 'nip', label: 'NIP' },
+          { key: 'nama', label: 'Nama Pegawai' }
+        ];
+        if (meta.columnScope === 'FULL_OPERATIONAL') {
+          cols.push({ key: 'no_hp', label: 'No. HP' });
+        }
+        cols.push(
+          { key: 'unit_kerja', label: 'Unit Kerja' },
+          { key: 'derived_status_label', label: 'Status Verifikasi' },
+          { key: 'record_status_label', label: 'Status Kunci' },
+          { key: 'completion_percent', label: 'Progres' }
+        );
+        cols.forEach(function (c) {
+          var th = d.createElement('th');
+          th.setAttribute('scope', 'col');
+          th.textContent = c.label;
+          hr.appendChild(th);
+        });
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        var tbody = d.createElement('tbody');
+        var startNo = ((Number(pag.page) || 1) - 1) * (Number(state.pageSize) || 25);
+        rows.forEach(function (r, idx) {
+          var tr = d.createElement('tr');
+          cols.forEach(function (c) {
+            var td = d.createElement('td');
+            if (c.key === '_no') td.textContent = String(startNo + idx + 1);
+            else if (c.key === 'completion_percent') td.textContent = (Number(r.completion_percent) || 0) + '%';
+            else td.textContent = String(r[c.key] || '-');
+            if (c.key === 'nip' || c.key === 'no_hp') td.className = 'font-mono';
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        host.appendChild(table);
+      }
+
+      if (infoEl) {
+        infoEl.textContent = 'Halaman ' + (pag.page || 1) + ' dari ' + Math.max(1, pag.totalPages || 1) + ' (' + (pag.totalItems || 0) + ' baris)';
+      }
+      if (pagerEl && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+        global.MukesraTable.renderPaginationControls(pagerEl, {
+          page: pag.page || 1,
+          totalPages: Math.max(1, pag.totalPages || 1),
+          totalItems: pag.totalItems || 0,
+          itemLabel: 'baris',
+          onPageChange: function (targetPage) {
+            state.page = targetPage;
+            loadReport();
+          }
+        });
+      }
+    }
+
+    function renderReport_(report) {
+      state.lastReport = report;
+      var summary = (report && report.summary) || {};
+      var sub = byId('reports-period-subtitle');
+      if (sub) {
+        var pLabel = (summary.periodContext && summary.periodContext.label) || 'Semua Periode';
+        sub.textContent = 'Periode: ' + pLabel + ' · Satuan KPI: baris pegawai/layanan · Status: Read-only';
+      }
+
+      renderKpiCards_(summary);
+
+      var slaBanner = byId('reports-sla-banner');
+      if (slaBanner) {
+        var sla = summary.sla || {};
+        slaBanner.hidden = false;
+        slaBanner.textContent = sla.enabled
+          ? ('KPI SLA Aktif (CONFIG.SLA_DAYS_BEFORE_TMT = H-' + sla.thresholdDays + '): ' + sla.overdueCount + ' berkas melewati target.')
+          : ('KPI SLA (opsional): ' + (sla.statusLabel || 'Menunggu keputusan bisnis (OPEN-05-SLA). Tidak ada ambang hari fiktif yang diterapkan.'));
+      }
+
+      if (global.MukesraDashboard) {
+        var teamBox = byId('reports-team-chart');
+        if (teamBox) {
+          global.MukesraDashboard.renderTeamStackedChart(teamBox, summary.byTeam || {}, {
+            title: 'Grafik Progres 6 Tim (4 Status Berkas Aktual)',
+            onDrillDown: triggerDrillDownToDashboard_
+          });
+        }
+        var svcBox = byId('reports-service-panel');
+        if (svcBox) {
+          global.MukesraDashboard.renderServiceComparisonChart(svcBox, summary.byProcess || {}, summary.attention || {}, {
+            title: 'Perbandingan 3 Layanan',
+            showAttention: true,
+            onDrillDown: triggerDrillDownToDashboard_
+          });
+        }
+        var trendBox = byId('reports-trend-panel');
+        if (trendBox) {
+          global.MukesraDashboard.renderMonthlyTrendChart(trendBox, summary.monthlyTrend || []);
+        }
+        var teamTblHost = byId('reports-team-table-host');
+        if (teamTblHost) {
+          global.MukesraDashboard.renderTeamAnalysisTable(teamTblHost, summary.teamRanking || [], {
+            onDrillDown: triggerDrillDownToDashboard_
+          });
+        }
+      }
+
+      renderPreviewTable_(report);
+    }
+
+    function loadReport() {
+      var api = global.MukesraAPI;
+      var statusHost = byId('reports-status-host');
+      if (!api) return Promise.resolve(null);
+      if (global.MukesraApp && typeof global.MukesraApp.getSelectedPeriodId === 'function') {
+        state.periodId = global.MukesraApp.getSelectedPeriodId() || '';
+      }
+      var seq = (state.loadSeq += 1);
+      if (statusHost) {
+        clearEl_(statusHost);
+        if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 2 });
+      }
+      return api.request('generateReport', buildQueryPayload_())
+        .then(function (res) {
+          if (seq !== state.loadSeq) return res;
+          if (statusHost) clearEl_(statusHost);
+          renderReport_((res && res.data) || {});
+          return res;
+        })
+        .catch(function (err) {
+          if (seq !== state.loadSeq) return null;
+          if (statusHost) {
+            clearEl_(statusHost);
+            if (global.MukesraLoading) {
+              global.MukesraLoading.renderErrorState(statusHost, {
+                message: (err && err.message) ? err.message : 'Gagal memuat laporan.',
+                onRetry: loadReport
+              });
+            }
+          }
+          return null;
+        });
+    }
+
+    function runCsvExport_(exportScope, btnEl) {
+      var api = global.MukesraAPI;
+      if (!api) return Promise.resolve(null);
+      var payload = Object.assign({}, buildQueryPayload_(), {
+        format: 'CSV',
+        exportScope: exportScope || 'NOMINATIVE'
+      });
+      var exec_ = function () {
+        return api.request('exportFilteredData', payload)
+          .then(function (res) {
+            var d = (res && res.data) || {};
+            downloadTextFile_(d.content || '', d.filename || 'laporan-damus.csv', d.mimeType || 'text/csv;charset=utf-8');
+            toast_('success', 'CSV berhasil diunduh (' + (d.rowCount || 0) + ' baris, tercatat di Audit Log).');
+            return res;
+          })
+          .catch(function (err) {
+            toast_('error', (err && err.message) ? err.message : 'Gagal mengekspor CSV.');
+            return null;
+          });
+      };
+      if (btnEl && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+        return global.MukesraForm.withButtonLoading(btnEl, 'Menyiapkan CSV...', exec_);
+      }
+      return exec_();
+    }
+
+    function buildPrintSheet_(printData) {
+      var host = byId('reports-print-sheet');
+      var d = doc_();
+      if (!host || !d) return;
+      clearEl_(host);
+
+      var kop = d.createElement('div');
+      kop.className = 'reports-print-kop';
+      var h2 = d.createElement('h2');
+      h2.textContent = 'Laporan Monitoring Administrasi Kepegawaian — Mukesra BRIN (Damus)';
+      kop.appendChild(h2);
+
+      var meta = d.createElement('div');
+      meta.className = 'reports-print-meta';
+      var pCtx = (printData && printData.periodContext) || {};
+      var userObj = (global.MukesraAuth && typeof global.MukesraAuth.getCurrentUser === 'function') ? global.MukesraAuth.getCurrentUser() : null;
+      [
+        'Periode: ' + (pCtx.label || 'Semua Periode'),
+        'Tanggal Cetak: ' + (printData.generatedAt || '-'),
+        'Dicetak Oleh: ' + ((userObj && userObj.nama) || printData.generatedBy || '-'),
+        'Total Baris: ' + (printData.rowCount || 0)
+      ].forEach(function (txt) {
+        var sp = d.createElement('span');
+        sp.textContent = txt;
+        meta.appendChild(sp);
+      });
+      kop.appendChild(meta);
+      host.appendChild(kop);
+
+      var kpi = (printData && printData.summary && printData.summary.kpi) || {};
+      var kpiP = d.createElement('p');
+      kpiP.style.fontSize = '0.8125rem';
+      kpiP.textContent = 'Ringkasan KPI (baris layanan): Total ' + (kpi.totalAll || 0)
+        + ' | Diunggah ' + (kpi.terverifikasi || 0)
+        + ' | Dalam Proses ' + (kpi.dalamProses || 0)
+        + ' | Perlu Perbaikan ' + (kpi.perluPerbaikan || 0)
+        + ' | Belum Ada ' + (kpi.belumDiverifikasi || 0)
+        + ' | Tidak Diterbitkan ' + (kpi.tidakBerlaku || 0)
+        + ' | Pegawai Unik ' + (kpi.uniqueNipCount || 0);
+      host.appendChild(kpiP);
+
+      var cols = (printData && Array.isArray(printData.columns)) ? printData.columns.slice(0, 12) : [];
+      var rows = (printData && Array.isArray(printData.rows)) ? printData.rows : [];
+      var tbl = d.createElement('table');
+      tbl.className = 'reports-print-table';
+      var thead = d.createElement('thead');
+      var hr = d.createElement('tr');
+      cols.forEach(function (c) {
+        var th = d.createElement('th');
+        th.textContent = c.label || c.key;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+
+      var tbody = d.createElement('tbody');
+      rows.forEach(function (r) {
+        var tr = d.createElement('tr');
+        cols.forEach(function (c) {
+          var td = d.createElement('td');
+          td.textContent = String(r[c.key] !== undefined && r[c.key] !== null ? r[c.key] : '-');
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      host.appendChild(tbl);
+    }
+
+    function runPrintPdf_(btnEl) {
+      var api = global.MukesraAPI;
+      if (!api) return Promise.resolve(null);
+      var payload = Object.assign({}, buildQueryPayload_(), {
+        format: 'PRINT_DATA',
+        exportScope: 'NOMINATIVE'
+      });
+      var exec_ = function () {
+        return api.request('exportFilteredData', payload)
+          .then(function (res) {
+            buildPrintSheet_((res && res.data) || {});
+            if (typeof global.print === 'function') {
+              global.print();
+            }
+            return res;
+          })
+          .catch(function (err) {
+            toast_('error', (err && err.message) ? err.message : 'Gagal menyiapkan tampilan cetak.');
+            return null;
+          });
+      };
+      if (btnEl && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+        return global.MukesraForm.withButtonLoading(btnEl, 'Menyiapkan Cetak...', exec_);
+      }
+      return exec_();
+    }
+
+    function bindEvents_() {
+      var backBtn = byId('reports-btn-back-dashboard');
+      if (backBtn) {
+        backBtn.addEventListener('click', function () {
+          if (global.MukesraRouter) global.MukesraRouter.navigate('dashboard');
+        });
+      }
+      var csvBtn = byId('reports-btn-export-csv');
+      if (csvBtn) csvBtn.addEventListener('click', function () { runCsvExport_('NOMINATIVE', csvBtn); });
+      var teamCsvBtn = byId('reports-btn-export-team-csv');
+      if (teamCsvBtn) teamCsvBtn.addEventListener('click', function () { runCsvExport_('TEAM_SUMMARY', teamCsvBtn); });
+      var printBtn = byId('reports-btn-print');
+      if (printBtn) printBtn.addEventListener('click', function () { runPrintPdf_(printBtn); });
+
+      var applyBtn = byId('reports-btn-apply');
+      if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+          readFilterControls_();
+          state.page = 1;
+          loadReport();
+        });
+      }
+      var clearBtn = byId('reports-btn-clear');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+          state.filters = {
+            processType: 'ALL',
+            derived_status: '',
+            record_status: '',
+            team_status: '',
+            team_scope: 'ANY',
+            team_codes: [],
+            search: ''
+          };
+          state.page = 1;
+          syncFilterControls_();
+          loadReport();
+        });
+      }
+      ['reports-filter-team-status', 'reports-filter-team-scope'].forEach(function (id) {
+        var el = byId(id);
+        if (el) el.addEventListener('change', readFilterControls_);
+      });
+    }
+
+    function mountInto_(container) {
+      var root = byId('reports-page-root');
+      if (!root || !container) return;
+      if (!state.homeParent) {
+        state.homeParent = root.parentNode;
+        state.homeNext = root.nextSibling;
+      }
+      clearEl_(container);
+      container.appendChild(root);
+      root.hidden = false;
+      syncFilterControls_();
+      loadReport();
+    }
+
+    function onPeriodChanged(periodId) {
+      state.periodId = periodId || '';
+      state.page = 1;
+      var root = byId('reports-page-root');
+      if (root && !root.hidden) {
+        loadReport();
+      }
+    }
+
+    function resetSessionState() {
+      state.lastReport = null;
+      state.periodId = '';
+      state.page = 1;
+      state.filters = {
+        processType: 'ALL',
+        derived_status: '',
+        record_status: '',
+        team_status: '',
+        team_scope: 'ANY',
+        team_codes: [],
+        search: ''
+      };
+      var root = byId('reports-page-root');
+      if (root) {
+        root.hidden = true;
+        if (state.homeParent && root.parentNode !== state.homeParent) {
+          try {
+            state.homeParent.insertBefore(root, state.homeNext);
+          } catch (e) {
+            state.homeParent.appendChild(root);
+          }
+        }
+      }
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      bindEvents_();
+      if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
+        global.MukesraRouter.registerRoute('reports', {
+          title: 'Laporan & Analisis',
+          groupLabel: 'Analisis & Histori',
+          phaseLabel: 'Fase 9 · Modul 9.5',
+          render: function (container) {
+            mountInto_(container);
+          }
+        });
+      }
+    }
+
+    global.MukesraReports = Object.freeze({
+      init: init,
+      loadReport: loadReport,
+      onPeriodChanged: onPeriodChanged,
+      exportCsv: runCsvExport_,
+      printReport: runPrintPdf_,
+      resetSessionState: resetSessionState,
+      getLastReport: function () { return state.lastReport; }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

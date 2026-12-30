@@ -79,7 +79,14 @@ function handleGetKpList_(context) {
   );
   var data = { items: result.items, provisional: MASTER_KP_PROVISIONAL_META_ };
   if (payload.includeKpi === true) {
-    data.kpi = computeDashboardKpiSummary_(readPayloadField_(payload, 'periodId', 'period_id'));
+    var kpPid = readPayloadField_(payload, 'periodId', 'period_id');
+    if (typeof computeUnifiedDashboardMetrics_ === 'function') {
+      var kpSum = computeUnifiedDashboardMetrics_({ periodId: kpPid || '' }, { useCache: payload.forceRefresh !== true, publicMode: false });
+      data.kpi = kpSum.kpi;
+      data.dashboardSummary = kpSum;
+    } else {
+      data.kpi = computeDashboardKpiSummary_(kpPid);
+    }
   }
   return createApiSuccessResponse(
     data,

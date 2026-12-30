@@ -1,0 +1,481 @@
+<script>
+  /**
+   * Komponen visualisasi & analitik reusable Fase 9 (Dashboard Utama & Laporan & Analisis).
+   * Menggunakan DOM murni (createElement + textContent; zero .innerHTML; zero kode hex).
+   */
+  (function (global) {
+    'use strict';
+
+    var COLLAPSE_PREF_KEY = 'mukesra.dashboardChartsCollapsed';
+
+    var TEAM_ORDER = [
+      { code: 'BMNP', label: 'BMNP', docLabel: 'Surat Bebas BMN' },
+      { code: 'INSPEKTORAT', label: 'Inspektorat', docLabel: 'Surat Bebas Temuan' },
+      { code: 'BPK', label: 'BPK', docLabel: 'Surat Bebas TGR' },
+      { code: 'PUSDATIN', label: 'Pusdatin', docLabel: 'Surat Bebas Laptop Sewa' },
+      { code: 'BKPUK', label: 'BKPUK', docLabel: 'Surat Bebas Sewa Kendaraan' },
+      { code: 'BAGIAN_GAJI', label: 'Bagian Gaji', docLabel: 'SKPP' }
+    ];
+
+    var SEGMENT_DEFS = [
+      { key: 'diunggah', statusCode: 'TERVERIFIKASI', label: 'Diunggah', cls: 'dash-seg--diunggah' },
+      { key: 'dalamProses', statusCode: 'DALAM_PROSES', label: 'Dalam Proses', cls: 'dash-seg--proses' },
+      { key: 'perluPerbaikan', statusCode: 'PERLU_PERBAIKAN', label: 'Perlu Perbaikan', cls: 'dash-seg--revisi' },
+      { key: 'belumAda', statusCode: 'BELUM_DIVERIFIKASI', label: 'Belum Ada', cls: 'dash-seg--belum' },
+      { key: 'tidakDiterbitkan', statusCode: 'TIDAK_BERLAKU', label: 'Tidak Diterbitkan', cls: 'dash-seg--tidak' }
+    ];
+
+    var SERVICE_DEFS = [
+      { key: 'PENSIUN', tabKey: 'pensiun', label: 'Master Pensiun' },
+      { key: 'MUTASI', tabKey: 'mutasi', label: 'Master Mutasi' },
+      { key: 'KP', tabKey: 'kp', label: 'Master KP' }
+    ];
+
+    var lastSummary = null;
+
+    function doc_() { return global.document || null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function isChartsCollapsed() {
+      try {
+        return Boolean(global.localStorage && global.localStorage.getItem(COLLAPSE_PREF_KEY) === 'true');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setChartsCollapsed(collapsed) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(COLLAPSE_PREF_KEY, collapsed ? 'true' : 'false');
+        }
+      } catch (e) {
+        // Abaikan jika localStorage tidak tersedia.
+      }
+    }
+
+    function renderStatusLegend_(parent) {
+      var d = doc_();
+      if (!d || !parent) return;
+      var wrap = d.createElement('div');
+      wrap.className = 'dash-legend';
+      SEGMENT_DEFS.forEach(function (seg) {
+        var item = d.createElement('span');
+        item.className = 'dash-legend__item';
+        var dot = d.createElement('span');
+        dot.className = 'dash-legend__dot ' + seg.cls;
+        dot.setAttribute('aria-hidden', 'true');
+        var txt = d.createElement('span');
+        txt.textContent = seg.label;
+        item.appendChild(dot);
+        item.appendChild(txt);
+        wrap.appendChild(item);
+      });
+      parent.appendChild(wrap);
+    }
+
+    /**
+     * Merender Grafik Stacked Bar 6 Tim (slot dokumen per tim = 6 x jumlah record).
+     * Klik segmen memicu options.onDrillDown({ teamCode, teamLabel, statusCode, statusLabel }).
+     */
+    function renderTeamStackedChart(container, byTeam, options) {
+      var d = doc_();
+      if (!container || !d) return;
+      var opts = options || {};
+      var map = (byTeam && typeof byTeam === 'object') ? byTeam : {};
+      var onDrill = typeof opts.onDrillDown === 'function' ? opts.onDrillDown : null;
+
+      clearEl_(container);
+
+      var head = d.createElement('div');
+      head.className = 'dash-visual-card__head';
+      var title = d.createElement('h4');
+      title.className = 'dash-visual-card__title';
+      title.textContent = opts.title || 'Progres 6 Tim (Slot Dokumen Tim)';
+      head.appendChild(title);
+      renderStatusLegend_(head);
+      container.appendChild(head);
+
+      var chart = d.createElement('div');
+      chart.className = 'dash-team-chart';
+      chart.setAttribute('role', 'region');
+      chart.setAttribute('aria-label', 'Grafik progres 6 tim');
+
+      TEAM_ORDER.forEach(function (tm) {
+        var stat = map[tm.code] || {
+          teamCode: tm.code,
+          teamLabel: tm.label,
+          docLabel: tm.docLabel,
+          total: 0,
+          diunggah: 0,
+          dalamProses: 0,
+          perluPerbaikan: 0,
+          belumAda: 0,
+          tidakDiterbitkan: 0,
+          completionPercent: 0
+        };
+        var row = d.createElement('div');
+        row.className = 'dash-team-row';
+        row.setAttribute('data-team-row', tm.code);
+
+        var lbl = d.createElement('div');
+        lbl.className = 'dash-team-row__label';
+        lbl.textContent = stat.teamLabel || tm.label;
+        lbl.title = (stat.teamLabel || tm.label) + ' — ' + (stat.docLabel || tm.docLabel);
+        row.appendChild(lbl);
+
+        var track = d.createElement('div');
+        track.className = 'dash-stacked-track';
+        var total = Number(stat.total) || 0;
+
+        if (total > 0) {
+          SEGMENT_DEFS.forEach(function (seg) {
+            var val = Number(stat[seg.key]) || 0;
+            if (val <= 0) return;
+            var pct = (val / total) * 100;
+            var segBtn = d.createElement('button');
+            segBtn.type = 'button';
+            segBtn.className = 'dash-stacked-seg ' + seg.cls;
+            segBtn.style.width = pct.toFixed(2) + '%';
+            segBtn.setAttribute('data-drill-team', tm.code);
+            segBtn.setAttribute('data-drill-status', seg.statusCode);
+            var tipText = (stat.teamLabel || tm.label) + ' — ' + seg.label + ': ' + val + ' dari ' + total + ' berkas (' + Math.round(pct) + '%)';
+            segBtn.title = tipText + (onDrill ? ' · Klik untuk filter tabel' : '');
+            segBtn.setAttribute('aria-label', tipText);
+            if (onDrill) {
+              segBtn.addEventListener('click', function () {
+                onDrill({
+                  kind: 'team_status',
+                  teamCode: tm.code,
+                  teamLabel: stat.teamLabel || tm.label,
+                  statusCode: seg.statusCode,
+                  statusLabel: seg.label,
+                  label: (stat.teamLabel || tm.label) + ' — ' + seg.label
+                });
+              });
+            }
+            track.appendChild(segBtn);
+          });
+        } else {
+          track.title = 'Belum ada slot berkas pada periode ini';
+        }
+        row.appendChild(track);
+
+        var right = d.createElement('div');
+        right.className = 'dash-team-row__stat';
+        right.textContent = (Number(stat.completionPercent) || 0) + '%';
+        right.title = 'Selesai (Diunggah + Tidak Diterbitkan): '
+          + ((Number(stat.diunggah) || 0) + (Number(stat.tidakDiterbitkan) || 0))
+          + ' / ' + total;
+        row.appendChild(right);
+
+        chart.appendChild(row);
+      });
+
+      container.appendChild(chart);
+    }
+
+    /**
+     * Merender perbandingan 3 layanan + sorotan perhatian cepat (chips drill-down).
+     */
+    function renderServiceComparisonChart(container, byProcess, attention, options) {
+      var d = doc_();
+      if (!container || !d) return;
+      var opts = options || {};
+      var pMap = (byProcess && typeof byProcess === 'object') ? byProcess : {};
+      var att = (attention && typeof attention === 'object') ? attention : {};
+      var onDrill = typeof opts.onDrillDown === 'function' ? opts.onDrillDown : null;
+
+      clearEl_(container);
+
+      var head = d.createElement('div');
+      head.className = 'dash-visual-card__head';
+      var title = d.createElement('h4');
+      title.className = 'dash-visual-card__title';
+      title.textContent = opts.title || 'Proporsi 3 Layanan';
+      head.appendChild(title);
+      container.appendChild(head);
+
+      var totalAll = SERVICE_DEFS.reduce(function (acc, sd) {
+        var s = pMap[sd.key];
+        return acc + (s ? (Number(s.total) || 0) : 0);
+      }, 0);
+
+      var list = d.createElement('div');
+      list.className = 'dash-service-bars';
+      SERVICE_DEFS.forEach(function (sd) {
+        var st = pMap[sd.key] || { total: 0, completionPercent: 0, terverifikasi: 0, tidakBerlaku: 0 };
+        var cnt = Number(st.total) || 0;
+        var share = totalAll > 0 ? Math.round((cnt / totalAll) * 100) : 0;
+        var compPct = Number(st.completionPercent) || 0;
+
+        var btn = d.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dash-service-btn';
+        btn.setAttribute('data-drill-service', sd.key);
+        btn.title = sd.label + ': ' + cnt + ' berkas (' + compPct + '% selesai)' + (onDrill ? ' · Klik untuk membuka tab' : '');
+
+        var top = d.createElement('div');
+        top.className = 'dash-service-btn__top';
+        var nameEl = d.createElement('strong');
+        nameEl.textContent = sd.label;
+        var metaEl = d.createElement('span');
+        metaEl.textContent = cnt + ' baris · ' + compPct + '% selesai';
+        top.appendChild(nameEl);
+        top.appendChild(metaEl);
+        btn.appendChild(top);
+
+        var trk = d.createElement('div');
+        trk.className = 'dash-service-btn__track';
+        var fill = d.createElement('span');
+        fill.className = 'dash-service-btn__fill';
+        fill.style.width = (cnt > 0 ? Math.max(share, 4) : 0) + '%';
+        trk.appendChild(fill);
+        btn.appendChild(trk);
+
+        if (onDrill) {
+          btn.addEventListener('click', function () {
+            onDrill({ kind: 'service', processType: sd.key, tabKey: sd.tabKey, label: sd.label });
+          });
+        }
+        list.appendChild(btn);
+      });
+      container.appendChild(list);
+
+      if (opts.showAttention !== false) {
+        var attBox = d.createElement('div');
+        attBox.className = 'dash-attention-box';
+        var attTitle = d.createElement('div');
+        attTitle.className = 'dash-visual-card__title';
+        attTitle.textContent = 'Perlu Perhatian Cepat';
+        attBox.appendChild(attTitle);
+
+        var chips = d.createElement('div');
+        chips.className = 'dash-attention-chips';
+        var chipSpecs = [
+          {
+            key: 'perlu_perbaikan',
+            label: 'Perlu Perbaikan: ' + (Number(att.perluPerbaikanRecords) || 0),
+            cls: 'dash-attention-chip dash-attention-chip--danger',
+            drill: { kind: 'derived_status', derivedStatus: 'PERLU_PERBAIKAN', label: 'Perlu Perbaikan' }
+          },
+          {
+            key: 'belum_ada',
+            label: 'Belum Ada: ' + (Number(att.belumDiverifikasiRecords) || 0),
+            cls: 'dash-attention-chip dash-attention-chip--warning',
+            drill: { kind: 'derived_status', derivedStatus: 'BELUM_DIVERIFIKASI', label: 'Belum Ada' }
+          },
+          {
+            key: 'siap_final',
+            label: 'Siap Final: ' + (Number(att.siapFinalRecords) || 0),
+            cls: 'dash-attention-chip dash-attention-chip--info',
+            drill: { kind: 'record_status', recordStatus: 'SIAP_FINAL', label: 'Siap Final' }
+          },
+          {
+            key: 'final',
+            label: 'Final / Terkunci: ' + (Number(att.finalRecords) || 0),
+            cls: 'dash-attention-chip dash-attention-chip--success',
+            drill: { kind: 'record_status', recordStatus: 'FINAL', label: 'Final / Terkunci' }
+          }
+        ];
+
+        chipSpecs.forEach(function (cs) {
+          var chip = d.createElement('button');
+          chip.type = 'button';
+          chip.className = cs.cls;
+          chip.setAttribute('data-attention-chip', cs.key);
+          chip.textContent = cs.label;
+          if (onDrill) {
+            chip.title = 'Klik untuk memfilter 3 tab: ' + cs.drill.label;
+            chip.addEventListener('click', function () {
+              onDrill(cs.drill);
+            });
+          }
+          chips.appendChild(chip);
+        });
+        attBox.appendChild(chips);
+        container.appendChild(attBox);
+      }
+    }
+
+    /**
+     * Merender Grafik Tren Bulanan kronologis.
+     */
+    function renderMonthlyTrendChart(container, monthlyTrend) {
+      var d = doc_();
+      if (!container || !d) return;
+      var series = Array.isArray(monthlyTrend) ? monthlyTrend : [];
+      clearEl_(container);
+
+      var title = d.createElement('h4');
+      title.className = 'dash-visual-card__title';
+      title.style.marginBottom = 'var(--space-2)';
+      title.textContent = 'Tren Progres Penyelesaian per Bulan TMT';
+      container.appendChild(title);
+
+      if (!series.length) {
+        var empty = d.createElement('p');
+        empty.className = 'ui-field__hint';
+        empty.textContent = 'Belum ada data tren bulanan pada filter periode ini.';
+        container.appendChild(empty);
+        return;
+      }
+
+      var list = d.createElement('div');
+      list.className = 'reports-trend-list';
+      series.forEach(function (pt) {
+        var row = d.createElement('div');
+        row.className = 'reports-trend-row';
+
+        var lbl = d.createElement('div');
+        lbl.textContent = pt.label || pt.periodId;
+        lbl.title = 'Pensiun: ' + (pt.pensiun || 0) + ', Mutasi: ' + (pt.mutasi || 0) + ', KP: ' + (pt.kp || 0);
+        row.appendChild(lbl);
+
+        var track = d.createElement('div');
+        track.className = 'reports-trend-track';
+        var fill = d.createElement('span');
+        fill.className = 'reports-trend-fill';
+        fill.style.width = (Number(pt.completionPercent) || 0) + '%';
+        track.appendChild(fill);
+        row.appendChild(track);
+
+        var val = d.createElement('div');
+        val.style.textAlign = 'right';
+        val.textContent = (Number(pt.completedRecords) || 0) + '/' + (Number(pt.totalRecords) || 0) + ' (' + (Number(pt.completionPercent) || 0) + '%)';
+        row.appendChild(val);
+
+        list.appendChild(row);
+      });
+      container.appendChild(list);
+    }
+
+    /**
+     * Merender Tabel Analisis Kinerja 6 Tim (angka eksak + % capaian + tertunda + peringkat).
+     */
+    function renderTeamAnalysisTable(container, teamRanking, options) {
+      var d = doc_();
+      if (!container || !d) return;
+      var list = Array.isArray(teamRanking) ? teamRanking : [];
+      var opts = options || {};
+      var onDrill = typeof opts.onDrillDown === 'function' ? opts.onDrillDown : null;
+
+      clearEl_(container);
+      var wrap = d.createElement('div');
+      wrap.className = 'ui-table-viewport';
+      wrap.style.minHeight = 'auto';
+      wrap.style.maxHeight = 'none';
+
+      var table = d.createElement('table');
+      table.className = opts.printClass || 'ui-table';
+      var thead = d.createElement('thead');
+      var hr = d.createElement('tr');
+      ['Peringkat', 'Tim Verifikator', 'Dokumen', 'Diunggah', 'Dalam Proses', 'Perlu Perbaikan', 'Belum Ada', 'Tidak Diterbitkan', 'Tertunda', '% Capaian'].forEach(function (h) {
+        var th = d.createElement('th');
+        th.setAttribute('scope', 'col');
+        th.textContent = h;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+
+      var tbody = d.createElement('tbody');
+      list.forEach(function (item) {
+        var tr = d.createElement('tr');
+        [
+          '#' + (item.rank || '-'),
+          item.teamLabel || item.teamCode,
+          item.docLabel || '-',
+          String(item.diunggah || 0),
+          String(item.dalamProses || 0),
+          String(item.perluPerbaikan || 0),
+          String(item.belumAda || 0),
+          String(item.tidakDiterbitkan || 0),
+          String(item.pendingCount || 0),
+          (Number(item.completionPercent) || 0) + '%'
+        ].forEach(function (val, ci) {
+          var td = d.createElement('td');
+          if (ci === 6 && onDrill && Number(item.belumAda) > 0) {
+            var btn = d.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+            btn.textContent = val;
+            btn.title = 'Drill-down ' + item.teamLabel + ' — Belum Ada';
+            btn.addEventListener('click', function () {
+              onDrill({
+                kind: 'team_status',
+                teamCode: item.teamCode,
+                teamLabel: item.teamLabel,
+                statusCode: 'BELUM_DIVERIFIKASI',
+                statusLabel: 'Belum Ada',
+                label: item.teamLabel + ' — Belum Ada'
+              });
+            });
+            td.appendChild(btn);
+          } else {
+            td.textContent = val;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      container.appendChild(wrap);
+    }
+
+    /**
+     * Memperbarui seluruh blok visual Baris 2 di Dashboard Utama.
+     */
+    function renderExecutiveVisualRow(summaryData, options) {
+      lastSummary = summaryData || null;
+      var opts = options || {};
+      var teamBox = opts.teamContainer || (doc_() ? doc_().getElementById('dash-visual-team-chart') : null);
+      var serviceBox = opts.serviceContainer || (doc_() ? doc_().getElementById('dash-visual-service-panel') : null);
+      var periodLabelEl = doc_() ? doc_().getElementById('dash-visual-period-label') : null;
+
+      if (periodLabelEl) {
+        var ctx = (summaryData && summaryData.periodContext) || {};
+        periodLabelEl.textContent = ctx.label ? ('Periode: ' + ctx.label) : 'Periode: Semua Periode';
+      }
+
+      if (teamBox) {
+        renderTeamStackedChart(teamBox, (summaryData && summaryData.byTeam) || {}, {
+          title: 'Progres 6 Tim (Slot Dokumen Tim)',
+          onDrillDown: opts.onDrillDown
+        });
+      }
+      if (serviceBox) {
+        renderServiceComparisonChart(
+          serviceBox,
+          (summaryData && summaryData.byProcess) || {},
+          (summaryData && summaryData.attention) || {},
+          {
+            title: 'Proporsi 3 Layanan',
+            showAttention: true,
+            onDrillDown: opts.onDrillDown
+          }
+        );
+      }
+    }
+
+    function resetSessionState() {
+      lastSummary = null;
+    }
+
+    global.MukesraDashboard = Object.freeze({
+      TEAM_ORDER: TEAM_ORDER,
+      SEGMENT_DEFS: SEGMENT_DEFS,
+      SERVICE_DEFS: SERVICE_DEFS,
+      isChartsCollapsed: isChartsCollapsed,
+      setChartsCollapsed: setChartsCollapsed,
+      renderTeamStackedChart: renderTeamStackedChart,
+      renderServiceComparisonChart: renderServiceComparisonChart,
+      renderMonthlyTrendChart: renderMonthlyTrendChart,
+      renderTeamAnalysisTable: renderTeamAnalysisTable,
+      renderExecutiveVisualRow: renderExecutiveVisualRow,
+      getLastSummary: function () { return lastSummary; },
+      resetSessionState: resetSessionState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

@@ -20,13 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 8 — Period & History **`COMPLETED`** (`4/4` modul `8.1`–`8.4 COMPLETED`, 30 Des 2026; **`278/278`** mock `PASS`, flatten **`78` file**, **`clasp push --force` `78` file** ke GAS DEV `14.51.19` & uji manual DEV disetujui) · Fase 0–8 `COMPLETED`
+- **Current Phase**: Fase 9 — Dashboard & Reporting **`IMPLEMENTED`** (`5/5` modul `9.1`–`9.5 IMPLEMENTED`, 30 Des 2026; **`283/283`** mock `PASS`, flatten **`89` file** di `dist/`; menunggu persetujuan `clasp push` & uji manual DEV) · Fase 0–8 `COMPLETED`
 - **Modul Selesai (`44/60` — `COMPLETED`)**: Fase 0–8 (`0.1`–`8.4`).
-- **Modul Sedang Berjalan (`0/60` — `IMPLEMENTED`)**: Tidak ada.
-- **Modul Belum Dikerjakan (`16/60` — `NOT_STARTED`)**: Fase 9 (`9.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Fase 8 (`8.1`–`8.4`) Period & History + Deteksi Otomatis, `Periode Rekonsiliasi` 3 Tab, `Rentang Kustom` Lintas Tahun, Edit/Hapus Aman, & Scoping Period Switcher (`COMPLETED`, 30 Des 2026)** — `Period_Service.gs` (`detectedOptions`, `activateWorkPeriod` 1-klik, `MONTH`/`QUARTER`/`SEMESTER`/`YEAR`/`ALL`/`CUSTOM` zero-migration via `CONFIG` `PERIOD_SCOPE::*`, `updatePeriod`, `deletePeriod` aman + alasan Super Admin, `getPeriodAuditLogs`, `bulkCreatePeriods`, `repairPeriodLabels`/`repairPeriodLabelsDev()`), `Period_CarryForward.gs`, `Period_Snapshot.gs` (+ fix `exactDataPeriod` anti *double-counting*), `Period_Analytics.gs` (`CUSTOM` lintas tahun), `Styles_Period.html`, `Page_Period.html`, `Script_Period.html`, scoping `Period Switcher` hanya di Dashboard/Laporan, default Dashboard = `Periode Kerja Aktif`, & `docs/BUKU_SAKU_PERIODE.md`.
-- **Next Module**: **Fase 9 — Dashboard & Reporting (`9.1`–`9.5`)**.
-- **Git**: Branch `main`; checkpoint **Fase 8** ter-commit lokal (belum di-`git push`). Kode **`78` file** sudah ter-push via `clasp push --force` ke GAS DEV (`14.51.19`).
+- **Modul Sedang Berjalan (`5/60` — `IMPLEMENTED`)**: Fase 9 (`9.1`–`9.5`).
+- **Modul Belum Dikerjakan (`11/60` — `NOT_STARTED`)**: Fase 10 (`10.1`) s.d. Fase 11 (`11.8`).
+- **Last Completed Module**: **Fase 8 (`8.1`–`8.4`) Period & History (`COMPLETED`, 30 Des 2026)** · **Latest Implemented**: **Fase 9 (`9.1`–`9.5`) Dashboard & Reporting (`IMPLEMENTED`, 30 Des 2026)** — `Dashboard_Aggregation.gs`, `Dashboard_Metrics.gs`, `Dashboard_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Report_Service.gs`, `Styles_Dashboard.html`, `Page_Dashboard.html`, `Script_Dashboard.html`, `Page_Reports.html`, `Script_Reports.html`, `Component_Navbar.html` (`<optgroup>` + `Rentang Kustom...`), `Component_Table.html` (`applyFilters`/`onClearFilters`), `DB_Repository.gs` (cache metrik terversi), `App_Router.gs` (validasi `periodId` fleksibel), `Script_App.html` (layout 3 baris kompak + drill-down lintas 3 tab + hook export backend), `Index.html`.
+- **Next Module**: Uji manual DEV & penutupan **Fase 9 (`9.1`–`9.5`)**, lalu **Fase 10 — Notification & Audit (`10.1`–`10.3`)**.
+- **Git**: Branch `main`; perubahan **Fase 9** masih lokal (belum di-`clasp push` maupun `git push`).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 
@@ -225,6 +225,6 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 8. Next Action & Resume Instruction
 
-- **Next Action**: Fase 0–7 (`40/60` modul) sudah **`COMPLETED`** dan ter-commit. Lanjutkan pengembangan ke **Fase 8 — Period & History (`8.1`–`8.4`)**: manajemen periode bulanan berbasis Bulan TMT, *carry forward* proses belum `FINAL`, snapshot & penguncian periode, serta analisis lintas periode. (Opsional sebelum mulai Fase 8: persetujuan `clasp push --force` untuk menyinkronkan `71` file terbaru di `D:\MUKESRA\dist` ke GAS DEV.)
-- **Prompt Singkat untuk Sesi Baru (Mulai Fase 8)**:
-  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Fase 7 (`7.1`–`7.6`) sudah `COMPLETED`. Mulai implementasi **Fase 8 — Period & History (`8.1`–`8.4`)** secara bertahap dengan tetap menjaga kompatibilitas Fase 1–7, `CacheService` + `data_version`, dan RBAC.
+- **Next Action**: Fase 9 (`9.1`–`9.5`) telah **`IMPLEMENTED`** secara lokal (`283/283 PASS`, flatten `89` file di `D:\MUKESRA\dist`). Setelah persetujuan pengguna, lakukan `clasp push --force` ke GAS DEV untuk pengujian manual 6 skenario (KPI, grafik 6 tim 1280/1440px, drill-down & reset, export CSV UTF-8/cetak PDF/`AUDIT_LOG`, incognito publik, & `OPEN-05-SLA`), lalu commit dan lanjut ke **Fase 10 — Notification & Audit (`10.1`–`10.3`)**.
+- **Prompt Singkat untuk Sesi Baru**:
+  > Lanjutkan Dashboard Mukesra BRIN berdasarkan `docs/HANDOFF.md` & `docs/PROGRESS.md`. Fase 9 (`9.1`–`9.5`) telah `IMPLEMENTED` (`283/283 PASS`, `89` file). Tinjau hasil uji manual Fase 9 atau lanjutkan ke **Fase 10 — Notification & Audit (`10.1`–`10.3`)**.

@@ -54,10 +54,19 @@
   (function (global) {
     'use strict';
 
+    var CUSTOM_RANGE_OPTION_VALUE = '__CUSTOM_RANGE__';
+    var MONTHS_ID = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    var Q_RANGES = ['Jan – Mar', 'Apr – Jun', 'Jul – Sep', 'Okt – Des'];
+
     var state = {
       initialized: false,
       activePeriod: null,
       periodOptions: [],
+      selectedPeriodId: '',
+      customRangeOption: null,
       unreadCount: 0,
       onMenuToggle: null,
       onPeriodChange: null,
@@ -180,12 +189,140 @@
       var select = byId('navbar-period-select');
       if (select) {
         if (state.activePeriod && state.activePeriod.periodId && state.activePeriod.periodId !== 'ALL') {
+          state.selectedPeriodId = state.activePeriod.periodId;
           select.value = state.activePeriod.periodId;
         } else {
+          state.selectedPeriodId = '';
           select.value = '';
         }
       }
       syncPeriodBadgeVisibility_();
+    }
+
+    function appendPeriodOption_(parent, value, label) {
+      var d = global.document;
+      if (!d || !parent) return null;
+      var opt = d.createElement('option');
+      opt.value = value;
+      opt.textContent = label;
+      parent.appendChild(opt);
+      return opt;
+    }
+
+    function formatPeriodOptionLabel_(p) {
+      var st = String(p.periodStatus || '').toUpperCase();
+      var stLbl = st === 'AKTIF' ? 'Aktif'
+        : (st === 'DITUTUP' ? 'Terkunci'
+          : (st === 'ARSIP' ? 'Arsip'
+            : (st === 'DIBUKA_KEMBALI' ? 'Dibuka Kembali'
+              : (st === 'CUSTOM' ? 'Kustom' : (p.statusLabel || '')))));
+      var base = p.label || p.periodId;
+      return stLbl && base.indexOf(stLbl) === -1 ? (base + ' · ' + stLbl) : base;
+    }
+
+    function buildGroupedPeriodList_(periods) {
+      var groups = { active: null, years: [], semesters: [], quarters: [], months: [], others: [] };
+      var seenIds = {};
+      var monthIdSet = {};
+      var list = Array.isArray(periods) ? periods : [];
+      var i;
+      for (i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (!p || !p.periodId) continue;
+        var pid = String(p.periodId);
+        if (seenIds[pid]) continue;
+        seenIds[pid] = true;
+        var st = String(p.periodStatus || '').toUpperCase();
+        var scope = String(p.scopeType || '').toUpperCase();
+        if (st === 'AKTIF' && !groups.active) {
+          groups.active = p;
+        }
+        if (/^PRD-\d{4}-(0[1-9]|1[0-2])$/.test(pid)) {
+          monthIdSet[pid] = true;
+          groups.months.push(p);
+        } else if (scope === 'YEAR' || /^PRD-\d{4}-ALL$/.test(pid)) {
+          groups.years.push(p);
+        } else if (scope === 'SEMESTER' || /^PRD-\d{4}-S[1-2]$/.test(pid)) {
+          groups.semesters.push(p);
+        } else if (scope === 'QUARTER' || /^PRD-\d{4}-Q[1-4]$/.test(pid)) {
+          groups.quarters.push(p);
+        } else if (pid !== 'PRD-ALL' && pid !== 'ALL') {
+          groups.others.push(p);
+        }
+        if (Array.isArray(p.coveredPeriodIds)) {
+          for (var c = 0; c < p.coveredPeriodIds.length; c++) {
+            var cid = String(p.coveredPeriodIds[c] || '');
+            if (/^PRD-\d{4}-(0[1-9]|1[0-2])$/.test(cid)) monthIdSet[cid] = true;
+          }
+        }
+      }
+
+      // Derivasi opsi Tahunan/Semester/Triwulan otomatis dari bulan TMT yang tersedia.
+      var mIds = Object.keys(monthIdSet).sort().reverse();
+      var yMap = {};
+      var sMap = {};
+      var qMap = {};
+      for (i = 0; i < mIds.length; i++) {
+        var mm = mIds[i].match(/^PRD-(\d{4})-(0[1-9]|1[0-2])$/);
+        if (!mm) continue;
+        var y = Number(mm[1]);
+        var m = Number(mm[2]);
+        var qn = Math.ceil(m / 3);
+        var sn = m <= 6 ? 1 : 2;
+        yMap[y] = true;
+        sMap[y + '-S' + sn] = { year: y, sn: sn };
+        qMap[y + '-Q' + qn] = { year: y, qn: qn };
+        if (!seenIds[mIds[i]]) {
+          seenIds[mIds[i]] = true;
+          groups.months.push({
+            periodId: mIds[i],
+            scopeType: 'MONTH',
+            year: y,
+            month: m,
+            label: MONTHS_ID[m - 1] + ' ' + y
+          });
+        }
+      }
+
+      Object.keys(yMap).map(Number).sort(function (a, b) { return b - a; }).forEach(function (yv) {
+        var id = 'PRD-' + yv + '-ALL';
+        if (!seenIds[id]) {
+          seenIds[id] = true;
+          groups.years.push({ periodId: id, scopeType: 'YEAR', year: yv, label: 'Tahun ' + yv });
+        }
+      });
+      Object.keys(sMap).sort().reverse().forEach(function (sk) {
+        var obj = sMap[sk];
+        var id = 'PRD-' + obj.year + '-S' + obj.sn;
+        if (!seenIds[id]) {
+          seenIds[id] = true;
+          groups.semesters.push({
+            periodId: id,
+            scopeType: 'SEMESTER',
+            year: obj.year,
+            label: 'Semester ' + obj.sn + ' ' + obj.year + ' (' + (obj.sn === 1 ? 'Jan – Jun' : 'Jul – Des') + ')'
+          });
+        }
+      });
+      Object.keys(qMap).sort().reverse().forEach(function (qk) {
+        var obj = qMap[qk];
+        var id = 'PRD-' + obj.year + '-Q' + obj.qn;
+        if (!seenIds[id]) {
+          seenIds[id] = true;
+          groups.quarters.push({
+            periodId: id,
+            scopeType: 'QUARTER',
+            year: obj.year,
+            label: 'Triwulan ' + obj.qn + ' ' + obj.year + ' (' + Q_RANGES[obj.qn - 1] + ')'
+          });
+        }
+      });
+
+      groups.months.sort(function (a, b) { return String(b.periodId).localeCompare(String(a.periodId)); });
+      groups.quarters.sort(function (a, b) { return String(b.periodId).localeCompare(String(a.periodId)); });
+      groups.semesters.sort(function (a, b) { return String(b.periodId).localeCompare(String(a.periodId)); });
+      groups.years.sort(function (a, b) { return String(b.periodId).localeCompare(String(a.periodId)); });
+      return groups;
     }
 
     function setPeriodOptions(periods, selectedPeriodId, options) {
@@ -204,32 +341,207 @@
         syncPeriodBadgeVisibility_();
         return;
       }
+
+      var grouped = buildGroupedPeriodList_(state.periodOptions);
+      var renderedIds = {};
+      var addOpt_ = function (parent, pObj) {
+        if (!pObj || !pObj.periodId || renderedIds[pObj.periodId]) return;
+        renderedIds[pObj.periodId] = true;
+        appendPeriodOption_(parent, pObj.periodId, formatPeriodOptionLabel_(pObj));
+      };
+
+      if (grouped.active) {
+        addOpt_(select, grouped.active);
+      }
       if (includeAll) {
-        var optAll = global.document.createElement('option');
-        optAll.value = '';
-        optAll.textContent = 'Semua Periode';
-        select.appendChild(optAll);
+        appendPeriodOption_(select, '', 'Semua Periode');
       }
-      for (var i = 0; i < state.periodOptions.length; i++) {
-        var p = state.periodOptions[i];
-        if (!p || !p.periodId) {
-          continue;
-        }
-        var opt = global.document.createElement('option');
-        opt.value = p.periodId;
-        var st = String(p.periodStatus || '').toUpperCase();
-        var stLbl = st === 'AKTIF' ? 'Aktif'
-          : (st === 'DITUTUP' ? 'Terkunci'
-            : (st === 'ARSIP' ? 'Arsip'
-              : (st === 'DIBUKA_KEMBALI' ? 'Dibuka Kembali' : (p.statusLabel || st))));
-        opt.textContent = (p.label || p.periodId) + (stLbl ? (' · ' + stLbl) : '');
-        select.appendChild(opt);
+      if (state.customRangeOption && state.customRangeOption.periodId && !renderedIds[state.customRangeOption.periodId]) {
+        var cGroup = global.document.createElement('optgroup');
+        cGroup.label = 'Rentang Kustom Aktif';
+        addOpt_(cGroup, state.customRangeOption);
+        select.appendChild(cGroup);
       }
-      select.hidden = state.periodOptions.length === 0;
+
+      var addGroup_ = function (label, items) {
+        var filtered = items.filter(function (it) { return it && it.periodId && !renderedIds[it.periodId]; });
+        if (!filtered.length) return;
+        var og = global.document.createElement('optgroup');
+        og.label = label;
+        filtered.forEach(function (it) { addOpt_(og, it); });
+        select.appendChild(og);
+      };
+
+      addGroup_('Rentang Lainnya', grouped.others);
+      addGroup_('Tahunan', grouped.years);
+      addGroup_('Semester', grouped.semesters);
+      addGroup_('Triwulan', grouped.quarters);
+      addGroup_('Bulanan', grouped.months);
+
+      if (opts.includeCustomRange !== false) {
+        appendPeriodOption_(select, CUSTOM_RANGE_OPTION_VALUE, 'Rentang Kustom (Dari – Sampai)...');
+      }
+
+      select.hidden = false;
       if (selectedPeriodId !== undefined && selectedPeriodId !== null) {
-        select.value = String(selectedPeriodId);
+        state.selectedPeriodId = String(selectedPeriodId);
+        select.value = state.selectedPeriodId;
       }
       syncPeriodBadgeVisibility_();
+    }
+
+    function openCustomRangeDialog_(prevPeriodId, prevPeriodObj) {
+      var d = global.document;
+      var modal = global.MukesraModal;
+      var select = byId('navbar-period-select');
+      // Segera kembalikan dropdown ke periode sebelumnya agar tutup/batal tidak pernah mengubah periode aktif.
+      if (select) {
+        select.value = prevPeriodId || '';
+      }
+      if (!d || !modal || typeof modal.open !== 'function') {
+        return;
+      }
+
+      var curYear = new Date().getFullYear();
+      var yearMin = curYear - 5;
+      var yearMax = curYear + 3;
+      if (state.periodOptions && state.periodOptions.length) {
+        state.periodOptions.forEach(function (p) {
+          var y = Number(p.year);
+          if (y > 1900 && y < yearMin) yearMin = y;
+          if (y > yearMax && y < 2100) yearMax = y;
+        });
+      }
+
+      var body = d.createElement('div');
+      var hint = d.createElement('p');
+      hint.className = 'ui-field__hint';
+      hint.textContent = 'Pilih rentang bulan awal hingga bulan akhir (mendukung lintas tahun).';
+      body.appendChild(hint);
+
+      var grid = d.createElement('div');
+      grid.className = 'navbar-custom-range-grid';
+
+      var makeMonthYearPicker_ = function (idPrefix, labelText, defYear, defMonth) {
+        var wrap = d.createElement('div');
+        wrap.className = 'ui-field';
+        var lbl = d.createElement('label');
+        lbl.className = 'ui-label';
+        lbl.textContent = labelText;
+        wrap.appendChild(lbl);
+
+        var row = d.createElement('div');
+        row.style.display = 'grid';
+        row.style.gridTemplateColumns = '1.4fr 1fr';
+        row.style.gap = '0.5rem';
+
+        var mSel = d.createElement('select');
+        mSel.id = idPrefix + '-month';
+        mSel.className = 'ui-select';
+        MONTHS_ID.forEach(function (nm, idx) {
+          var o = d.createElement('option');
+          o.value = String(idx + 1);
+          o.textContent = nm;
+          mSel.appendChild(o);
+        });
+        mSel.value = String(defMonth);
+
+        var ySel = d.createElement('select');
+        ySel.id = idPrefix + '-year';
+        ySel.className = 'ui-select';
+        for (var y = yearMax; y >= yearMin; y--) {
+          var yo = d.createElement('option');
+          yo.value = String(y);
+          yo.textContent = String(y);
+          ySel.appendChild(yo);
+        }
+        ySel.value = String(defYear);
+
+        row.appendChild(mSel);
+        row.appendChild(ySel);
+        wrap.appendChild(row);
+        return { wrap: wrap, mSel: mSel, ySel: ySel };
+      };
+
+      var defStartY = (prevPeriodObj && Number(prevPeriodObj.year)) || curYear;
+      var defStartM = (prevPeriodObj && Number(prevPeriodObj.startMonth || prevPeriodObj.month)) || 1;
+      var defEndY = (prevPeriodObj && Number(prevPeriodObj.endYear || prevPeriodObj.year)) || defStartY;
+      var defEndM = (prevPeriodObj && Number(prevPeriodObj.endMonth || prevPeriodObj.month)) || defStartM;
+      var customMatch = String(prevPeriodId || '').match(/^PRD-(\d{4})(0[1-9]|1[0-2])-(\d{4})(0[1-9]|1[0-2])$/);
+      if (customMatch) {
+        defStartY = Number(customMatch[1]);
+        defStartM = Number(customMatch[2]);
+        defEndY = Number(customMatch[3]);
+        defEndM = Number(customMatch[4]);
+      }
+
+      var fromPicker = makeMonthYearPicker_('navbar-range-from', 'Dari Bulan / Tahun', defStartY, defStartM);
+      var toPicker = makeMonthYearPicker_('navbar-range-to', 'Sampai Bulan / Tahun', defEndY, defEndM);
+      grid.appendChild(fromPicker.wrap);
+      grid.appendChild(toPicker.wrap);
+      body.appendChild(grid);
+
+      var errEl = d.createElement('div');
+      errEl.id = 'navbar-custom-range-error';
+      errEl.className = 'navbar-custom-range-error';
+      errEl.setAttribute('role', 'alert');
+      errEl.hidden = true;
+      body.appendChild(errEl);
+
+      modal.open({
+        title: 'Pilih Rentang Periode Kustom',
+        description: 'Filter Dashboard Utama & Laporan & Analisis untuk rentang bulan tertentu.',
+        contentEl: body,
+        confirmLabel: 'Terapkan Rentang',
+        cancelLabel: 'Batal',
+        onCancel: function () {
+          if (select) select.value = prevPeriodId || '';
+        },
+        onConfirm: function () {
+          var sy = Number(fromPicker.ySel.value);
+          var sm = Number(fromPicker.mSel.value);
+          var ey = Number(toPicker.ySel.value);
+          var em = Number(toPicker.mSel.value);
+          if (sy * 12 + sm > ey * 12 + em) {
+            errEl.textContent = 'Bulan "Sampai" tidak boleh lebih awal dari bulan "Dari".';
+            errEl.hidden = false;
+            return false;
+          }
+          var totalMonths = (ey - sy) * 12 + (em - sm) + 1;
+          if (totalMonths > 120) {
+            errEl.textContent = 'Rentang kustom maksimal 120 bulan (10 tahun).';
+            errEl.hidden = false;
+            return false;
+          }
+          errEl.hidden = true;
+          var pad2 = function (n) { return n < 10 ? ('0' + n) : String(n); };
+          var customId = 'PRD-' + sy + pad2(sm) + '-' + ey + pad2(em);
+          var shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+          var customLabel = (sy === ey && sm === em)
+            ? (MONTHS_ID[sm - 1] + ' ' + sy)
+            : (shortMonths[sm - 1] + ' ' + sy + ' – ' + shortMonths[em - 1] + ' ' + ey);
+          var customObj = {
+            periodId: customId,
+            scopeType: 'CUSTOM',
+            year: sy,
+            endYear: ey,
+            month: sm,
+            startMonth: sm,
+            endMonth: em,
+            label: customLabel,
+            periodStatus: 'CUSTOM',
+            statusLabel: 'Kustom'
+          };
+          state.customRangeOption = customObj;
+          state.selectedPeriodId = customId;
+          setPeriodOptions(state.periodOptions, customId);
+          setActivePeriod(customObj);
+          if (typeof state.onPeriodChange === 'function') {
+            state.onPeriodChange(customId, customObj);
+          }
+          return true;
+        }
+      });
     }
 
     function setUnreadNotifications(count) {
@@ -308,13 +620,31 @@
       if (periodSelect) {
         periodSelect.addEventListener('change', function () {
           var selectedId = periodSelect.value;
+          if (selectedId === CUSTOM_RANGE_OPTION_VALUE) {
+            openCustomRangeDialog_(state.selectedPeriodId || '', state.activePeriod);
+            return;
+          }
           var found = null;
-          for (var i = 0; i < state.periodOptions.length; i++) {
-            if (state.periodOptions[i].periodId === selectedId) {
-              found = state.periodOptions[i];
-              break;
+          if (state.customRangeOption && state.customRangeOption.periodId === selectedId) {
+            found = state.customRangeOption;
+          } else {
+            var groupedNow = buildGroupedPeriodList_(state.periodOptions);
+            var candidates = [].concat(
+              groupedNow.active ? [groupedNow.active] : [],
+              groupedNow.others,
+              groupedNow.years,
+              groupedNow.semesters,
+              groupedNow.quarters,
+              groupedNow.months
+            );
+            for (var i = 0; i < candidates.length; i++) {
+              if (candidates[i].periodId === selectedId) {
+                found = candidates[i];
+                break;
+              }
             }
           }
+          state.selectedPeriodId = selectedId || '';
           if (found) {
             setActivePeriod(found);
           } else {

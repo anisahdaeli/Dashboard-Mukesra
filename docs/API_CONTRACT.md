@@ -261,3 +261,20 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
   - `getPensiunList`/`getMutasiList`/`getKPList` meneruskan `periodId` ke `computeDashboardKpiSummary_(periodId)`.
   - `getPublicMonitoringDashboard` memfilter KPI sesuai `periodId` dan menyertakan `availablePeriods[]` non-sensitif.
   - `getPegawaiDetail` menyertakan `periodMatrix[]` untuk tab `Riwayat Periode` di modal `Detail Pegawai 360°`.
+
+---
+
+## Pembaruan Kontrak API Fase 9 — Dashboard & Reporting (`IMPLEMENTED`, 2026-12-30)
+
+- **Validasi `periodId` Fleksibel di Gateway (`App_Router.gs`)**: `ROUTER_PERIOD_ID_PATTERN_` diperluas untuk menerima `PRD-ALL`, `PRD-YYYY-MM`, `PRD-YYYY-Q1..Q4`, `PRD-YYYY-S1..S2`, `PRD-YYYY-ALL`, dan `PRD-YYYYMM-YYYYMM` (Rentang Kustom lintas tahun).
+
+| Action | Input Utama | Output `data` | Role Diizinkan |
+| --- | --- | --- | --- |
+| `getDashboardSummary` | `{ periodId?, rangeType?, year?, value?, startPeriodId?, endPeriodId?, processType?, search?, filters?, useActiveDefault?, forceRefresh? }` | `{ unitLabel, periodContext, activePeriod, periodSwitcherGroups, kpi (termasuk uniqueNipCount, completionPercent, lockStatus), byProcess, byTeam, teamRanking[], attention, monthlyTrend[], sla }` *(basis satuan KPI = baris layanan/pegawai; `sla.enabled=false` default menunggu `OPEN-05-SLA`)* | Semua terautentikasi (`DASHBOARD:VIEW`) |
+| `getTeamProgress` | Sama dengan `getDashboardSummary` | `{ periodContext, byTeam, teamRanking[], attention }` | Semua terautentikasi (`DASHBOARD:VIEW`) |
+| `getTrendAnalytics` | Sama dengan `getDashboardSummary` | `{ periodContext, byProcess, monthlyTrend[] }` | Semua terautentikasi (`DASHBOARD:VIEW`) |
+| `getPublicDashboardSummary` | Sama dengan `getDashboardSummary` | Ringkasan agregat **zero-PII** (`uniqueNipCount=0`, tanpa NIP/nama/No. HP/tautan Drive/catatan internal) | Publik (`requiresAuth: false`) |
+| `generateReport` | `{ periodId?, processType?, search?, filters?, sortBy?, sortDir?, page?, pageSize?, forceRefresh? }` | `{ reportMeta (columnScope, redactedFields), summary, columns[], rows[], pagination }` *(ADMIN/SUPER_ADMIN/TIM_MUKESRA lengkap; VERIFIKATOR tanpa `no_hp`, URL/ID Drive, & catatan 5 tim lain)* | Semua terautentikasi (`REPORTS:VIEW`) |
+| `exportFilteredData` | `{ periodId?, processType?, search?, filters?, format: 'CSV\|PRINT_DATA', exportScope: 'NOMINATIVE\|TEAM_SUMMARY', forceRefresh? }` | `CSV`: `{ format, exportScope, filename, mimeType: 'text/csv;charset=utf-8', rowCount, columnScope, periodContext, content (UTF-8 BOM + anti formula injection + Plain Text ="NIP") }`; `PRINT_DATA`: `{ ..., summary, columns, rows }`. **Wajib tercatat di `AUDIT_LOG` (`action_type: 'EXPORT'`)** | Semua terautentikasi (`REPORTS:EXPORT`) |
+
+- **Integrasi Endpoint Eksisting**: `getPensiunList`/`getMutasiList`/`getKPList` (`includeKpi: true`) dan `getPublicMonitoringDashboard` turut mengembalikan `dashboardSummary` dari `computeUnifiedDashboardMetrics_()` (single source of truth).

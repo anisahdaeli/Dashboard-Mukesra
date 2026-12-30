@@ -1219,6 +1219,51 @@ function dbWritePublicCache(subKey, valueObj, ttlSeconds) {
 }
 
 /**
+ * Membaca entri cache agregasi/metrik yang terikat pada versi data global (invalidasi O(1) saat data_version berubah).
+ * @param {string} namespace Ruang nama cache (mis. 'DASH_METRICS').
+ * @param {string} subKey Kunci query ter-normalisasi.
+ * @return {?Object}
+ */
+function dbReadVersionedMetricsCache(namespace, subKey) {
+  var cache = getScriptCacheSafe_();
+  if (!cache || !namespace || !subKey) return null;
+  var ns = String(namespace).replace(/[^A-Za-z0-9_]/g, '').substring(0, 24);
+  var keyTail = String(subKey).substring(0, 140);
+  var fullKey = 'MET_' + ns + '_' + getAppEnvironment() + '_' + getGlobalDataVersion_() + '_' + keyTail;
+  try {
+    var raw = cache.get(fullKey);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Menyimpan entri cache agregasi/metrik yang terikat pada versi data global.
+ * @param {string} namespace Ruang nama cache (mis. 'DASH_METRICS').
+ * @param {string} subKey Kunci query ter-normalisasi.
+ * @param {Object} payloadObj Objek JSON serializable.
+ * @param {number=} ttlSeconds Default 180 detik.
+ */
+function dbWriteVersionedMetricsCache(namespace, subKey, payloadObj, ttlSeconds) {
+  var cache = getScriptCacheSafe_();
+  if (!cache || !namespace || !subKey || !payloadObj) return;
+  var ns = String(namespace).replace(/[^A-Za-z0-9_]/g, '').substring(0, 24);
+  var keyTail = String(subKey).substring(0, 140);
+  var fullKey = 'MET_' + ns + '_' + getAppEnvironment() + '_' + getGlobalDataVersion_() + '_' + keyTail;
+  try {
+    var raw = JSON.stringify(payloadObj);
+    if (raw.length <= DB_CHUNK_MAX_BYTES_) {
+      cache.put(fullKey, raw, Number(ttlSeconds) || 180);
+    }
+  } catch (e) {
+    // Best-effort.
+  }
+}
+
+/**
  * @return {?GoogleAppsScript.Cache.Cache}
  */
 function getScriptCacheSafe_() {

@@ -284,3 +284,17 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 - **Defense-in-Depth Penguncian Periode (`PERIOD_CLOSED`)**:
   - Selain `RBAC_Guard.gs`, pemeriksaan `assertMutablePeriodAndRecord(session, { periodId, allowFinalizedRecord: true })` ditegakkan langsung di `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, dan `Import_Service.gs` (commit & rollback).
 - **Isolasi Runtime**: Seluruh file `src/backend/periods/*.gs` bebas akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, dan `LockService`.
+
+---
+
+## Arsitektur Fase 9 — Single Source of Truth KPI, Cache Terversi, & Export Aman (`IMPLEMENTED`, 2026-12-30)
+
+- **Lapisan Dashboard & Reporting (`src/backend/dashboard/` & `src/backend/reports/`)** — *zero schema migration* (tetap 17 sheet kanonik `DB_MUKESRA`):
+  - `Dashboard_Aggregation.gs` — satu mesin agregasi & filtering kanonik (`aggregateOperationalDataset_`) lintas `PENSIUN`, `MUTASI`, `KP`, 6 tim (`derived_status` aktual, bukan pointer background Opsi 1), dan periode kerja fleksibel.
+  - `Dashboard_Metrics.gs` — perhitungan KPI tunggal (`computeUnifiedDashboardMetrics_`: berbasis baris layanan/pegawai + `uniqueNipCount` + `lockStatus` + `byProcess` + `byTeam`/`teamRanking` + `attention` + `monthlyTrend` + `sla` *feature-flagged* `OPEN-05-SLA`).
+  - `Dashboard_Service.gs` — registrasi route `getDashboardSummary`, `getTeamProgress`, `getTrendAnalytics`, & `getPublicDashboardSummary` (zero-PII).
+  - `Report_Generator.gs` — penyusunan laporan eksekutif/nominatif dengan `redactReportRowForRole_()` (`FULL_OPERATIONAL` untuk `SUPER_ADMIN`/`ADMIN`/`TIM_MUKESRA`, `VERIFIER_REDACTED` tanpa `no_hp`, URL/ID Drive mentah, & catatan internal 5 tim lain).
+  - `Export_Service.gs` — export CSV **UTF-8 BOM (`\uFEFF`)** dengan `sanitizeCsvExportCell_()` (anti formula injection `^[=+\-@\t\r]` dan `/^\s+[=+\-@]/`, Plain Text `="<digits>"`), dukungan `PRINT_DATA`, serta pencatatan wajib ke **`AUDIT_LOG`** (`action_type: 'EXPORT'`).
+  - `Report_Service.gs` — registrasi route `generateReport` dan `exportFilteredData` (keduanya wajib autentikasi).
+- **Cache Metrik Terversi (`DB_Repository.gs`)**: `dbReadVersionedMetricsCache()` dan `dbWriteVersionedMetricsCache()` mengikat kunci cache pada `getGlobalDataVersion_()` sehingga otomatis terinvalidasi O(1) setiap kali ada mutasi data atau perubahan `Periode Kerja Aktif`.
+- **Isolasi Runtime**: Seluruh file `src/backend/dashboard/*.gs` dan `src/backend/reports/*.gs` **100% bebas** akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, dan `LockService`.

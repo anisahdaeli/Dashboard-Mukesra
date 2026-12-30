@@ -72,7 +72,14 @@ function handleGetMutasiList_(context) {
   );
   var data = { items: result.items };
   if (payload.includeKpi === true) {
-    data.kpi = computeDashboardKpiSummary_(readPayloadField_(payload, 'periodId', 'period_id'));
+    var mutPid = readPayloadField_(payload, 'periodId', 'period_id');
+    if (typeof computeUnifiedDashboardMetrics_ === 'function') {
+      var mutSum = computeUnifiedDashboardMetrics_({ periodId: mutPid || '' }, { useCache: payload.forceRefresh !== true, publicMode: false });
+      data.kpi = mutSum.kpi;
+      data.dashboardSummary = mutSum;
+    } else {
+      data.kpi = computeDashboardKpiSummary_(mutPid);
+    }
   }
   return createApiSuccessResponse(
     data,

@@ -16,7 +16,7 @@ var ROUTER_MODULE_ID_ = '1.3-router-gateway';
 /** @const {RegExp} */
 var ROUTER_ACTION_PATTERN_ = /^[A-Za-z][A-Za-z0-9_.-]{1,63}$/;
 /** @const {RegExp} */
-var ROUTER_PERIOD_ID_PATTERN_ = /^PRD-\d{4}-(0[1-9]|1[0-2])$/;
+var ROUTER_PERIOD_ID_PATTERN_ = /^PRD-(?:ALL|\d{4}-(0[1-9]|1[0-2]|Q[1-4]|S[1-2]|ALL)|\d{4}(0[1-9]|1[0-2])-\d{4}(0[1-9]|1[0-2]))$/;
 /** @const {number} */
 var ROUTER_CLIENT_REQ_ID_MAX_LEN_ = 100;
 
@@ -297,6 +297,12 @@ function ensureSystemRoutesRegistered_() {
   }
   if (typeof registerPeriodRoutes === 'function') {
     registerPeriodRoutes();
+  }
+  if (typeof registerDashboardRoutes === 'function') {
+    registerDashboardRoutes();
+  }
+  if (typeof registerReportRoutes === 'function') {
+    registerReportRoutes();
   }
 }
 

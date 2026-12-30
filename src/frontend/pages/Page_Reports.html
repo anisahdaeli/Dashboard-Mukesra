@@ -1,0 +1,158 @@
+<!--
+  Page_Reports.html — Markup container halaman Laporan & Analisis (Modul 9.5).
+  Dirender dinamis oleh Script_Reports.html (window.MukesraReports) via route 'reports'.
+  Zero hex literals, zero .innerHTML.
+-->
+<section id="reports-page-root" class="reports-page" aria-label="Laporan dan Analisis" hidden>
+  <div class="ui-card no-print">
+    <div class="ui-card__body reports-header-card">
+      <div>
+        <h3 class="ui-card__title" style="margin: 0 0 0.25rem 0;">Laporan &amp; Analisis</h3>
+        <p id="reports-period-subtitle" class="ui-card__subtitle" style="margin: 0;">
+          Periode: Semua Periode · Satuan KPI: baris pegawai/layanan
+        </p>
+      </div>
+      <div class="reports-export-actions">
+        <button type="button" id="reports-btn-back-dashboard" class="ui-btn ui-btn--outline ui-btn--sm">
+          &larr; Kembali ke Dashboard
+        </button>
+        <button type="button" id="reports-btn-export-csv" class="ui-btn ui-btn--primary ui-btn--sm">
+          Unduh CSV Nominatif (UTF-8)
+        </button>
+        <button type="button" id="reports-btn-export-team-csv" class="ui-btn ui-btn--secondary ui-btn--sm">
+          Unduh CSV Rekap 6 Tim
+        </button>
+        <button type="button" id="reports-btn-print" class="ui-btn ui-btn--outline ui-btn--sm">
+          Cetak / Simpan PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toolbar Filter Laporan -->
+  <div class="ui-card no-print">
+    <div class="ui-card__body">
+      <div class="reports-toolbar">
+        <div class="ui-field">
+          <label class="ui-label" for="reports-filter-process">Jenis Layanan</label>
+          <select id="reports-filter-process" class="ui-select">
+            <option value="ALL">Semua Layanan (P + M + KP)</option>
+            <option value="PENSIUN">Master Pensiun</option>
+            <option value="MUTASI">Master Mutasi</option>
+            <option value="KP">Master KP</option>
+          </select>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label" for="reports-filter-derived">Status Verifikasi</label>
+          <select id="reports-filter-derived" class="ui-select">
+            <option value="">Semua Status</option>
+            <option value="TERVERIFIKASI">Terverifikasi (Diunggah)</option>
+            <option value="DALAM_PROSES">Dalam Proses</option>
+            <option value="PERLU_PERBAIKAN">Perlu Perbaikan</option>
+            <option value="BELUM_DIVERIFIKASI">Belum Diverifikasi (Belum Ada)</option>
+            <option value="TIDAK_BERLAKU">Tidak Berlaku (Tidak Diterbitkan)</option>
+          </select>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label" for="reports-filter-record-status">Status Kunci</label>
+          <select id="reports-filter-record-status" class="ui-select">
+            <option value="">Semua</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="SIAP_FINAL">Siap Final</option>
+            <option value="FINAL">Final / Terkunci</option>
+            <option value="REOPENED">Dibuka Kembali</option>
+          </select>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label" for="reports-filter-team-status">Status Berkas Tim</label>
+          <select id="reports-filter-team-status" class="ui-select">
+            <option value="">Semua Status</option>
+            <option value="TERVERIFIKASI">Diunggah</option>
+            <option value="DALAM_PROSES">Dalam Proses</option>
+            <option value="BELUM_DIVERIFIKASI">Belum Ada</option>
+            <option value="TIDAK_BERLAKU">Tidak Diterbitkan</option>
+          </select>
+        </div>
+
+        <div class="ui-field" id="reports-filter-team-scope-wrap" hidden>
+          <label class="ui-label" for="reports-filter-team-scope">Cakupan Tim</label>
+          <select id="reports-filter-team-scope" class="ui-select">
+            <option value="ANY">Salah Satu Tim</option>
+            <option value="ALL">Semua 6 Tim</option>
+            <option value="SELECTED">Tim Tertentu</option>
+          </select>
+        </div>
+
+        <div class="ui-field" id="reports-filter-team-code-wrap" hidden>
+          <label class="ui-label" for="reports-filter-team-code">Tim Tertentu</label>
+          <select id="reports-filter-team-code" class="ui-select">
+            <option value="BMNP">BMNP</option>
+            <option value="INSPEKTORAT">Inspektorat</option>
+            <option value="BPK">BPK</option>
+            <option value="PUSDATIN">Pusdatin</option>
+            <option value="BKPUK">BKPUK</option>
+            <option value="BAGIAN_GAJI">Bagian Gaji</option>
+          </select>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label" for="reports-filter-search">Cari Nama / NIP / Unit</label>
+          <input type="search" id="reports-filter-search" class="ui-input" placeholder="Ketik kata kunci...">
+        </div>
+
+        <div class="ui-field" style="display: flex; flex-direction: row; gap: 0.5rem; align-items: flex-end;">
+          <button type="button" id="reports-btn-apply" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+          <button type="button" id="reports-btn-clear" class="ui-btn ui-btn--ghost ui-btn--sm" disabled>Bersihkan Filter</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Status Loading / Error -->
+  <div id="reports-status-host" class="no-print"></div>
+
+  <!-- Baris KPI Laporan (5 Kolom Sejajar, Klik Drill-Down ke Dashboard Utama) -->
+  <div id="reports-kpi-grid" class="dash-kpi-row-5 no-print"></div>
+
+  <!-- Status Placeholder OPEN-05-SLA -->
+  <div id="reports-sla-banner" class="reports-sla-note no-print" hidden></div>
+
+  <!-- Grafik 6 Tim + Perbandingan 3 Layanan & Tren -->
+  <div class="reports-grid-2 no-print">
+    <div id="reports-team-chart" class="ui-card ui-card__body"></div>
+    <div id="reports-service-panel" class="ui-card ui-card__body"></div>
+  </div>
+
+  <div id="reports-trend-panel" class="ui-card ui-card__body no-print"></div>
+
+  <!-- Tabel Analisis Kinerja 6 Tim -->
+  <div class="ui-card no-print">
+    <div class="ui-card__header">
+      <h4 class="ui-card__title">Ringkasan Analisis Kinerja 6 Tim</h4>
+    </div>
+    <div id="reports-team-table-host" class="ui-card__body"></div>
+  </div>
+
+  <!-- Tabel Pratinjau Data Nominatif Terfilter (sesuai RBAC Kolom) -->
+  <div class="ui-card no-print">
+    <div class="ui-card__header">
+      <div>
+        <h4 class="ui-card__title">Pratinjau Data Nominatif Terfilter</h4>
+        <p id="reports-scope-note" class="ui-card__subtitle" style="margin: 0;">-</p>
+      </div>
+    </div>
+    <div class="ui-card__body">
+      <div id="reports-preview-table-host" class="ui-table-viewport" style="min-height: 16rem;"></div>
+      <div class="ui-table-pagination">
+        <span id="reports-page-info">Halaman 1 dari 1 (0 baris)</span>
+        <div id="reports-page-controls" class="ui-table-pagination__controls"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area Khusus Cetak / Simpan sebagai PDF -->
+  <div id="reports-print-sheet" class="reports-print-only" aria-hidden="true"></div>
+</section>
