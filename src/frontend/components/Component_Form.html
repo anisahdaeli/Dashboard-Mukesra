@@ -238,23 +238,87 @@
 
     function setButtonLoading(buttonEl, loading, loadingText) {
       if (!buttonEl) return;
+      var d = doc_();
       if (loading) {
-        if (!buttonEl.getAttribute('data-original-label')) {
-          buttonEl.setAttribute('data-original-label', buttonEl.textContent || '');
+        if (buttonEl.getAttribute('data-original-label') === null || typeof buttonEl.getAttribute('data-original-label') === 'undefined') {
+          buttonEl.setAttribute('data-original-label', String(buttonEl.textContent || ''));
         }
+        if (buttonEl.getAttribute('data-loading-active') !== 'true') {
+          var rect = (typeof buttonEl.getBoundingClientRect === 'function') ? buttonEl.getBoundingClientRect() : null;
+          if (rect && rect.width > 0 && buttonEl.style) {
+            buttonEl.setAttribute('data-prev-min-width', String(buttonEl.style.minWidth || ''));
+            buttonEl.style.minWidth = Math.ceil(rect.width) + 'px';
+          }
+          buttonEl.setAttribute('data-prev-disabled', buttonEl.disabled ? 'true' : 'false');
+        }
+        buttonEl.setAttribute('data-loading-active', 'true');
         buttonEl.disabled = true;
         buttonEl.setAttribute('aria-busy', 'true');
         addClass_(buttonEl, 'ui-btn--loading');
-        buttonEl.textContent = loadingText || 'Memproses...';
+        clearEl_(buttonEl);
+        var labelStr = loadingText || 'Memproses...';
+        buttonEl.textContent = labelStr;
+        if (d && typeof d.createElement === 'function') {
+          var sp = d.createElement('span');
+          sp.className = 'ui-btn__spinner';
+          sp.setAttribute('aria-hidden', 'true');
+          if (typeof buttonEl.insertBefore === 'function' && buttonEl.firstChild) {
+            buttonEl.insertBefore(sp, buttonEl.firstChild);
+          } else {
+            buttonEl.appendChild(sp);
+          }
+        }
       } else {
-        buttonEl.disabled = false;
+        var wasDisabled = buttonEl.getAttribute('data-prev-disabled') === 'true';
+        buttonEl.setAttribute('data-loading-active', 'false');
+        buttonEl.disabled = wasDisabled;
         buttonEl.setAttribute('aria-busy', 'false');
         removeClass_(buttonEl, 'ui-btn--loading');
+        var prevMinW = buttonEl.getAttribute('data-prev-min-width');
+        if (prevMinW !== null && typeof prevMinW !== 'undefined' && buttonEl.style) {
+          buttonEl.style.minWidth = prevMinW;
+        }
         var orig = buttonEl.getAttribute('data-original-label');
         if (orig !== null && typeof orig !== 'undefined') {
+          clearEl_(buttonEl);
           buttonEl.textContent = orig;
         }
+        if (typeof buttonEl.removeAttribute === 'function') {
+          buttonEl.removeAttribute('data-original-label');
+          buttonEl.removeAttribute('data-prev-disabled');
+          buttonEl.removeAttribute('data-prev-min-width');
+        }
       }
+    }
+
+    function clearEl_(el) {
+      while (el && el.firstChild) {
+        el.removeChild(el.firstChild);
+      }
+    }
+
+    function withButtonLoading(buttonEl, loadingText, asyncFn) {
+      if (typeof asyncFn !== 'function') {
+        return Promise.resolve(null);
+      }
+      setButtonLoading(buttonEl, true, loadingText);
+      var promise;
+      try {
+        promise = Promise.resolve(asyncFn());
+      } catch (err) {
+        setButtonLoading(buttonEl, false);
+        return Promise.reject(err);
+      }
+      return promise.then(
+        function (res) {
+          setButtonLoading(buttonEl, false);
+          return res;
+        },
+        function (err) {
+          setButtonLoading(buttonEl, false);
+          throw err;
+        }
+      );
     }
 
     function createField(spec) {
@@ -481,7 +545,9 @@
       serializeForm: serializeForm,
       resetForm: resetForm,
       setButtonLoading: setButtonLoading,
+      withButtonLoading: withButtonLoading,
       createVerificationCellControl: createVerificationCellControl
     });
+    global.setButtonLoading = setButtonLoading;
   })(typeof window !== 'undefined' ? window : this);
 </script>

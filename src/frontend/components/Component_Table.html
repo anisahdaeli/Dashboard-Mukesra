@@ -70,6 +70,30 @@
     }
 
     var VERIFICATION_STATUS_LABELS = Object.freeze({
+      BELUM_DIVERIFIKASI: 'Belum Ada',
+      DALAM_PROSES: 'Dalam Proses',
+      PERLU_PERBAIKAN: 'Perlu Perbaikan',
+      TERVERIFIKASI: 'Diunggah',
+      TIDAK_BERLAKU: 'Tidak Diterbitkan'
+    });
+
+    var VERIFICATION_STATUS_DESCRIPTIONS = Object.freeze({
+      BELUM_DIVERIFIKASI: 'Dokumen belum dimiliki atau belum diajukan',
+      DALAM_PROSES: 'Dokumen sedang diproses oleh unit penerbit',
+      PERLU_PERBAIKAN: 'Dokumen perlu diperbaiki sesuai catatan koordinator',
+      TERVERIFIKASI: 'Dokumen tersedia, lengkap, dan valid',
+      TIDAK_BERLAKU: 'Tidak berlaku atau diterbitkan untuk pegawai ini'
+    });
+
+    var RECORD_STATUS_LABELS = Object.freeze({
+      AKTIF: 'Aktif',
+      SIAP_FINAL: 'Siap Final',
+      FINAL: 'Final / Terkunci',
+      REOPENED: 'Dibuka Kembali',
+      VOID: 'Void'
+    });
+
+    var AGGREGATE_VERIF_LABELS = Object.freeze({
       BELUM_DIVERIFIKASI: 'Belum Diverifikasi',
       DALAM_PROSES: 'Dalam Proses',
       PERLU_PERBAIKAN: 'Perlu Perbaikan',
@@ -92,13 +116,24 @@
       }),
       Object.freeze({
         key: 'record_status',
-        label: 'Status Berkas',
+        label: 'Status Kunci',
         options: [
           { value: '', label: 'Semua' },
-          { value: 'AKTIF', label: 'AKTIF' },
-          { value: 'SIAP_FINAL', label: 'SIAP_FINAL' },
-          { value: 'FINAL', label: 'FINAL' },
-          { value: 'REOPENED', label: 'REOPENED' }
+          { value: 'AKTIF', label: 'Aktif' },
+          { value: 'SIAP_FINAL', label: 'Siap Final' },
+          { value: 'FINAL', label: 'Final / Terkunci' },
+          { value: 'REOPENED', label: 'Dibuka Kembali' }
+        ]
+      }),
+      Object.freeze({
+        key: 'team_status',
+        label: 'Status Berkas Tim',
+        options: [
+          { value: '', label: 'Semua Status' },
+          { value: 'TERVERIFIKASI', label: 'Diunggah' },
+          { value: 'DALAM_PROSES', label: 'Dalam Proses' },
+          { value: 'BELUM_DIVERIFIKASI', label: 'Belum Ada' },
+          { value: 'TIDAK_BERLAKU', label: 'Tidak Diterbitkan' }
         ]
       })
     ]);
@@ -453,7 +488,7 @@
       }
       cols.push(
         { key: 'derived_status', label: 'Status Verifikasi' },
-        { key: 'record_status', label: 'Status Berkas' }
+        { key: 'record_status', label: 'Status Kunci' }
       );
       for (var i = 0; i < VERIFIER_TEAMS.length; i++) {
         (function (tc) {
@@ -491,6 +526,8 @@
         subtitle: opts.subtitle || '',
         rows: Array.isArray(opts.rows) ? opts.rows.slice() : [],
         filters: {},
+        teamScope: 'ANY',
+        teamCodes: [],
         filterDefs: Array.isArray(opts.filters) ? opts.filters : DEFAULT_FILTERS,
         search: '',
         sortBy: savedPrefs.sortBy || opts.sortBy || 'nip',
@@ -509,6 +546,7 @@
         hideDetailAction: Boolean(opts.hideDetailAction),
         hideModeToggle: Boolean(opts.hideModeToggle),
         readOnlyPublic: Boolean(opts.readOnlyPublic),
+        compactTeamCells: Boolean(opts.compactTeamCells),
         selectedRecordId: null,
         roleCode: opts.roleCode || '',
         userTeamCode: opts.userTeamCode || '',
@@ -533,6 +571,41 @@
       var rowElsById = {};
       var teamCellElsByKey = {};
       var inlineBadgeByKey = {};
+      var originalCellsByKey = {};
+
+      function normalizeCellSnapshot_(verif) {
+        var v = verif || {};
+        return {
+          isChecked: Boolean(v.isChecked === true || v.is_checked === true),
+          fulfillmentMethod: String(v.fulfillmentMethod || v.fulfillment_method || '').trim().toUpperCase(),
+          evidenceRef: String(v.evidenceRef || v.documentUrl || v.document_url || v.activeDocumentId || v.active_document_id || '').trim(),
+          needsRevision: Boolean(v.needsRevision === true || v.needs_revision === true),
+          notes: String(v.notes || v.verification_notes || '').trim()
+        };
+      }
+
+      function areCellSnapshotsEqual_(a, b) {
+        return a.isChecked === b.isChecked
+          && a.fulfillmentMethod === b.fulfillmentMethod
+          && a.evidenceRef === b.evidenceRef
+          && a.needsRevision === b.needsRevision
+          && a.notes === b.notes;
+      }
+
+      function captureOriginalRowSnapshots_(rows) {
+        originalCellsByKey = {};
+        var list = Array.isArray(rows) ? rows : [];
+        for (var i = 0; i < list.length; i++) {
+          var rItem = list[i];
+          if (!rItem || !rItem.record_id) continue;
+          for (var t = 0; t < VERIFIER_TEAMS.length; t++) {
+            var tc = VERIFIER_TEAMS[t].code;
+            originalCellsByKey[rItem.record_id + '::' + tc] = normalizeCellSnapshot_(readTeamVerif_(rItem, tc));
+          }
+        }
+      }
+
+      captureOriginalRowSnapshots_(state.rows);
 
       function persistPrefs_() {
         writePrefs_(tableId, {
@@ -578,6 +651,25 @@
         discardBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
         discardBtn.textContent = 'Batalkan';
         discardBtn.addEventListener('click', function () {
+          var dirtyKeys = Object.keys(state.dirtyMap);
+          for (var dk = 0; dk < dirtyKeys.length; dk++) {
+            var entry = state.dirtyMap[dirtyKeys[dk]];
+            var orig = originalCellsByKey[dirtyKeys[dk]];
+            if (!entry || !orig) continue;
+            for (var ri = 0; ri < state.rows.length; ri++) {
+              if (state.rows[ri] && state.rows[ri].record_id === entry.recordId) {
+                if (!state.rows[ri].verifications) state.rows[ri].verifications = {};
+                state.rows[ri].verifications[entry.teamCode] = Object.assign({}, state.rows[ri].verifications[entry.teamCode] || {}, {
+                  isChecked: orig.isChecked,
+                  fulfillmentMethod: orig.fulfillmentMethod,
+                  evidenceRef: orig.evidenceRef,
+                  needsRevision: orig.needsRevision,
+                  notes: orig.notes
+                });
+                break;
+              }
+            }
+          }
           state.dirtyMap = {};
           render_();
         });
@@ -589,6 +681,34 @@
 
       function markDirty_(recordId, teamCode, payload) {
         var key = recordId + '::' + teamCode;
+        if (!Object.prototype.hasOwnProperty.call(originalCellsByKey, key)) {
+          for (var ri = 0; ri < state.rows.length; ri++) {
+            if (state.rows[ri] && state.rows[ri].record_id === recordId) {
+              originalCellsByKey[key] = normalizeCellSnapshot_(readTeamVerif_(state.rows[ri], teamCode));
+              break;
+            }
+          }
+        }
+        var origSnap = originalCellsByKey[key] || normalizeCellSnapshot_(null);
+        var nextSnap = normalizeCellSnapshot_(payload);
+        if (areCellSnapshotsEqual_(origSnap, nextSnap)) {
+          delete state.dirtyMap[key];
+          if (dirtySlotEl) {
+            renderDirtyBarInPlace_();
+            if (!isRowDirty_(recordId) && rowElsById[recordId]) {
+              removeClassSafe_(rowElsById[recordId], 'ui-table-row--dirty');
+            }
+            if (inlineBadgeByKey[key]) {
+              if (inlineBadgeByKey[key].parentNode) {
+                inlineBadgeByKey[key].parentNode.removeChild(inlineBadgeByKey[key]);
+              }
+              delete inlineBadgeByKey[key];
+            }
+            return;
+          }
+          render_();
+          return;
+        }
         state.dirtyMap[key] = {
           recordId: recordId,
           teamCode: teamCode,
@@ -651,11 +771,42 @@
           for (var i = 0; i < filterKeys.length; i++) {
             var fk = filterKeys[i];
             var fv = state.filters[fk];
-            if (fv) {
-              list = list.filter(function (row) {
-                return String(row[fk] || '').toUpperCase() === String(fv).toUpperCase();
-              });
+            if (!fv || fk === 'team_status' || fk === 'team_scope' || fk === 'team_codes') continue;
+            list = list.filter(function (row) {
+              return String(row[fk] || '').toUpperCase() === String(fv).toUpperCase();
+            });
+          }
+
+          var tStatusFilter = normalizeStatusKey_(state.filters.team_status || '');
+          if (tStatusFilter) {
+            var effScope = String(state.teamScope || 'ANY').toUpperCase();
+            var selTeams = Array.isArray(state.teamCodes) ? state.teamCodes.slice() : [];
+            if (effScope === 'SELECTED' && selTeams.length === 0) {
+              effScope = 'ANY';
             }
+            var readActual_ = function (row, tc) {
+              var tv = readTeamVerif_(row, tc);
+              var n = normalizeStatusKey_(tv && tv.derivedStatus);
+              return n || 'BELUM_DIVERIFIKASI';
+            };
+            list = list.filter(function (row) {
+              if (effScope === 'ALL') {
+                for (var ai = 0; ai < VERIFIER_TEAMS.length; ai++) {
+                  if (readActual_(row, VERIFIER_TEAMS[ai].code) !== tStatusFilter) return false;
+                }
+                return true;
+              }
+              if (effScope === 'SELECTED') {
+                for (var si = 0; si < selTeams.length; si++) {
+                  if (readActual_(row, selTeams[si]) !== tStatusFilter) return false;
+                }
+                return true;
+              }
+              for (var yi = 0; yi < VERIFIER_TEAMS.length; yi++) {
+                if (readActual_(row, VERIFIER_TEAMS[yi].code) === tStatusFilter) return true;
+              }
+              return false;
+            });
           }
 
           var sortBy = state.sortBy;
@@ -671,11 +822,57 @@
         return list;
       }
 
+      function buildActiveQueryFilters_() {
+        var out = Object.assign({}, state.filters);
+        if (out.team_status) {
+          var selTeams = Array.isArray(state.teamCodes) ? state.teamCodes.slice() : [];
+          var effScope = String(state.teamScope || 'ANY').toUpperCase();
+          if (effScope === 'SELECTED' && selTeams.length > 0) {
+            out.team_scope = 'SELECTED';
+            out.team_codes = selTeams;
+          } else if (effScope === 'ALL') {
+            out.team_scope = 'ALL';
+            delete out.team_codes;
+          } else {
+            out.team_scope = 'ANY';
+            delete out.team_codes;
+          }
+        } else {
+          delete out.team_scope;
+          delete out.team_codes;
+        }
+        return out;
+      }
+
+      function hasActiveFilters_() {
+        if (String(state.search || '').trim() !== '') return true;
+        var keys = Object.keys(state.filters || {});
+        for (var i = 0; i < keys.length; i++) {
+          var v = state.filters[keys[i]];
+          if (v !== undefined && v !== null && String(v).trim() !== '') return true;
+        }
+        if (String(state.teamScope || 'ANY').toUpperCase() !== 'ANY') return true;
+        if (Array.isArray(state.teamCodes) && state.teamCodes.length > 0) return true;
+        return false;
+      }
+
+      function clearFilters_() {
+        if (!hasActiveFilters_()) return false;
+        state.search = '';
+        state.filters = {};
+        state.teamScope = 'ANY';
+        state.teamCodes = [];
+        state.page = 1;
+        emitQueryChange_();
+        render_();
+        return true;
+      }
+
       function emitQueryChange_() {
         if (state.serverSide && state.onQueryChange) {
           state.onQueryChange({
             search: state.search,
-            filters: Object.assign({}, state.filters),
+            filters: buildActiveQueryFilters_(),
             sortBy: state.sortBy,
             sortDir: state.sortDir,
             page: state.page,
@@ -719,6 +916,7 @@
         var proceed = function () {
           var savePromise = state.onSave ? Promise.resolve(state.onSave(changes)) : Promise.resolve(true);
           return savePromise.then(function () {
+            captureOriginalRowSnapshots_(state.rows);
             state.dirtyMap = {};
             render_();
             for (var sc = 0; sc < changes.length; sc++) {
@@ -769,35 +967,128 @@
         return proceed();
       }
 
+      function normalizeStatusKey_(raw) {
+        var s = String(raw || '').trim().toUpperCase().replace(/[\s\-]+/g, '_');
+        if (s === 'DIUNGGAH' || s === 'TERVERIFIKASI' || s === 'SELESAI' || s === 'LENGKAP') return 'TERVERIFIKASI';
+        if (s === 'DALAM_PROSES' || s === 'PROSES' || s === 'AKTIF') return 'DALAM_PROSES';
+        if (s === 'TIDAK_DITERBITKAN' || s === 'TIDAK_BERLAKU' || s === 'N_A' || s === 'NA') return 'TIDAK_BERLAKU';
+        if (s === 'PERLU_PERBAIKAN' || s === 'REVISI') return 'PERLU_PERBAIKAN';
+        if (s === 'BELUM_ADA' || s === 'BELUM_DIVERIFIKASI' || s === 'BELUM') return 'BELUM_DIVERIFIKASI';
+        return '';
+      }
+
+      function compactStatusLabel_(code) {
+        var key = normalizeStatusKey_(code) || 'BELUM_DIVERIFIKASI';
+        return VERIFICATION_STATUS_LABELS[key] || 'Belum Ada';
+      }
+
+      function compactMethodLabel_(rawMethod) {
+        var m = String(rawMethod || '').trim().toUpperCase();
+        if (m === 'UNGGAH' || m === 'UPLOAD') return 'Unggah';
+        if (m === 'LINK' || m === 'TAUTAN') return 'Tautan';
+        if (m === 'SIMPEG') return 'SIMPEG';
+        return '';
+      }
+
+      function compactEvidenceSummary_(verif, statusCode) {
+        var normStatus = normalizeStatusKey_(statusCode) || 'BELUM_DIVERIFIKASI';
+        var methodLbl = compactMethodLabel_(verif && verif.fulfillmentMethod);
+        var hasEvidence = Boolean(verif && (verif.activeDocumentId || verif.documentUrl || verif.evidenceRef));
+        var fname = String((verif && verif.activeFilename) || '').trim();
+        var desc = VERIFICATION_STATUS_DESCRIPTIONS[normStatus] || '';
+
+        if (normStatus === 'TIDAK_BERLAKU') {
+          return { text: 'Tidak berlaku', tooltip: desc };
+        }
+        if (normStatus === 'TERVERIFIKASI') {
+          var disp = methodLbl || (hasEvidence ? 'Tersedia' : 'Lengkap');
+          var tipParts = [];
+          if (methodLbl) tipParts.push(methodLbl);
+          tipParts.push(desc);
+          if (fname) tipParts.push('Berkas: ' + fname);
+          return { text: disp, tooltip: tipParts.join(' — ') };
+        }
+        if (normStatus === 'DALAM_PROSES') {
+          return { text: 'Diproses unit', tooltip: desc };
+        }
+        if (normStatus === 'PERLU_PERBAIKAN') {
+          var revTip = (verif && verif.notes) ? ('Catatan: ' + verif.notes) : desc;
+          return { text: 'Perlu revisi', tooltip: revTip };
+        }
+        return { text: 'Belum ada bukti', tooltip: desc };
+      }
+
+      function formatCompactTeamCell_(row, teamCode, editable) {
+        var d = doc_();
+        var verif = readTeamVerif_(row, teamCode);
+        var ds = normalizeStatusKey_(verif.derivedStatus);
+        if (!ds) {
+          if (verif.isChecked) ds = 'TERVERIFIKASI';
+          else if (verif.needsRevision) ds = 'PERLU_PERBAIKAN';
+          else if (verif.fulfillmentMethod || verif.activeDocumentId || verif.documentUrl || verif.evidenceRef) ds = 'DALAM_PROSES';
+          else ds = 'BELUM_DIVERIFIKASI';
+        }
+        var btn = d.createElement('button');
+        btn.type = 'button';
+        btn.className = editable ? 'verif-cell-btn' : 'verif-cell-btn verif-cell-btn--readonly';
+        btn.setAttribute('data-team-verify-btn', teamCode);
+
+        var topRow = d.createElement('div');
+        topRow.className = 'verif-cell-btn__top';
+        var badge = d.createElement('span');
+        badge.className = statusBadgeClass_(ds);
+        badge.textContent = compactStatusLabel_(ds);
+        topRow.appendChild(badge);
+        if (verif.needsRevision || ds === 'PERLU_PERBAIKAN') {
+          var revDot = d.createElement('span');
+          revDot.className = 'verif-cell-rev-dot';
+          revDot.textContent = '!';
+          revDot.title = String(verif.notes || 'Perlu perbaikan');
+          revDot.setAttribute('aria-label', 'Ada catatan perbaikan');
+          topRow.appendChild(revDot);
+        }
+        btn.appendChild(topRow);
+
+        var metaRow = d.createElement('div');
+        metaRow.className = 'verif-cell-btn__meta';
+        var info = compactEvidenceSummary_(verif, ds);
+        metaRow.textContent = info.text;
+        metaRow.title = info.tooltip;
+        btn.appendChild(metaRow);
+
+        btn.title = (editable ? 'Klik untuk verifikasi ' : 'Klik untuk melihat ') + teamCode + ' — ' + info.tooltip;
+        btn.addEventListener('click', function () {
+          if (state.onTeamAction) {
+            state.onTeamAction(row, teamCode);
+          }
+        });
+        return btn;
+      }
+
       function makeTeamControl_(row, teamCode) {
         var verif = readTeamVerif_(row, teamCode);
         if (state.readOnlyPublic) {
           var pubBadge = doc_().createElement('span');
-          var pubSt = String(verif.derivedStatus || '').toUpperCase();
-          if (pubSt === 'TIDAK_BERLAKU') {
-            pubBadge.className = 'status-badge status-badge--tidak-berlaku';
-            pubBadge.textContent = 'Tidak Berlaku';
-          } else if (verif.isChecked || pubSt === 'TERVERIFIKASI') {
-            pubBadge.className = 'status-badge status-badge--terverifikasi';
-            pubBadge.textContent = 'Terverifikasi';
-          } else if (verif.needsRevision || pubSt === 'PERLU_PERBAIKAN') {
-            pubBadge.className = 'status-badge status-badge--warning';
-            pubBadge.textContent = 'Perlu Perbaikan';
-          } else if (pubSt === 'DALAM_PROSES') {
-            pubBadge.className = 'status-badge status-badge--dalam-proses';
-            pubBadge.textContent = 'Dalam Proses';
-          } else {
-            pubBadge.className = 'status-badge status-badge--belum-diverifikasi';
-            pubBadge.textContent = 'Belum Diverifikasi';
+          var pubSt = normalizeStatusKey_(verif.derivedStatus);
+          if (!pubSt) {
+            pubSt = verif.isChecked ? 'TERVERIFIKASI' : (verif.needsRevision ? 'PERLU_PERBAIKAN' : 'BELUM_DIVERIFIKASI');
           }
+          pubBadge.className = statusBadgeClass_(pubSt);
+          pubBadge.textContent = compactStatusLabel_(pubSt);
+          pubBadge.title = VERIFICATION_STATUS_DESCRIPTIONS[pubSt] || '';
           return pubBadge;
         }
         var isFinal = String(row.record_status || '').toUpperCase() === 'FINAL';
         var isPeriodClosed = MUTABLE_PERIOD_STATUSES.indexOf(String(state.periodStatus || 'AKTIF').toUpperCase()) === -1;
         var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
 
+        if (state.compactTeamCells) {
+          return formatCompactTeamCell_(row, teamCode, editable);
+        }
+
         if (global.MukesraForm && typeof global.MukesraForm.createVerificationCellControl === 'function') {
           var wrapTeam = doc_().createElement('div');
+          wrapTeam.className = 'verif-cell-stack';
           var ctrlEl = global.MukesraForm.createVerificationCellControl({
             teamCode: teamCode,
             isChecked: Boolean(verif.isChecked),
@@ -832,29 +1123,35 @@
             }
           });
           wrapTeam.appendChild(ctrlEl);
-          if (String(verif.derivedStatus || '').toUpperCase() === 'TIDAK_BERLAKU') {
-            var naBadge = doc_().createElement('span');
-            naBadge.className = 'status-badge status-badge--tidak-berlaku';
-            naBadge.textContent = 'Tidak Berlaku';
-            wrapTeam.appendChild(naBadge);
+          var hasNaBadge = String(verif.derivedStatus || '').toUpperCase() === 'TIDAK_BERLAKU';
+          if (hasNaBadge || state.onTeamAction) {
+            var footerRow = doc_().createElement('div');
+            footerRow.className = 'verif-cell-footer';
+            if (hasNaBadge) {
+              var naBadge = doc_().createElement('span');
+              naBadge.className = 'status-badge status-badge--tidak-berlaku';
+              naBadge.textContent = 'Tidak Berlaku';
+              footerRow.appendChild(naBadge);
+            }
+            if (state.onTeamAction) {
+              var openVerBtn = doc_().createElement('button');
+              openVerBtn.type = 'button';
+              openVerBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm verif-inline-btn';
+              openVerBtn.textContent = editable ? 'Verifikasi' : 'Lihat';
+              openVerBtn.setAttribute('data-team-verify-btn', teamCode);
+              openVerBtn.addEventListener('click', function () {
+                state.onTeamAction(row, teamCode);
+              });
+              footerRow.appendChild(openVerBtn);
+            }
+            wrapTeam.appendChild(footerRow);
           }
           if (verif.needsRevision && verif.notes) {
             var revHint = doc_().createElement('div');
             revHint.className = 'verif-doc-note';
             revHint.title = String(verif.notes);
-            revHint.textContent = String(verif.notes).substring(0, 60);
+            revHint.textContent = String(verif.notes).substring(0, 80);
             wrapTeam.appendChild(revHint);
-          }
-          if (state.onTeamAction) {
-            var openVerBtn = doc_().createElement('button');
-            openVerBtn.type = 'button';
-            openVerBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm verif-inline-btn';
-            openVerBtn.textContent = editable ? 'Verifikasi' : 'Lihat';
-            openVerBtn.setAttribute('data-team-verify-btn', teamCode);
-            openVerBtn.addEventListener('click', function () {
-              state.onTeamAction(row, teamCode);
-            });
-            wrapTeam.appendChild(openVerBtn);
           }
           return wrapTeam;
         }
@@ -1180,6 +1477,74 @@
             fWrap.appendChild(fLbl);
             fWrap.appendChild(fSel);
             toolbar.appendChild(fWrap);
+
+            if (def.key === 'team_status' && state.filters.team_status) {
+              var scopeWrap = d.createElement('div');
+              scopeWrap.className = 'ui-field ui-team-filter-scope';
+              var scopeLbl = d.createElement('label');
+              scopeLbl.className = 'ui-label';
+              scopeLbl.textContent = 'Cakupan Tim';
+              var scopeSel = d.createElement('select');
+              scopeSel.className = 'ui-select';
+              scopeSel.setAttribute('aria-label', 'Filter Cakupan Tim');
+              [
+                { value: 'ANY', label: 'Salah Satu Tim' },
+                { value: 'ALL', label: 'Semua 6 Tim' },
+                { value: 'SELECTED', label: 'Tim Tertentu' }
+              ].forEach(function (so) {
+                var sOpt = d.createElement('option');
+                sOpt.value = so.value;
+                sOpt.textContent = so.label;
+                scopeSel.appendChild(sOpt);
+              });
+              scopeSel.value = state.teamScope || 'ANY';
+              scopeSel.addEventListener('change', function () {
+                state.teamScope = scopeSel.value || 'ANY';
+                state.page = 1;
+                emitQueryChange_();
+                render_();
+              });
+              scopeWrap.appendChild(scopeLbl);
+              scopeWrap.appendChild(scopeSel);
+              toolbar.appendChild(scopeWrap);
+
+              if (state.teamScope === 'SELECTED') {
+                var pickerWrap = d.createElement('div');
+                pickerWrap.className = 'ui-team-picker-wrap';
+                pickerWrap.setAttribute('role', 'group');
+                pickerWrap.setAttribute('aria-label', 'Pilih tim tertentu (logika DAN)');
+                for (var pt = 0; pt < VERIFIER_TEAMS.length; pt++) {
+                  (function (tm) {
+                    var chip = d.createElement('label');
+                    chip.className = 'ui-team-picker-chip';
+                    var cb = d.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.value = tm.code;
+                    cb.checked = state.teamCodes.indexOf(tm.code) !== -1;
+                    cb.addEventListener('change', function () {
+                      var idx = state.teamCodes.indexOf(tm.code);
+                      if (cb.checked && idx === -1) state.teamCodes.push(tm.code);
+                      if (!cb.checked && idx !== -1) state.teamCodes.splice(idx, 1);
+                      state.page = 1;
+                      emitQueryChange_();
+                      render_();
+                    });
+                    var txt = d.createElement('span');
+                    txt.textContent = tm.label;
+                    chip.appendChild(cb);
+                    chip.appendChild(txt);
+                    pickerWrap.appendChild(chip);
+                  })(VERIFIER_TEAMS[pt]);
+                }
+                if (state.teamCodes.length === 0) {
+                  var fbHint = d.createElement('span');
+                  fbHint.className = 'ui-field__hint';
+                  fbHint.textContent = 'Belum ada tim dipilih — menampilkan Salah Satu Tim sementara.';
+                  pickerWrap.appendChild(fbHint);
+                }
+                toolbar.appendChild(pickerWrap);
+              }
+            }
           })(state.filterDefs[f]);
         }
 
@@ -1208,6 +1573,17 @@
         sizeWrap.appendChild(sizeLbl);
         sizeWrap.appendChild(sizeSel);
         toolbar.appendChild(sizeWrap);
+
+        var clearFilterBtn = d.createElement('button');
+        clearFilterBtn.type = 'button';
+        clearFilterBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm ui-btn-clear-filter';
+        clearFilterBtn.setAttribute('data-action', 'clear-filters');
+        clearFilterBtn.textContent = 'Bersihkan Filter';
+        clearFilterBtn.disabled = !hasActiveFilters_();
+        clearFilterBtn.addEventListener('click', function () {
+          clearFilters_();
+        });
+        toolbar.appendChild(clearFilterBtn);
 
         shell.appendChild(toolbar);
 
@@ -1297,19 +1673,37 @@
             addHeader_('LKSDM', { sortKey: 'lksdm' });
           }
           addHeader_('Status Verifikasi', { sortKey: 'derived_status' });
-          addHeader_('Status Berkas', { sortKey: 'record_status' });
+          addHeader_('Status Kunci', { sortKey: 'record_status' });
+
+          var activeHighlightTeam = '';
+          if (!state.readOnlyPublic
+            && String(state.roleCode || '').toUpperCase().indexOf('VERIFIKATOR_') === 0
+            && state.userTeamCode) {
+            activeHighlightTeam = String(state.userTeamCode).toUpperCase();
+          }
 
           for (var tcIdx = 0; tcIdx < VERIFIER_TEAMS.length; tcIdx++) {
             var tcTeam = VERIFIER_TEAMS[tcIdx];
+            var isMyTeamCol = Boolean(activeHighlightTeam && tcTeam.code === activeHighlightTeam);
             var tcTh = d.createElement('th');
             tcTh.setAttribute('scope', 'col');
+            tcTh.className = isMyTeamCol ? 'ui-table__col--team ui-table__col--team-active' : 'ui-table__col--team';
             tcTh.title = tcTeam.docLabel ? (tcTeam.label + ' — ' + tcTeam.docLabel) : tcTeam.label;
             var tcWrap = d.createElement('div');
             tcWrap.className = 'ui-team-th';
+            var tcTitleRow = d.createElement('div');
+            tcTitleRow.className = 'ui-team-th__title-row';
             var tcName = d.createElement('span');
             tcName.className = 'ui-team-th__name';
             tcName.textContent = tcTeam.label;
-            tcWrap.appendChild(tcName);
+            tcTitleRow.appendChild(tcName);
+            if (isMyTeamCol) {
+              var youBadge = d.createElement('span');
+              youBadge.className = 'ui-team-th__you';
+              youBadge.textContent = 'Tim Anda';
+              tcTitleRow.appendChild(youBadge);
+            }
+            tcWrap.appendChild(tcTitleRow);
             if (tcTeam.docLabel) {
               var tcDoc = d.createElement('span');
               tcDoc.className = 'ui-team-th__doc';
@@ -1384,7 +1778,7 @@
               var bDerived = d.createElement('span');
               var dsCode = String(row.derived_status || 'BELUM_DIVERIFIKASI').toUpperCase();
               bDerived.className = statusBadgeClass_(dsCode);
-              bDerived.textContent = VERIFICATION_STATUS_LABELS[dsCode] || dsCode;
+              bDerived.textContent = AGGREGATE_VERIF_LABELS[dsCode] || VERIFICATION_STATUS_LABELS[dsCode] || dsCode;
               tdDerived.appendChild(bDerived);
               if (row.verificationProgress && typeof row.verificationProgress.totalTeams === 'number' && row.verificationProgress.totalTeams > 0) {
                 var progEl = d.createElement('div');
@@ -1401,20 +1795,21 @@
               var recStCode = String(row.record_status || 'AKTIF').toUpperCase();
               var bRec = d.createElement('span');
               bRec.className = statusBadgeClass_(recStCode);
-              bRec.textContent = recStCode === 'FINAL' ? 'Final / Terkunci' : recStCode;
+              bRec.textContent = RECORD_STATUS_LABELS[recStCode] || recStCode;
               tdRecStatus.appendChild(bRec);
               tr.appendChild(tdRecStatus);
 
               for (var t = 0; t < VERIFIER_TEAMS.length; t++) {
                 var teamCode = VERIFIER_TEAMS[t].code;
+                var isMyTeamTd = Boolean(activeHighlightTeam && teamCode === activeHighlightTeam);
                 var tdTeam = d.createElement('td');
                 var cellKey = row.record_id + '::' + teamCode;
                 tdTeam.setAttribute('data-team-cell', cellKey);
                 teamCellElsByKey[cellKey] = tdTeam;
                 var editable = canRoleEditTeamCell_(state.roleCode, state.userTeamCode, teamCode, row, state.periodStatus, state.canEditCell);
-                if (!editable) {
-                  tdTeam.className = 'ui-table-cell--readonly';
-                }
+                var tdCls = editable ? 'ui-table__col--team' : 'ui-table__col--team ui-table-cell--readonly';
+                if (isMyTeamTd) tdCls += ' ui-table__col--team-active';
+                tdTeam.className = tdCls;
                 tdTeam.appendChild(makeTeamControl_(row, teamCode));
                 tr.appendChild(tdTeam);
               }
@@ -1450,7 +1845,7 @@
                   finBtn.disabled = !isReadyFinal;
                   finBtn.title = isReadyFinal ? 'Kunci record menjadi FINAL' : 'Semua 6 tim wajib Terverifikasi atau Tidak Berlaku';
                   finBtn.addEventListener('click', function () {
-                    if (isReadyFinal) state.onFinalizeClick(row);
+                    if (isReadyFinal) state.onFinalizeClick(row, finBtn);
                   });
                   actWrap.appendChild(finBtn);
                 }
@@ -1460,7 +1855,7 @@
                   reopenBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
                   reopenBtn.textContent = 'Buka Kunci';
                   reopenBtn.addEventListener('click', function () {
-                    state.onReopenClick(row);
+                    state.onReopenClick(row, reopenBtn);
                   });
                   actWrap.appendChild(reopenBtn);
                 }
@@ -1520,6 +1915,7 @@
         render: render_,
         setData: function (rows, paginationMeta) {
           state.rows = Array.isArray(rows) ? rows.slice() : [];
+          captureOriginalRowSnapshots_(state.rows);
           state.loading = false;
           state.errorMessage = '';
           if (paginationMeta) {
@@ -1561,6 +1957,8 @@
           state.page = 1;
           render_();
         },
+        hasActiveFilters: hasActiveFilters_,
+        clearFilters: clearFilters_,
         setSort: function (sortBy, sortDir) {
           state.sortBy = sortBy || state.sortBy;
           state.sortDir = sortDir === 'desc' ? 'desc' : 'asc';
@@ -1583,14 +1981,72 @@
         },
         markDirty: markDirty_,
         getDirtyChanges: getDirtyList_,
-        clearDirty: function () { state.dirtyMap = {}; render_(); },
+        clearDirty: function () {
+          captureOriginalRowSnapshots_(state.rows);
+          state.dirtyMap = {};
+          render_();
+        },
+        patchRowVerification: function (recordId, teamCode, verUpdate, progressUpdate, recordStatus) {
+          var cleanRec = String(recordId || '').trim();
+          var cleanTeam = String(teamCode || '').trim().toUpperCase();
+          if (!cleanRec) return false;
+          var changed = false;
+          for (var ri = 0; ri < state.rows.length; ri++) {
+            var rItem = state.rows[ri];
+            if (!rItem || String(rItem.record_id || '') !== cleanRec) continue;
+            if (cleanTeam && verUpdate && typeof verUpdate === 'object') {
+              if (!rItem.verifications) rItem.verifications = {};
+              var prevTeam = rItem.verifications[cleanTeam] || {};
+              var nextTeam = Object.assign({}, prevTeam);
+              var keepNonEmptyKeys = {
+                verificationId: true,
+                fulfillmentMethod: true,
+                activeDocumentId: true,
+                activeFilename: true,
+                documentUrl: true,
+                evidenceRef: true
+              };
+              var uKeys = Object.keys(verUpdate);
+              for (var uk = 0; uk < uKeys.length; uk++) {
+                var k = uKeys[uk];
+                var val = verUpdate[k];
+                if (val === undefined) continue;
+                if (keepNonEmptyKeys[k] && (val === '' || val === null) && prevTeam[k]) {
+                  continue;
+                }
+                if (k === 'activeDocVersion' && (!val || Number(val) === 0) && prevTeam.activeDocVersion) {
+                  continue;
+                }
+                nextTeam[k] = val;
+              }
+              rItem.verifications[cleanTeam] = nextTeam;
+              originalCellsByKey[cleanRec + '::' + cleanTeam] = normalizeCellSnapshot_(nextTeam);
+              delete state.dirtyMap[cleanRec + '::' + cleanTeam];
+            }
+            if (progressUpdate && typeof progressUpdate === 'object') {
+              rItem.verificationProgress = progressUpdate;
+              if (progressUpdate.derivedStatus) {
+                rItem.derived_status = progressUpdate.derivedStatus;
+              }
+            }
+            if (recordStatus) {
+              rItem.record_status = String(recordStatus);
+            }
+            changed = true;
+            break;
+          }
+          if (changed) render_();
+          return changed;
+        },
         saveChanges: triggerSave_,
         exportCsv: triggerExport_,
         getState: function () {
           return {
             tableId: tableId,
             search: state.search,
-            filters: Object.assign({}, state.filters),
+            filters: buildActiveQueryFilters_(),
+            teamScope: state.teamScope,
+            teamCodes: Array.isArray(state.teamCodes) ? state.teamCodes.slice() : [],
             sortBy: state.sortBy,
             sortDir: state.sortDir,
             page: state.page,

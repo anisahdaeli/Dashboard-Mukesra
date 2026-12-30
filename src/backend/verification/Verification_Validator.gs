@@ -29,18 +29,19 @@ var VERIFICATION_TRANSITION_MATRIX = Object.freeze({
 });
 
 /**
- * Menormalkan kode atau label Indonesia status verifikasi ke 5 kode kanonik.
+ * Menormalkan kode atau label Indonesia status berkas/verifikasi ke kode kanonik database.
+ * Mendukung alias lama maupun baru (Diunggah, Dalam Proses, Belum Ada, Tidak Diterbitkan).
  * @param {*} raw
  * @return {string}
  */
 function normalizeVerificationStatusCode(raw) {
   var s = String(raw === undefined || raw === null ? '' : raw).trim().toUpperCase().replace(/[\s\-]+/g, '_');
   if (!s) return '';
-  if (s === 'BELUM_DIVERIFIKASI' || s === 'BELUM') return APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
-  if (s === 'DALAM_PROSES' || s === 'PROSES') return APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
+  if (s === 'BELUM_ADA' || s === 'BELUM_DIVERIFIKASI' || s === 'BELUM') return APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+  if (s === 'DALAM_PROSES' || s === 'PROSES' || s === 'AKTIF') return APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
   if (s === 'PERLU_PERBAIKAN' || s === 'REVISI') return APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN;
-  if (s === 'TERVERIFIKASI' || s === 'SELESAI' || s === 'LENGKAP') return APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI;
-  if (s === 'TIDAK_BERLAKU' || s === 'N_A' || s === 'NA') return APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU;
+  if (s === 'DIUNGGAH' || s === 'TERVERIFIKASI' || s === 'SELESAI' || s === 'LENGKAP') return APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI;
+  if (s === 'TIDAK_DITERBITKAN' || s === 'TIDAK_BERLAKU' || s === 'N_A' || s === 'NA') return APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU;
   return s;
 }
 
@@ -94,24 +95,51 @@ function validateVerificationUpdatePayload(input, existingVer) {
       : (input.derivedStatus !== undefined ? input.derivedStatus : input.derived_status));
   var requestedStatus = normalizeVerificationStatusCode(rawStatus);
 
+  var clearEvidence = input.clearEvidence === true;
+  var prevMethod = normalizeFulfillmentMethod(prev.fulfillment_method);
+  var hasExplicitMethod = (input.fulfillmentMethod !== undefined && String(input.fulfillmentMethod || '').trim() !== '')
+    || (input.fulfillment_method !== undefined && String(input.fulfillment_method || '').trim() !== '');
+  var explicitMethod = hasExplicitMethod
+    ? normalizeFulfillmentMethod(input.fulfillmentMethod !== undefined ? input.fulfillmentMethod : input.fulfillment_method)
+    : '';
   var methodInput = input.fulfillmentMethod !== undefined
     ? input.fulfillmentMethod
-    : (input.fulfillment_method !== undefined ? input.fulfillment_method : prev.fulfillment_method);
+    : (input.fulfillment_method !== undefined ? input.fulfillment_method : prevMethod);
   var method = normalizeFulfillmentMethod(methodInput);
+  if (!method && !clearEvidence && prevMethod) {
+    method = prevMethod;
+  }
 
-  var activeDocId = input.activeDocumentId !== undefined
+  var switchedMethod = Boolean(prevMethod && method && prevMethod !== method);
+  var rawActiveDocId = input.activeDocumentId !== undefined
     ? String(input.activeDocumentId || '').trim()
-    : (input.active_document_id !== undefined ? String(input.active_document_id || '').trim() : String(prev.active_document_id || '').trim());
+    : (input.active_document_id !== undefined ? String(input.active_document_id || '').trim() : '');
+  var activeDocId = rawActiveDocId;
+  if (!activeDocId && !clearEvidence && !switchedMethod && prev.active_document_id) {
+    activeDocId = String(prev.active_document_id || '').trim();
+  }
 
-  var docUrl = input.documentUrl !== undefined
+  var rawDocUrl = input.documentUrl !== undefined
     ? String(input.documentUrl || '').trim()
-    : (input.document_url !== undefined ? String(input.document_url || '').trim() : String(prev.document_url || '').trim());
+    : (input.document_url !== undefined ? String(input.document_url || '').trim() : '');
+  var prevDocUrl = String(prev.document_url || '').trim();
+  var docUrlChanged = Boolean(rawDocUrl && rawDocUrl !== prevDocUrl);
+  var docUrl = rawDocUrl;
+  if (!docUrl && !clearEvidence && !switchedMethod && prevDocUrl) {
+    docUrl = prevDocUrl;
+  }
 
   var simpegRef = String(
     input.simpegReference !== undefined ? input.simpegReference
       : (input.simpeg_reference !== undefined ? input.simpeg_reference : '')
   ).trim();
-  var simpegConfirmed = input.simpegConfirmed === true || input.simpeg_confirmed === true || Boolean(simpegRef);
+  var simpegConfirmed = input.simpegConfirmed === true
+    || input.simpeg_confirmed === true
+    || Boolean(simpegRef)
+    || (method === APP_FULFILLMENT_METHODS.SIMPEG
+      && requestedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
+      && input.simpegConfirmed !== false
+      && input.simpeg_confirmed !== false);
 
   var notes = input.verificationNotes !== undefined
     ? String(input.verificationNotes || '').trim()
@@ -158,7 +186,7 @@ function validateVerificationUpdatePayload(input, existingVer) {
     };
   }
 
-  // Selaraskan flag boolean jika pengguna memilih status secara eksplisit dari dropdown 5 status.
+  // Selaraskan flag boolean is_checked secara otomatis dari Status Berkas yang dipilih.
   if (requestedStatus) {
     var allowedStatuses = Object.keys(APP_VERIFICATION_STATUS_LABELS);
     if (allowedStatuses.indexOf(requestedStatus) === -1) {
@@ -167,7 +195,7 @@ function validateVerificationUpdatePayload(input, existingVer) {
         errorCode: API_ERROR_CODES.INVALID_STATUS_COMBINATION,
         errors: [createApiErrorItem(
           API_ERROR_CODES.INVALID_STATUS_COMBINATION,
-          'Status verifikasi harus salah satu dari: Belum Diverifikasi, Dalam Proses, Perlu Perbaikan, Terverifikasi, atau Tidak Berlaku.',
+          'Status berkas harus salah satu dari: Diunggah, Dalam Proses, Belum Ada, atau Tidak Diterbitkan.',
           'verificationStatus'
         )],
         normalized: null
@@ -189,6 +217,21 @@ function validateVerificationUpdatePayload(input, existingVer) {
       };
     }
 
+    if (requestedStatus !== APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
+      && requestedStatus !== APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN
+      && (hasExplicitMethod || docUrlChanged)) {
+      return {
+        valid: false,
+        errorCode: API_ERROR_CODES.INVALID_STATUS_COMBINATION,
+        errors: [createApiErrorItem(
+          API_ERROR_CODES.INVALID_STATUS_COMBINATION,
+          'Metode pemenuhan dokumen dan bukti baru hanya dapat dipilih atau diubah apabila Status Berkas bernilai Diunggah.',
+          'fulfillmentMethod'
+        )],
+        normalized: null
+      };
+    }
+
     if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) {
       if (notes.length < 3) {
         return {
@@ -196,7 +239,7 @@ function validateVerificationUpdatePayload(input, existingVer) {
           errorCode: API_ERROR_CODES.VALIDATION_ERROR,
           errors: [createApiErrorItem(
             API_ERROR_CODES.VALIDATION_ERROR,
-            'Status Tidak Berlaku wajib disertai catatan alasan minimal 3 karakter.',
+            'Status Tidak Diterbitkan wajib disertai catatan alasan minimal 3 karakter.',
             'verificationNotes'
           )],
           normalized: null
@@ -210,9 +253,9 @@ function validateVerificationUpdatePayload(input, existingVer) {
         errors: [],
         normalized: {
           isChecked: false,
-          fulfillmentMethod: method,
-          activeDocumentId: activeDocId,
-          documentUrl: docUrl,
+          fulfillmentMethod: prevMethod || '',
+          activeDocumentId: String(prev.active_document_id || '').trim(),
+          documentUrl: prevDocUrl,
           simpegConfirmed: simpegConfirmed,
           simpegReference: simpegRef,
           needsRevision: false,
@@ -227,25 +270,25 @@ function validateVerificationUpdatePayload(input, existingVer) {
       isChecked = false;
       needsRevision = true;
     } else if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) {
-      if (isChecked !== true) {
-        return {
-          valid: false,
-          errorCode: API_ERROR_CODES.INVALID_STATUS_COMBINATION,
-          errors: [createApiErrorItem(
-            API_ERROR_CODES.INVALID_STATUS_COMBINATION,
-            'Status Terverifikasi mensyaratkan Status Dokumen (Checkbox) bernilai lengkap/centang.',
-            'isChecked'
-          )],
-          normalized: null
-        };
-      }
+      // Auto-derive status_dokumen (is_checked) = true saat status = Diunggah.
+      isChecked = true;
       needsRevision = false;
     } else if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) {
+      // Auto-derive status_dokumen (is_checked) = false saat status = Dalam Proses.
+      // Pertahankan referensi dokumen lama di latar belakang untuk riwayat/restore.
       isChecked = false;
       needsRevision = false;
+      method = prevMethod || '';
+      activeDocId = String(prev.active_document_id || '').trim();
+      docUrl = prevDocUrl;
     } else if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI) {
+      // Auto-derive status_dokumen (is_checked) = false saat status = Belum Ada.
+      // Pertahankan referensi dokumen lama di latar belakang untuk riwayat/restore.
       isChecked = false;
       needsRevision = false;
+      method = prevMethod || '';
+      activeDocId = String(prev.active_document_id || '').trim();
+      docUrl = prevDocUrl;
     }
   }
 
@@ -266,16 +309,21 @@ function validateVerificationUpdatePayload(input, existingVer) {
     notes = notes ? (notes + ' [Ref SIMPEG: ' + simpegRef + ']') : ('Ref SIMPEG: ' + simpegRef);
   }
 
-  var combo = validateVerificationCombination({
-    isChecked: isChecked,
-    fulfillmentMethod: method,
-    activeDocumentId: activeDocId,
-    documentUrl: docUrl,
-    simpegConfirmed: simpegConfirmed,
-    needsRevision: needsRevision,
-    verificationNotes: notes,
-    wasPreviouslyChecked: prevChecked && prevStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
-  });
+  var wasExplicitlyUnchecked = requestedStatus === '' && prevChecked && prevStatus === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI;
+  var preserveBackgroundOnly = requestedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES
+    || requestedStatus === APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+  var combo = preserveBackgroundOnly
+    ? { valid: true, errorCode: null, errors: [], derivedStatus: requestedStatus }
+    : validateVerificationCombination({
+      isChecked: isChecked,
+      fulfillmentMethod: method,
+      activeDocumentId: activeDocId,
+      documentUrl: docUrl,
+      simpegConfirmed: simpegConfirmed,
+      needsRevision: needsRevision,
+      verificationNotes: notes,
+      wasPreviouslyChecked: wasExplicitlyUnchecked
+    });
 
   if (!combo.valid) {
     return {
@@ -287,8 +335,10 @@ function validateVerificationUpdatePayload(input, existingVer) {
   }
 
   var finalStatus = combo.derivedStatus;
-  if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES && !isChecked && !needsRevision) {
+  if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES && !needsRevision) {
     finalStatus = APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
+  } else if (requestedStatus === APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI && !needsRevision) {
+    finalStatus = APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
   }
 
   return {

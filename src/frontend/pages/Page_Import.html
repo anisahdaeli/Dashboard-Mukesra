@@ -104,6 +104,13 @@
         </div>
 
         <div id="import-checklist-summary" class="import-checklist-summary">0 / 0 kolom database terpetakan</div>
+        <div class="import-col-global-search">
+          <div class="import-col-search-box import-col-search-box--global">
+            <input id="import-col-global-search" type="text" class="ui-input import-col-search-input" placeholder="Cari nama kolom file Excel (berlaku ke semua daftar kolom)..." aria-label="Cari nama kolom file Excel">
+            <button type="button" id="import-col-global-search-clear" class="import-col-search-clear" aria-label="Hapus pencarian kolom" hidden>&times;</button>
+          </div>
+          <span id="import-col-global-search-status" class="import-source-card__meta" hidden></span>
+        </div>
         <div id="import-mapping-container"></div>
         <div id="import-upload-progress" class="import-progress-box" hidden aria-live="polite">
           <div class="import-progress-meta">
@@ -138,6 +145,7 @@
             <option value="DUPLICATE_IN_FILE">Duplikat Dalam File</option>
             <option value="INVALID">Tidak Valid (Error)</option>
           </select>
+          <button type="button" id="import-preview-btn-clear-filter" class="ui-btn ui-btn--ghost ui-btn--sm" disabled>Bersihkan Filter</button>
           <button type="button" id="import-btn-bulk-new" class="ui-btn ui-btn--outline ui-btn--sm">Pilih Semua Data Baru Valid</button>
           <button type="button" id="import-btn-bulk-skip-invalid" class="ui-btn ui-btn--outline ui-btn--sm">Lewati Semua Tidak Valid / Duplikat</button>
           <button type="button" id="import-btn-bulk-keep-damus" class="ui-btn ui-btn--outline ui-btn--sm">Pertahankan Data Damus</button>
@@ -212,6 +220,7 @@
         </select>
         <input id="import-history-filter-period" type="text" class="ui-input" placeholder="Periode (PRD-YYYY-MM)">
         <button type="button" id="import-history-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang</button>
+        <button type="button" id="import-history-btn-clear-filter" class="ui-btn ui-btn--ghost ui-btn--sm" disabled>Bersihkan Filter</button>
       </div>
 
       <div id="import-history-state"></div>

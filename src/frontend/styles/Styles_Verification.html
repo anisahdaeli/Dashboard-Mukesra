@@ -127,14 +127,324 @@
   }
 
   .verif-inline-btn {
-    margin-top: var(--space-1);
+    margin-top: 0;
     align-self: flex-start;
+  }
+
+  .verif-cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 150px;
+  }
+
+  .verif-cell-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
   }
 
   .verif-doc-note {
     font-size: var(--font-size-xs);
     color: var(--color-warning-text);
-    margin-top: 2px;
+    line-height: 1.3;
     word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Lebar kolom seragam untuk seluruh 6 tim verifikator */
+  .ui-table th.ui-table__col--team,
+  .ui-table td.ui-table__col--team {
+    width: 152px;
+    min-width: 152px;
+    max-width: 152px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  /* Compact 2-baris sel tim di tabel utama (klik seluruh sel untuk buka modal) */
+  .verif-cell-btn {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 0.3rem 0.45rem;
+    text-align: left;
+    background-color: var(--color-surface);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--color-text);
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  }
+
+  .verif-cell-btn:hover,
+  .verif-cell-btn:focus-visible {
+    background-color: var(--color-primary-subtle);
+    border-color: var(--color-border-strong);
+    outline: none;
+  }
+
+  .verif-cell-btn--readonly {
+    background-color: transparent;
+  }
+
+  .verif-cell-btn__top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+  }
+
+  .verif-cell-btn__meta {
+    width: 100%;
+    max-width: 100%;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .verif-status-desc {
+    margin-top: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    line-height: 1.4;
+  }
+
+  .verif-cell-rev-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+  }
+
+  /* Sticky modal footer */
+  .verif-modal-footer {
+    flex-shrink: 0;
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--color-surface);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+
+  /* Info berkas aktif & pratinjau file terpilih */
+  .verif-active-file-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    word-break: break-word;
+  }
+
+  .verif-active-file-box a {
+    color: var(--color-secondary);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: underline;
+  }
+
+  .verif-selected-file-preview {
+    padding: var(--space-1) var(--space-2);
+    background-color: var(--color-secondary-subtle);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    word-break: break-word;
+  }
+
+  /* Collapsible accordion untuk riwayat (default tertutup) */
+  .verif-accordion {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+  }
+
+  .verif-accordion__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .verif-accordion__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .verif-accordion__summary:hover {
+    background-color: var(--color-surface-alt);
+  }
+
+  .verif-accordion__body {
+    padding: 0 var(--space-3) var(--space-3) var(--space-3);
+  }
+
+  .verif-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    background-color: var(--color-primary-subtle);
+    color: var(--color-primary);
+  }
+
+  /* Field terkunci (2. Pemenuhan Dokumen saat Status != Diunggah) */
+  .verif-field--locked .ui-label {
+    color: var(--color-text-muted);
+  }
+
+  .verif-field--locked .ui-select,
+  .verif-field--locked .ui-select:disabled {
+    cursor: not-allowed;
+    opacity: 0.62;
+    background-color: var(--color-surface-alt);
+    color: var(--color-text-muted);
+    border-style: dashed;
+  }
+
+  .verif-lock-hint {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    font-style: italic;
+  }
+
+  /* Kontrol Cakupan Tim & multi-select Tim Tertentu di toolbar Dashboard */
+  .ui-team-filter-scope {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 11rem;
+  }
+
+  .ui-team-picker-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    background-color: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .ui-team-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.4rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    font-size: var(--font-size-xs);
+    color: var(--color-text);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .ui-team-picker-chip:has(input:checked) {
+    background-color: var(--color-secondary-subtle);
+    border-color: var(--color-secondary);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .ui-team-picker-chip input[type="checkbox"] {
+    width: 0.8rem;
+    height: 0.8rem;
+    margin: 0;
+    accent-color: var(--color-secondary);
+    cursor: pointer;
+  }
+
+  /* Sorotan kolom tim aktif untuk akun VERIFIKATOR_* (nuansa lembut & netral) */
+  .ui-table th.ui-table__col--team-active {
+    background-color: var(--color-surface-alt);
+    border-top: 2px solid var(--color-border-strong);
+    border-left: 1.5px solid var(--color-border-strong);
+    border-right: 1.5px solid var(--color-border-strong);
+  }
+
+  .ui-table td.ui-table__col--team-active {
+    background-color: var(--color-surface-alt);
+    border-left: 1.5px solid var(--color-border-strong);
+    border-right: 1.5px solid var(--color-border-strong);
+  }
+
+  .ui-table tbody tr:last-child td.ui-table__col--team-active {
+    border-bottom: 1.5px solid var(--color-border-strong);
+  }
+
+  .ui-team-th__title-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.25rem;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .ui-team-th__you {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 0 0.32rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface-hover);
+    color: var(--color-neutral-text);
+    border: 1px solid var(--color-border);
+    font-size: 0.625rem;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.35;
+    white-space: nowrap;
   }
 </style>

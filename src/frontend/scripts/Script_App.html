@@ -91,6 +91,8 @@
       dashTables: {},
       tabLoaded: {},
       tabLoading: {},
+      tabLoadSeq: {},
+      defaultTabCache: {},
       kpiLoaded: false,
       lastDurationMs: {},
       displayedDataVersion: null,
@@ -99,7 +101,7 @@
       syncInFlight: false,
       syncStatusTimerId: null,
       visibilityBound: false,
-      kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
+      kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, tidakBerlaku: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
     };
     var SYNC_INTERVAL_MS = 45000;
     var pensionsFormHomeParent_ = null;
@@ -237,6 +239,7 @@
             return { updated: false, staleBanner: true, dataVersion: serverVer };
           }
           state.tabLoaded = {};
+          state.defaultTabCache = {};
           state.kpiLoaded = false;
           var q = (activeTable && typeof activeTable.getState === 'function')
             ? activeTable.getState()
@@ -320,9 +323,10 @@
       state.kpi = Object.assign({}, state.kpi, kpiObj);
       var map = {
         total: state.kpi.totalAll || 0,
+        diunggah: state.kpi.terverifikasi || 0,
         proses: state.kpi.dalamProses || 0,
-        selesai: state.kpi.terverifikasi || 0,
-        revisi: state.kpi.perluPerbaikan || 0
+        belum: state.kpi.belumDiverifikasi || 0,
+        tidak: state.kpi.tidakBerlaku || 0
       };
       Object.keys(map).forEach(function (k) {
         var el = byId('dash-kpi-val-' + k);
@@ -350,6 +354,23 @@
       return DASH_TABS[0];
     }
 
+    function isDefaultDashQuery_(q) {
+      if (!q) return true;
+      if (String(q.search || '').trim() !== '') return false;
+      var f = q.filters || {};
+      var fKeys = Object.keys(f);
+      for (var i = 0; i < fKeys.length; i++) {
+        var v = f[fKeys[i]];
+        if (Array.isArray(v) && v.length > 0) return false;
+        if (!Array.isArray(v) && v !== undefined && v !== null && String(v).trim() !== '') return false;
+      }
+      if ((Number(q.page) || 1) !== 1) return false;
+      if ((Number(q.pageSize) || 25) !== 25) return false;
+      if (String(q.sortBy || 'record_id') !== 'record_id') return false;
+      if (String(q.sortDir || 'asc').toLowerCase() !== 'asc') return false;
+      return true;
+    }
+
     function loadDashboardTab_(tabKey, query, forceReload, loadOptions) {
       var meta = getTabMeta_(tabKey);
       var opts = loadOptions || {};
@@ -361,7 +382,27 @@
       }
 
       var isAuth = Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated());
-      var q = query || {};
+      var tblState = (typeof table.getState === 'function') ? table.getState() : {};
+      var q = query || {
+        search: tblState.search || '',
+        filters: tblState.filters || {},
+        sortBy: tblState.sortBy || 'record_id',
+        sortDir: tblState.sortDir || 'asc',
+        page: tblState.page || 1,
+        pageSize: tblState.pageSize || 25
+      };
+      var isDefaultQuery = isDefaultDashQuery_(q);
+      if (isDefaultQuery && !opts.forceRefresh && state.defaultTabCache && state.defaultTabCache[meta.key]) {
+        var cached = state.defaultTabCache[meta.key];
+        state.tabLoadSeq[meta.key] = (state.tabLoadSeq[meta.key] || 0) + 1;
+        state.tabLoading[meta.key] = false;
+        state.tabLoaded[meta.key] = true;
+        setTabLoadingLabel_(meta.key, false);
+        table.setData(cached.items, cached.pagination);
+        return Promise.resolve({ success: true, fromLocalCache: true, data: { items: cached.items } });
+      }
+      var reqSeq = (state.tabLoadSeq[meta.key] || 0) + 1;
+      state.tabLoadSeq[meta.key] = reqSeq;
       state.tabLoading[meta.key] = true;
       if (!opts.silent) {
         setTabLoadingLabel_(meta.key, true);
@@ -393,13 +434,21 @@
         }, { sessionToken: null });
 
       return reqPromise.then(function (res) {
+        // Abaikan response usang bila sudah ada permintaan/patch yang lebih baru untuk tab ini.
+        if (state.tabLoadSeq[meta.key] !== reqSeq) {
+          return res;
+        }
         state.tabLoading[meta.key] = false;
         state.tabLoaded[meta.key] = true;
         setTabLoadingLabel_(meta.key, false);
         var data = (res && res.data) || {};
         var pag = (res && res.meta && res.meta.pagination) || {};
         if (res && res.meta && res.meta.dataVersion) {
-          state.displayedDataVersion = String(res.meta.dataVersion);
+          var nextVer = String(res.meta.dataVersion);
+          if (state.displayedDataVersion && state.displayedDataVersion !== nextVer) {
+            state.defaultTabCache = {};
+          }
+          state.displayedDataVersion = nextVer;
           setStaleBannerVisible_(false);
         }
         if (res && res.meta && typeof res.meta.durationMs === 'number') {
@@ -415,7 +464,14 @@
         if (!isAuth && data.activePeriod && global.MukesraNavbar) {
           global.MukesraNavbar.setActivePeriod(data.activePeriod);
         }
-        table.setData(Array.isArray(data.items) ? data.items : [], pag);
+        var itemsArr = Array.isArray(data.items) ? data.items : [];
+        if (isDefaultQuery) {
+          state.defaultTabCache[meta.key] = {
+            items: itemsArr.slice(),
+            pagination: Object.assign({}, pag)
+          };
+        }
+        table.setData(itemsArr, pag);
         return res;
       }).catch(function (err) {
         state.tabLoading[meta.key] = false;
@@ -444,6 +500,8 @@
         columns: colDefs,
         rows: [],
         serverSide: true,
+        sortBy: 'record_id',
+        sortDir: 'asc',
         pageSize: 25,
         roleCode: isAuth ? ((role && role.roleCode) || (user && user.roleCode) || '') : '',
         userTeamCode: isAuth ? ((user && user.teamCode) || '') : '',
@@ -454,6 +512,7 @@
         hideDetailAction: !isAuth,
         hideModeToggle: true,
         readOnlyPublic: !isAuth,
+        compactTeamCells: isAuth,
         onDetailClick: isAuth ? function (row) {
           if (global.MukesraMasterData && typeof global.MukesraMasterData.openPegawaiDetail === 'function') {
             global.MukesraMasterData.openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
@@ -464,30 +523,94 @@
             global.MukesraVerification.openModal({
               record: row,
               teamCode: teamCode,
-              onSaved: function () {
+              onSaved: function (resData) {
+                var activeTbl = state.dashTables[tabKey];
+                var q = (activeTbl && typeof activeTbl.getState === 'function') ? activeTbl.getState() : null;
+                if (activeTbl && typeof activeTbl.patchRowVerification === 'function' && resData) {
+                  var v = resData.verification || {};
+                  var nd = resData.newDocument || resData.document || resData.activeDocument || null;
+                  var prevVer = (row.verifications && row.verifications[teamCode]) || {};
+                  var patchObj = {
+                    verificationId: v.verification_id || prevVer.verificationId,
+                    isChecked: v.is_checked !== undefined ? (v.is_checked === true) : prevVer.isChecked,
+                    fulfillmentMethod: v.fulfillment_method || (nd && nd.storage_type) || prevVer.fulfillmentMethod,
+                    activeDocumentId: v.active_document_id || (nd && nd.document_id) || prevVer.activeDocumentId,
+                    activeFilename: (nd && nd.original_filename) || prevVer.activeFilename,
+                    activeDocVersion: (nd && Number(nd.doc_version)) || prevVer.activeDocVersion,
+                    documentUrl: v.document_url || (nd && nd.document_url) || prevVer.documentUrl,
+                    evidenceRef: v.active_document_id || v.document_url || (nd && (nd.document_id || nd.document_url)) || prevVer.evidenceRef,
+                    needsRevision: v.needs_revision !== undefined ? (v.needs_revision === true) : prevVer.needsRevision,
+                    derivedStatus: v.derived_status || prevVer.derivedStatus,
+                    notes: v.verification_notes !== undefined ? v.verification_notes : prevVer.notes,
+                    version: Number(v.version) || prevVer.version || 1
+                  };
+                  activeTbl.patchRowVerification(row.record_id, teamCode, patchObj, resData.recordProgress || null, resData.recordStatus || null);
+                }
                 state.tabLoaded = {};
+                state.defaultTabCache = {};
                 state.kpiLoaded = false;
-                loadDashboardTab_(tabKey, null, true, { silent: true, forceRefresh: true });
+                loadDashboardTab_(tabKey, q ? {
+                  search: q.search,
+                  filters: q.filters,
+                  sortBy: q.sortBy,
+                  sortDir: q.sortDir,
+                  page: q.page,
+                  pageSize: q.pageSize
+                } : null, true, { silent: true, forceRefresh: true });
               }
             });
           }
         } : null,
-        onFinalizeClick: isAuth ? function (row) {
+        onFinalizeClick: isAuth ? function (row, btnEl) {
           if (global.MukesraVerification && typeof global.MukesraVerification.openFinalizeConfirm === 'function') {
-            global.MukesraVerification.openFinalizeConfirm(row, function () {
-              state.tabLoaded = {};
-              state.kpiLoaded = false;
-              loadDashboardTab_(tabKey, null, true, { forceRefresh: true });
-            });
+            var runFin_ = function () {
+              return global.MukesraVerification.openFinalizeConfirm(row, function () {
+                var activeTbl = state.dashTables[tabKey];
+                var q = (activeTbl && typeof activeTbl.getState === 'function') ? activeTbl.getState() : null;
+                state.tabLoaded = {};
+                state.defaultTabCache = {};
+                state.kpiLoaded = false;
+                return loadDashboardTab_(tabKey, q ? {
+                  search: q.search,
+                  filters: q.filters,
+                  sortBy: q.sortBy,
+                  sortDir: q.sortDir,
+                  page: q.page,
+                  pageSize: q.pageSize
+                } : null, true, { forceRefresh: true });
+              });
+            };
+            if (btnEl && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+              global.MukesraForm.withButtonLoading(btnEl, 'Mengunci...', runFin_).catch(function () {});
+            } else {
+              runFin_();
+            }
           }
         } : null,
-        onReopenClick: isAuth ? function (row) {
+        onReopenClick: isAuth ? function (row, btnEl) {
           if (global.MukesraVerification && typeof global.MukesraVerification.openReopenModal === 'function') {
-            global.MukesraVerification.openReopenModal(row, function () {
-              state.tabLoaded = {};
-              state.kpiLoaded = false;
-              loadDashboardTab_(tabKey, null, true, { forceRefresh: true });
-            });
+            var runReopen_ = function () {
+              return global.MukesraVerification.openReopenModal(row, function () {
+                var activeTbl = state.dashTables[tabKey];
+                var q = (activeTbl && typeof activeTbl.getState === 'function') ? activeTbl.getState() : null;
+                state.tabLoaded = {};
+                state.defaultTabCache = {};
+                state.kpiLoaded = false;
+                return loadDashboardTab_(tabKey, q ? {
+                  search: q.search,
+                  filters: q.filters,
+                  sortBy: q.sortBy,
+                  sortDir: q.sortDir,
+                  page: q.page,
+                  pageSize: q.pageSize
+                } : null, true, { forceRefresh: true });
+              });
+            };
+            if (btnEl && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+              global.MukesraForm.withButtonLoading(btnEl, 'Membuka...', runReopen_).catch(function () {});
+            } else {
+              runReopen_();
+            }
           }
         } : null,
         onQueryChange: function (q) {
@@ -550,9 +673,10 @@
       kpiGrid.id = 'dashboard-kpi-grid';
       kpiGrid.className = 'ui-kpi-grid';
       kpiGrid.appendChild(buildKpiCard_('total', 'Total Berkas Aktif', '0', 'Pensiun + Mutasi + KP', 'primary'));
-      kpiGrid.appendChild(buildKpiCard_('proses', 'Dalam Proses', '0', 'Sebagian tim selesai', 'info'));
-      kpiGrid.appendChild(buildKpiCard_('selesai', 'Terverifikasi (Final)', '0', 'Seluruh tim selesai', 'success'));
-      kpiGrid.appendChild(buildKpiCard_('revisi', 'Perlu Perbaikan', '0', 'Menunggu tindak lanjut', 'warning'));
+      kpiGrid.appendChild(buildKpiCard_('diunggah', 'Diunggah', '0', 'Dokumen tersedia, lengkap, dan valid', 'success'));
+      kpiGrid.appendChild(buildKpiCard_('proses', 'Dalam Proses', '0', 'Dokumen sedang diproses unit penerbit', 'info'));
+      kpiGrid.appendChild(buildKpiCard_('belum', 'Belum Ada', '0', 'Belum dimiliki atau belum diajukan', 'warning'));
+      kpiGrid.appendChild(buildKpiCard_('tidak', 'Tidak Diterbitkan', '0', 'Tidak berlaku untuk pegawai ini', 'neutral'));
       section.appendChild(kpiGrid);
 
       // Slot Statistik & Grafik (siap dikembangkan pada Fase 9)
@@ -663,11 +787,19 @@
       refreshBtn.textContent = '\u21BB Muat Ulang Data';
       refreshBtn.title = 'Muat ulang data terbaru langsung dari database';
       refreshBtn.addEventListener('click', function () {
-        state.tabLoaded = {};
-        state.kpiLoaded = false;
-        loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
-          showSyncStatusBadge_('Data diperbarui');
-        });
+        var doRefresh_ = function () {
+          state.tabLoaded = {};
+          state.defaultTabCache = {};
+          state.kpiLoaded = false;
+          return loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
+            showSyncStatusBadge_('Data diperbarui');
+          });
+        };
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(refreshBtn, 'Memuat...', doRefresh_).catch(function () {});
+        } else {
+          doRefresh_();
+        }
       });
       tabsRight.appendChild(refreshBtn);
       tabsBar.appendChild(tabsRight);
@@ -687,12 +819,20 @@
       staleBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
       staleBtn.textContent = 'Muat Ulang Sekarang';
       staleBtn.addEventListener('click', function () {
-        state.tabLoaded = {};
-        state.kpiLoaded = false;
-        setStaleBannerVisible_(false);
-        loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
-          showSyncStatusBadge_('Data diperbarui');
-        });
+        var doStale_ = function () {
+          state.tabLoaded = {};
+          state.defaultTabCache = {};
+          state.kpiLoaded = false;
+          setStaleBannerVisible_(false);
+          return loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: true }).then(function () {
+            showSyncStatusBadge_('Data diperbarui');
+          });
+        };
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(staleBtn, 'Memuat...', doStale_).catch(function () {});
+        } else {
+          doStale_();
+        }
       });
       staleBanner.appendChild(staleBtn);
       section.appendChild(staleBanner);
@@ -812,6 +952,8 @@
       restorePensiunFormHome_();
       state.tabLoaded = {};
       state.tabLoading = {};
+      state.tabLoadSeq = {};
+      state.defaultTabCache = {};
       state.kpiLoaded = false;
       state.lastDurationMs = {};
       state.displayedDataVersion = null;

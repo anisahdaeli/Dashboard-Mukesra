@@ -62,6 +62,83 @@ function findTargetVerificationRecord_(payload) {
 }
 
 /**
+ * Mencari dokumen aktif terbaru (is_current === true) pada DOCUMENT_RECORDS untuk satu (record_id, team_code).
+ * @param {string} recordId
+ * @param {string} teamCode
+ * @return {?Object}
+ */
+function findActiveDocumentForTeam_(recordId, teamCode) {
+  var recId = String(recordId || '').trim();
+  var tc = String(teamCode || '').trim().toUpperCase();
+  if (!recId || !tc) return null;
+  try {
+    var docs = dbFindByField(APP_SHEET_NAMES.DOCUMENT_RECORDS, 'record_id', recId, { useCache: false });
+    var active = [];
+    for (var i = 0; i < docs.length; i++) {
+      var d = docs[i];
+      if (!d) continue;
+      if (String(d.team_code || '').toUpperCase() === tc && d.is_current === true) {
+        active.push(d);
+      }
+    }
+    if (!active.length) return null;
+    active.sort(function (a, b) {
+      var dv = (Number(b.doc_version) || 1) - (Number(a.doc_version) || 1);
+      if (dv !== 0) return dv;
+      return String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || ''));
+    });
+    return active[0];
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Menghidrasi record VERIFICATION_RECORDS dengan metadata dokumen aktif dari DOCUMENT_RECORDS
+ * apabila kolom bukti di baris verifikasi belum sinkron / kosong (mencegah data loss & 'Belum ada bukti').
+ * @param {?Object} existing
+ * @return {?Object}
+ */
+function hydrateExistingVerificationWithActiveDoc_(existing) {
+  if (!existing) return null;
+  var activeDoc = findActiveDocumentForTeam_(existing.record_id, existing.team_code);
+  if (!activeDoc) return existing;
+  var hydrated = Object.assign({}, existing);
+  if (!String(hydrated.active_document_id || '').trim() && activeDoc.document_id) {
+    hydrated.active_document_id = String(activeDoc.document_id);
+  }
+  if (!String(hydrated.document_url || '').trim() && activeDoc.document_url) {
+    hydrated.document_url = String(activeDoc.document_url);
+  }
+  if (!String(hydrated.fulfillment_method || '').trim() && activeDoc.storage_type) {
+    hydrated.fulfillment_method = normalizeFulfillmentMethod(activeDoc.storage_type);
+  }
+  hydrated._activeDocument = activeDoc;
+  return hydrated;
+}
+
+/**
+ * Menerjemahkan kode aksi AUDIT_LOG menjadi label bahasa Indonesia baku.
+ * @param {string} actionType
+ * @return {string}
+ */
+function formatHistoryActionLabel_(actionType) {
+  var map = {
+    UPLOAD_DOCUMENT: 'Unggah Dokumen',
+    REPLACE_DOCUMENT: 'Ganti Dokumen',
+    REGISTER_DOCUMENT_LINK: 'Simpan Tautan/SIMPEG',
+    VERIFY_UPDATE: 'Simpan Verifikasi',
+    REQUEST_REVISION: 'Minta Perbaikan',
+    RESUBMIT_VERIFICATION: 'Ajukan Ulang',
+    FINALIZE_RECORD: 'Finalisasi Data',
+    REOPEN_RECORD: 'Buka Kunci Darurat',
+    REQUEST_REOPEN_RECORD: 'Permintaan Buka Kunci'
+  };
+  var key = String(actionType || '').toUpperCase();
+  return map[key] || key || '-';
+}
+
+/**
  * Memastikan record proses induk tidak terkunci FINAL atau VOID.
  * @param {Object} record
  */
@@ -84,7 +161,29 @@ function assertRecordEditableForVerification_(record) {
 }
 
 /**
+ * Menerjemahkan kode status verifikasi / status record menjadi label bahasa Indonesia baku.
+ * @param {string} code
+ * @return {string}
+ */
+function formatHistoryStatusLabel_(code) {
+  var key = String(code || '').trim().toUpperCase();
+  if (!key) return '-';
+  if (typeof APP_VERIFICATION_STATUS_LABELS !== 'undefined' && APP_VERIFICATION_STATUS_LABELS && APP_VERIFICATION_STATUS_LABELS[key]) {
+    return APP_VERIFICATION_STATUS_LABELS[key];
+  }
+  var extra = {
+    AKTIF: 'Aktif',
+    SIAP_FINAL: 'Siap Finalisasi',
+    FINAL: 'Final / Terkunci',
+    REOPENED: 'Dibuka Kembali',
+    VOID: 'Void'
+  };
+  return extra[key] || String(code);
+}
+
+/**
  * Mencatat jejak audit perubahan verifikasi & dokumen (best-effort tidak memutus transaksi utama).
+ * Menggunakan kolom resmi AUDIT_LOG di DB_Schema.gs: old_value / new_value / process_type / period_id / field_name.
  */
 function writeVerificationAuditLog_(actionType, entityType, entityId, nip, beforeObj, afterObj, session, notes) {
   try {
@@ -93,6 +192,11 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
     var auditId = (typeof generateDbEntityId === 'function')
       ? generateDbEntityId('AUDIT_LOG', { date: new Date() })
       : ('AUD-' + Date.now() + '-' + Math.floor(Math.random() * 1000));
+    var b = beforeObj || null;
+    var a = afterObj || null;
+    var procType = String((a && a.process_type) || (b && b.process_type) || '');
+    var periodId = String((a && a.period_id) || (b && b.period_id) || '');
+    var fieldName = String((a && a.team_code) || (b && b.team_code) || (entityType === 'VERIFICATION_RECORDS' ? 'derived_status' : 'record_status'));
     dbInsertRow(APP_SHEET_NAMES.AUDIT_LOG, {
       audit_id: auditId,
       timestamp: ts,
@@ -103,8 +207,11 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
       entity_type: String(entityType || 'VERIFICATION_RECORDS'),
       entity_id: String(entityId || ''),
       nip: String(nip || ''),
-      before_json: beforeObj ? JSON.stringify(beforeObj) : '',
-      after_json: afterObj ? JSON.stringify(afterObj) : '',
+      process_type: procType,
+      period_id: periodId,
+      field_name: fieldName,
+      old_value: b ? JSON.stringify(b) : '',
+      new_value: a ? JSON.stringify(a) : '',
       reason: String(notes || '').substring(0, 500),
       request_id: ''
     });
@@ -117,6 +224,7 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
 
 /**
  * Membuat notifikasi internal (best-effort) saat revisi diminta atau pengajuan ulang/reopen dikirim.
+ * Menggunakan kolom resmi NOTIFICATIONS di DB_Schema.gs.
  */
 function createVerificationNotificationBestEffort_(recipientRole, recipientTeam, title, message, recordId, processType) {
   try {
@@ -124,19 +232,20 @@ function createVerificationNotificationBestEffort_(recipientRole, recipientTeam,
     var notifId = (typeof generateDbEntityId === 'function')
       ? generateDbEntityId('NOTIFICATION', { date: new Date() })
       : ('NTF-' + Date.now() + '-' + Math.floor(Math.random() * 1000));
+    var teamPrefix = recipientTeam ? ('[' + String(recipientTeam).toUpperCase() + '] ') : '';
     dbInsertRow(APP_SHEET_NAMES.NOTIFICATIONS, {
       notification_id: notifId,
-      recipient_user_id: '',
+      recipient_username: '',
       recipient_role: String(recipientRole || ''),
-      recipient_team: String(recipientTeam || ''),
-      notification_type: 'VERIFICATION',
+      event_type: 'VERIFICATION',
       title: String(title || '').substring(0, 120),
-      message: String(message || '').substring(0, 500),
-      related_record_id: String(recordId || ''),
-      related_process_type: String(processType || ''),
+      message: (teamPrefix + String(message || '')).substring(0, 500),
+      entity_type: String(processType || 'VERIFICATION_RECORDS'),
+      entity_id: String(recordId || ''),
+      period_id: '',
       is_read: false,
-      created_at: ts,
-      read_at: ''
+      read_at: '',
+      created_at: ts
     });
     return true;
   } catch (e) {
@@ -202,6 +311,9 @@ function submitTeamVerification_(payload, session) {
       ensureInitialVerificationRecordsForProcess_(parentInfo.record, parentInfo.processType, actorUsername, tsInit);
       existing = findTargetVerificationRecord_({ recordId: parentInfo.record.record_id, teamCode: teamCode });
     }
+    existing = hydrateExistingVerificationWithActiveDoc_(existing);
+    var activeDocMeta = (existing && existing._activeDocument) || null;
+    var prevDerived = normalizeVerificationStatusCode(existing && existing.derived_status) || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
 
     var expectedVer = p.expectedVersion !== undefined ? p.expectedVersion : p.expected_version;
     var validation = validateVerificationUpdatePayload(p, existing);
@@ -214,12 +326,14 @@ function submitTeamVerification_(payload, session) {
     var beforeSnap = {
       team_code: teamCode,
       record_id: parentInfo.record.record_id,
-      derived_status: existing.derived_status,
-      is_checked: existing.is_checked,
-      fulfillment_method: existing.fulfillment_method,
-      document_url: existing.document_url,
-      active_document_id: existing.active_document_id,
-      verification_notes: existing.verification_notes
+      process_type: parentInfo.processType,
+      period_id: parentInfo.record.period_id || '',
+      derived_status: prevDerived,
+      is_checked: existing.is_checked === true,
+      fulfillment_method: existing.fulfillment_method || '',
+      document_url: existing.document_url || '',
+      active_document_id: existing.active_document_id || '',
+      verification_notes: existing.verification_notes || ''
     };
 
     var patch = {
@@ -253,7 +367,16 @@ function submitTeamVerification_(payload, session) {
     var syncedRecordStatus = syncParentRecordStatusIfNeeded_(parentInfo, progress, actorUsername, ts);
 
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+    invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
     invalidateDbSheetCache(parentInfo.sheetName);
+
+    var auditNotes = norm.verificationNotes;
+    if (prevDerived === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
+      && norm.derivedStatus !== APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI
+      && (existing.active_document_id || existing.document_url)) {
+      var preserveNote = 'Dokumen sebelumnya tetap dipertahankan di Riwayat Dokumen.';
+      auditNotes = auditNotes ? (auditNotes + ' [' + preserveNote + ']') : preserveNote;
+    }
 
     writeVerificationAuditLog_(
       norm.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN ? 'REQUEST_REVISION' : 'VERIFY_UPDATE',
@@ -264,15 +387,18 @@ function submitTeamVerification_(payload, session) {
       {
         team_code: teamCode,
         record_id: parentInfo.record.record_id,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
         derived_status: updated.derived_status,
-        is_checked: updated.is_checked,
-        fulfillment_method: updated.fulfillment_method,
-        document_url: updated.document_url,
-        active_document_id: updated.active_document_id,
-        verification_notes: updated.verification_notes
+        is_checked: updated.is_checked === true,
+        fulfillment_method: updated.fulfillment_method || '',
+        document_url: updated.document_url || '',
+        active_document_id: updated.active_document_id || '',
+        original_filename: activeDocMeta ? (activeDocMeta.original_filename || '') : '',
+        verification_notes: updated.verification_notes || ''
       },
       session,
-      norm.verificationNotes
+      auditNotes
     );
 
     if (norm.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) {
@@ -288,6 +414,13 @@ function submitTeamVerification_(payload, session) {
 
     return {
       verification: updated,
+      activeDocument: activeDocMeta ? {
+        document_id: activeDocMeta.document_id,
+        original_filename: activeDocMeta.original_filename || '',
+        doc_version: Number(activeDocMeta.doc_version) || 1,
+        storage_type: activeDocMeta.storage_type || '',
+        document_url: activeDocMeta.document_url || ''
+      } : null,
       recordProgress: progress,
       recordStatus: syncedRecordStatus
     };
@@ -355,12 +488,23 @@ function resubmitTeamVerification_(payload, session) {
       );
     }
 
+    existing = hydrateExistingVerificationWithActiveDoc_(existing);
+    var activeDocMeta = (existing && existing._activeDocument) || null;
+    var prevDerived = normalizeVerificationStatusCode(existing.derived_status) || APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN;
+
     var method = normalizeFulfillmentMethod(p.fulfillmentMethod || p.fulfillment_method || existing.fulfillment_method);
-    var docUrl = p.documentUrl !== undefined ? String(p.documentUrl || '').trim() : String(existing.document_url || '').trim();
-    var docId = p.activeDocumentId !== undefined ? String(p.activeDocumentId || '').trim() : String(existing.active_document_id || '').trim();
+    if (!method) {
+      method = normalizeFulfillmentMethod(existing.fulfillment_method);
+    }
+    var incomingDocUrl = String(p.documentUrl !== undefined ? p.documentUrl : (p.document_url !== undefined ? p.document_url : '')).trim();
+    var incomingDocId = String(p.activeDocumentId !== undefined ? p.activeDocumentId : (p.active_document_id !== undefined ? p.active_document_id : '')).trim();
+    var docUrl = incomingDocUrl || String(existing.document_url || '').trim();
+    var docId = incomingDocId || String(existing.active_document_id || '').trim();
+    // Auto-derive status_dokumen (is_checked) = false saat resubmit mengembalikan status ke DALAM_PROSES.
+    var keepChecked = false;
     var notes = String(p.verificationNotes || p.notes || '').trim() || 'Dokumen telah diperbaiki dan diajukan ulang.';
 
-    if (docUrl && !isSafeVerificationUrl_(docUrl)) {
+    if (docUrl && !(method === APP_FULFILLMENT_METHODS.SIMPEG && /^SIMPEG:\/\//i.test(docUrl)) && !isSafeVerificationUrl_(docUrl)) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'URL dokumen tidak aman atau tidak valid.', 'documentUrl');
     }
 
@@ -368,16 +512,18 @@ function resubmitTeamVerification_(payload, session) {
     var beforeSnap = {
       team_code: teamCode,
       record_id: existing.record_id,
-      derived_status: existing.derived_status,
-      is_checked: existing.is_checked,
-      fulfillment_method: existing.fulfillment_method,
-      document_url: existing.document_url,
-      active_document_id: existing.active_document_id,
-      verification_notes: existing.verification_notes
+      process_type: parentInfo.processType,
+      period_id: parentInfo.record.period_id || '',
+      derived_status: prevDerived,
+      is_checked: existing.is_checked === true,
+      fulfillment_method: existing.fulfillment_method || '',
+      document_url: existing.document_url || '',
+      active_document_id: existing.active_document_id || '',
+      verification_notes: existing.verification_notes || ''
     };
 
     var updatedRes = dbUpdateRow(APP_SHEET_NAMES.VERIFICATION_RECORDS, existing.verification_id, {
-      is_checked: false,
+      is_checked: keepChecked,
       needs_revision: false,
       fulfillment_method: method,
       active_document_id: docId,
@@ -397,6 +543,7 @@ function resubmitTeamVerification_(payload, session) {
     var syncedRecordStatus = syncParentRecordStatusIfNeeded_(parentInfo, progress, actorUsername, ts);
 
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+    invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
     invalidateDbSheetCache(parentInfo.sheetName);
 
     writeVerificationAuditLog_(
@@ -408,11 +555,15 @@ function resubmitTeamVerification_(payload, session) {
       {
         team_code: teamCode,
         record_id: existing.record_id,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
         derived_status: updated.derived_status,
-        fulfillment_method: updated.fulfillment_method,
-        document_url: updated.document_url,
-        active_document_id: updated.active_document_id,
-        verification_notes: updated.verification_notes
+        is_checked: updated.is_checked === true,
+        fulfillment_method: updated.fulfillment_method || '',
+        document_url: updated.document_url || '',
+        active_document_id: updated.active_document_id || '',
+        original_filename: activeDocMeta ? (activeDocMeta.original_filename || '') : '',
+        verification_notes: updated.verification_notes || ''
       },
       session,
       notes
@@ -420,6 +571,13 @@ function resubmitTeamVerification_(payload, session) {
 
     return {
       verification: updated,
+      activeDocument: activeDocMeta ? {
+        document_id: activeDocMeta.document_id,
+        original_filename: activeDocMeta.original_filename || '',
+        doc_version: Number(activeDocMeta.doc_version) || 1,
+        storage_type: activeDocMeta.storage_type || '',
+        document_url: activeDocMeta.document_url || ''
+      } : null,
       recordProgress: progress,
       recordStatus: syncedRecordStatus
     };
@@ -457,18 +615,31 @@ function getVerificationHistoryForRecord_(recordId, teamCode) {
     }
     var before = {};
     var after = {};
-    try { before = row.before_json ? JSON.parse(row.before_json) : {}; } catch (e1) {}
-    try { after = row.after_json ? JSON.parse(row.after_json) : {}; } catch (e2) {}
+    var rawBefore = row.old_value !== undefined && row.old_value !== '' ? row.old_value : (row.before_json || '');
+    var rawAfter = row.new_value !== undefined && row.new_value !== '' ? row.new_value : (row.after_json || '');
+    if (rawBefore) {
+      try { before = typeof rawBefore === 'string' ? JSON.parse(rawBefore) : rawBefore; } catch (e1) { before = { derived_status: String(rawBefore) }; }
+    }
+    if (rawAfter) {
+      try { after = typeof rawAfter === 'string' ? JSON.parse(rawAfter) : rawAfter; } catch (e2) { after = { derived_status: String(rawAfter) }; }
+    }
+    var oldStatusCode = before.derived_status || before.record_status || '';
+    var newStatusCode = after.derived_status || after.record_status || '';
     items.push({
       auditId: row.audit_id,
       timestamp: row.timestamp,
       actor: row.actor_username || '-',
       actorRole: row.actor_role || '',
       actionType: act,
+      actionLabel: formatHistoryActionLabel_(act),
       teamCode: verIdSet[eid] || after.team_code || before.team_code || '',
-      oldStatus: before.derived_status || before.record_status || '',
-      newStatus: after.derived_status || after.record_status || '',
+      oldStatus: oldStatusCode,
+      newStatus: newStatusCode,
+      oldStatusLabel: formatHistoryStatusLabel_(oldStatusCode),
+      newStatusLabel: formatHistoryStatusLabel_(newStatusCode),
+      hasStatusTransition: Boolean(oldStatusCode || newStatusCode),
       method: after.fulfillment_method || before.fulfillment_method || '',
+      originalFilename: after.original_filename || '',
       documentUrl: after.document_url || '',
       documentId: after.active_document_id || after.document_id || '',
       notes: row.reason || after.verification_notes || ''

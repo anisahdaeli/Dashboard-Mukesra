@@ -354,12 +354,64 @@
         columns: Array.isArray(columns) ? columns : (PROCESS_TABLE_COLUMNS[key] || null),
         rows: [],
         serverSide: true,
+        sortBy: 'record_id',
+        sortDir: 'asc',
         pageSize: 25,
         roleCode: roleCtx.roleCode,
         userTeamCode: roleCtx.teamCode,
         hideModeToggle: true,
+        compactTeamCells: true,
         onDetailClick: function (row) {
           openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
+        },
+        onTeamAction: function (row, teamCode) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openModal === 'function') {
+            global.MukesraVerification.openModal({
+              record: row,
+              teamCode: teamCode,
+              onSaved: function (resData) {
+                var q = (table && typeof table.getState === 'function') ? table.getState() : null;
+                if (table && typeof table.patchRowVerification === 'function' && resData) {
+                  var v = resData.verification || {};
+                  var nd = resData.newDocument || resData.document || resData.activeDocument || null;
+                  var prevVer = (row.verifications && row.verifications[teamCode]) || {};
+                  table.patchRowVerification(row.record_id, teamCode, {
+                    verificationId: v.verification_id || prevVer.verificationId,
+                    isChecked: v.is_checked !== undefined ? (v.is_checked === true) : prevVer.isChecked,
+                    fulfillmentMethod: v.fulfillment_method || (nd && nd.storage_type) || prevVer.fulfillmentMethod,
+                    activeDocumentId: v.active_document_id || (nd && nd.document_id) || prevVer.activeDocumentId,
+                    activeFilename: (nd && nd.original_filename) || prevVer.activeFilename,
+                    activeDocVersion: (nd && Number(nd.doc_version)) || prevVer.activeDocVersion,
+                    documentUrl: v.document_url || (nd && nd.document_url) || prevVer.documentUrl,
+                    evidenceRef: v.active_document_id || v.document_url || (nd && (nd.document_id || nd.document_url)) || prevVer.evidenceRef,
+                    needsRevision: v.needs_revision !== undefined ? (v.needs_revision === true) : prevVer.needsRevision,
+                    derivedStatus: v.derived_status || prevVer.derivedStatus,
+                    notes: v.verification_notes !== undefined ? v.verification_notes : prevVer.notes,
+                    version: Number(v.version) || prevVer.version || 1
+                  }, resData.recordProgress || null, resData.recordStatus || null);
+                }
+                ignoreHandledRejection_(loadProcessList_(key, actionName, q ? {
+                  search: q.search, filters: q.filters, sortBy: q.sortBy, sortDir: q.sortDir, page: q.page, pageSize: q.pageSize
+                } : null));
+              }
+            });
+          }
+        },
+        onFinalizeClick: function (row) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openFinalizeConfirm === 'function') {
+            global.MukesraVerification.openFinalizeConfirm(row, function () {
+              var q = (table && typeof table.getState === 'function') ? table.getState() : null;
+              ignoreHandledRejection_(loadProcessList_(key, actionName, q));
+            });
+          }
+        },
+        onReopenClick: function (row) {
+          if (global.MukesraVerification && typeof global.MukesraVerification.openReopenModal === 'function') {
+            global.MukesraVerification.openReopenModal(row, function () {
+              var q = (table && typeof table.getState === 'function') ? table.getState() : null;
+              ignoreHandledRejection_(loadProcessList_(key, actionName, q));
+            });
+          }
         },
         onQueryChange: function (query) {
           ignoreHandledRejection_(loadProcessList_(key, actionName, query));
@@ -543,15 +595,18 @@
             var tSt = String(tv.derivedStatus || 'BELUM_DIVERIFIKASI').toUpperCase();
             var tBadge = d.createElement('span');
             tBadge.className = 'status-badge status-badge--' + tSt.toLowerCase().replace(/_/g, '-');
-            tBadge.textContent = tSt === 'TERVERIFIKASI' ? 'Terverifikasi'
+            tBadge.textContent = tSt === 'TERVERIFIKASI' ? 'Diunggah'
               : (tSt === 'DALAM_PROSES' ? 'Dalam Proses'
                 : (tSt === 'PERLU_PERBAIKAN' ? 'Perlu Perbaikan'
-                  : (tSt === 'TIDAK_BERLAKU' ? 'Tidak Berlaku' : 'Belum Diverifikasi')));
+                  : (tSt === 'TIDAK_BERLAKU' ? 'Tidak Diterbitkan' : 'Belum Ada')));
             tHdr.appendChild(tBadge);
             tBox.appendChild(tHdr);
             var tDoc = d.createElement('div');
             tDoc.className = 'ui-detail-team-card__doc';
-            tDoc.textContent = docLabel + (tv.fulfillmentMethod ? (' · ' + (tv.fulfillmentMethod === 'UNGGAH' ? 'UPLOAD' : tv.fulfillmentMethod)) : '');
+            var rawMet = String(tv.fulfillmentMethod || '').toUpperCase();
+            var metLbl = (rawMet === 'UNGGAH' || rawMet === 'UPLOAD') ? 'Unggah'
+              : ((rawMet === 'LINK' || rawMet === 'TAUTAN') ? 'Tautan' : (rawMet === 'SIMPEG' ? 'SIMPEG' : ''));
+            tDoc.textContent = docLabel + (metLbl ? (' \u00B7 ' + metLbl) : '') + (tv.activeFilename ? (' \u00B7 ' + tv.activeFilename) : '');
             tBox.appendChild(tDoc);
             if (tv.notes) {
               var tNote = d.createElement('div');
@@ -572,6 +627,12 @@
                   onSaved: function () {
                     if (state.detailSnapshot && state.detailSnapshot.pegawai) {
                       ignoreHandledRejection_(loadPegawaiDetail({ nip: state.detailSnapshot.pegawai.nip }));
+                    }
+                    if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') {
+                      var pKey = String(r.process_type || '').toLowerCase();
+                      if (pKey === 'pensiun' || pKey === 'mutasi' || pKey === 'kp') {
+                        global.MukesraApp.refreshTab(pKey, { silent: true, forceRefresh: true });
+                      }
                     }
                   }
                 });
@@ -840,10 +901,24 @@
     }
 
     function bindEvents_() {
+      var syncPegawaiClearBtn_ = function () {
+        var rBtn = byId('pegawai-btn-reset-filter');
+        if (!rBtn) return;
+        var s = byId('pegawai-search'), l = byId('pegawai-filter-lksdm'), a = byId('pegawai-filter-active');
+        var active = Boolean((s && s.value.trim()) || (l && l.value) || (a && a.value));
+        rBtn.disabled = !active;
+      };
+      var pegSearchInp = byId('pegawai-search');
+      if (pegSearchInp) pegSearchInp.addEventListener('input', syncPegawaiClearBtn_);
+      var pegLksdmSel = byId('pegawai-filter-lksdm');
+      if (pegLksdmSel) pegLksdmSel.addEventListener('change', syncPegawaiClearBtn_);
+      var pegActiveSel = byId('pegawai-filter-active');
+      if (pegActiveSel) pegActiveSel.addEventListener('change', syncPegawaiClearBtn_);
       var filterForm = byId('pegawai-filter-form');
       if (filterForm) {
         filterForm.addEventListener('submit', function (e) {
           if (e && e.preventDefault) e.preventDefault();
+          syncPegawaiClearBtn_();
           ignoreHandledRejection_(loadMasterPegawai(1));
         });
       }
@@ -854,16 +929,25 @@
           if (s) s.value = '';
           if (l) l.value = '';
           if (a) a.value = '';
+          syncPegawaiClearBtn_();
           ignoreHandledRejection_(loadMasterPegawai(1));
         });
       }
+      syncPegawaiClearBtn_();
       var prev = byId('pegawai-page-prev');
       if (prev) prev.addEventListener('click', function () { if (state.pegawaiPage > 1) ignoreHandledRejection_(loadMasterPegawai(state.pegawaiPage - 1)); });
       var next = byId('pegawai-page-next');
       if (next) next.addEventListener('click', function () { if (state.pegawaiPage < state.pegawaiTotalPages) ignoreHandledRejection_(loadMasterPegawai(state.pegawaiPage + 1)); });
 
       var pegRefreshBtn = byId('pegawai-btn-refresh');
-      if (pegRefreshBtn) pegRefreshBtn.addEventListener('click', function () { ignoreHandledRejection_(loadMasterPegawai(state.pegawaiPage, { forceRefresh: true })); });
+      if (pegRefreshBtn) pegRefreshBtn.addEventListener('click', function () {
+        var doPegRef_ = function () { return loadMasterPegawai(state.pegawaiPage, { forceRefresh: true }); };
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          ignoreHandledRejection_(global.MukesraForm.withButtonLoading(pegRefreshBtn, 'Memuat...', doPegRef_));
+        } else {
+          ignoreHandledRejection_(doPegRef_());
+        }
+      });
 
       var detailSearchBtn = byId('pegawai-btn-open-detail-search');
       if (detailSearchBtn) detailSearchBtn.addEventListener('click', function () { openPegawaiDetail({}); });

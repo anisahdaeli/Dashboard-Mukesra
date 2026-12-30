@@ -30,6 +30,11 @@
     border-color: var(--color-primary);
   }
 
+  .ui-btn:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: none;
+  }
+
   .ui-btn:disabled {
     cursor: not-allowed;
     opacity: 0.58;
@@ -134,7 +139,23 @@
 
   .ui-btn--loading {
     pointer-events: none;
-    opacity: 0.78;
+    cursor: progress;
+    opacity: 0.82;
+  }
+
+  .ui-btn__spinner {
+    display: inline-block;
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: ui-spin 0.7s linear infinite;
+  }
+
+  .ui-btn__label {
+    display: inline-block;
   }
 
   .ui-spinner {

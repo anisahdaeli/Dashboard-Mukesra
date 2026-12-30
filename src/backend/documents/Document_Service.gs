@@ -60,8 +60,13 @@ function linkDocumentToVerification_(parentInfo, teamCode, docRecord, method, ac
   var tc = String(teamCode || '').toUpperCase();
   if (!tc || !APP_VERIFIER_TEAMS[tc]) return null;
   var ver = findTargetVerificationRecord_({ recordId: parentInfo.record.record_id, teamCode: tc });
+  if (!ver && typeof ensureInitialVerificationRecordsForProcess_ === 'function') {
+    ensureInitialVerificationRecordsForProcess_(parentInfo.record, parentInfo.processType, actorUsername, ts);
+    ver = findTargetVerificationRecord_({ recordId: parentInfo.record.record_id, teamCode: tc });
+  }
   if (!ver) return null;
-  var nextStatus = normalizeVerificationStatusCode(ver.derived_status);
+  var prevStatus = normalizeVerificationStatusCode(ver.derived_status) || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+  var nextStatus = prevStatus;
   if (nextStatus === APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI) {
     nextStatus = APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
   }
@@ -73,7 +78,12 @@ function linkDocumentToVerification_(parentInfo, teamCode, docRecord, method, ac
     updated_at: ts,
     updated_by: actorUsername
   }, { incrementVersion: true });
-  return (updatedRes && updatedRes.record) ? updatedRes.record : updatedRes;
+  var updated = (updatedRes && updatedRes.record) ? updatedRes.record : updatedRes;
+  return {
+    verification: updated,
+    previousStatus: prevStatus,
+    nextStatus: nextStatus
+  };
 }
 
 function executeDocumentUploadCore_(payload, session, previousDocId, auditAction) {
@@ -132,7 +142,10 @@ function executeDocumentUploadCore_(payload, session, previousDocId, auditAction
       file_size_bytes: decoded.fileSizeBytes
     }, previousDocId, actorUsername, ts);
 
-    var updatedVer = linkDocumentToVerification_(parentInfo, teamCode, saved.newDocument, APP_FULFILLMENT_METHODS.UNGGAH, actorUsername, ts);
+    var linkRes = linkDocumentToVerification_(parentInfo, teamCode, saved.newDocument, APP_FULFILLMENT_METHODS.UNGGAH, actorUsername, ts);
+    var updatedVer = linkRes ? linkRes.verification : null;
+    var prevStatus = linkRes ? linkRes.previousStatus : APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+    var nextStatus = linkRes ? linkRes.nextStatus : APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
 
     invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
@@ -143,11 +156,22 @@ function executeDocumentUploadCore_(payload, session, previousDocId, auditAction
       'VERIFICATION_RECORDS',
       (updatedVer && updatedVer.verification_id) || parentInfo.record.record_id,
       parentInfo.record.nip,
-      saved.archivedDocumentId ? { active_document_id: saved.archivedDocumentId } : null,
       {
         team_code: teamCode,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
+        derived_status: prevStatus,
+        active_document_id: saved.archivedDocumentId || ''
+      },
+      {
+        team_code: teamCode,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
+        derived_status: nextStatus,
         document_id: saved.newDocument.document_id,
         active_document_id: saved.newDocument.document_id,
+        original_filename: saved.newDocument.original_filename || decoded.filename,
+        doc_version: saved.newDocument.doc_version || 1,
         document_url: saved.newDocument.document_url,
         fulfillment_method: APP_FULFILLMENT_METHODS.UNGGAH,
         folder_path: uploaded.folderPath
@@ -223,7 +247,10 @@ function executeRegisterLinkCore_(payload, session, previousDocId, auditAction) 
       file_size_bytes: 0
     }, previousDocId, actorUsername, ts);
 
-    var updatedVer = linkDocumentToVerification_(parentInfo, teamCode, saved.newDocument, method, actorUsername, ts);
+    var linkRes = linkDocumentToVerification_(parentInfo, teamCode, saved.newDocument, method, actorUsername, ts);
+    var updatedVer = linkRes ? linkRes.verification : null;
+    var prevStatus = linkRes ? linkRes.previousStatus : APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+    var nextStatus = linkRes ? linkRes.nextStatus : APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES;
 
     invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
@@ -234,16 +261,27 @@ function executeRegisterLinkCore_(payload, session, previousDocId, auditAction) 
       'VERIFICATION_RECORDS',
       (updatedVer && updatedVer.verification_id) || parentInfo.record.record_id,
       parentInfo.record.nip,
-      saved.archivedDocumentId ? { active_document_id: saved.archivedDocumentId } : null,
       {
         team_code: teamCode,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
+        derived_status: prevStatus,
+        active_document_id: saved.archivedDocumentId || ''
+      },
+      {
+        team_code: teamCode,
+        process_type: parentInfo.processType,
+        period_id: parentInfo.record.period_id || '',
+        derived_status: nextStatus,
         document_id: saved.newDocument.document_id,
         active_document_id: saved.newDocument.document_id,
+        original_filename: saved.newDocument.original_filename || '',
+        doc_version: saved.newDocument.doc_version || 1,
         document_url: effectiveUrl,
         fulfillment_method: method
       },
       session,
-      'Penautan bukti ' + method
+      'Penautan bukti ' + (method === APP_FULFILLMENT_METHODS.LINK ? 'Tautan' : method)
     );
 
     return {

@@ -164,11 +164,14 @@ Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Peg
 | `window.MukesraNavbar` | `Component_Navbar.html` | `init`, `setUser`, `setPageMeta`, `setActivePeriod`, `setPeriodOptions`, `setUnreadNotifications`, `onPeriodChange`, `onLogout` |
 | `window.MukesraRouter` | `Script_Router.html` | `init`, `registerRoute`, `canAccessPage`, `navigate`, `getCurrentPage`, `getRouteMeta`, `onRouteChange` |
 | `window.MukesraModal` | `Component_Modal.html` | `init`, `open`, `confirm` *(mendukung `requireReason`)*, `alert`, `close`, `isOpen` |
-| `window.MukesraForm` | `Component_Form.html` | `createField`, `setFieldError`, `setFieldSuccess`, `clearFieldState`, `validateValue`, `validateForm`, `serializeForm`, `resetForm`, `setButtonLoading`, `createVerificationCellControl` *(`OPEN-01`)* |
-| `window.MukesraTable` | `Component_Table.html` | `VERIFIER_TEAMS`, `PAGE_SIZES`, `buildCsvContent`, `getSampleMasterDataset`, `create` *(16 fitur wajib + Mode Detail Pegawai)* |
+| `window.MukesraForm` | `Component_Form.html` | `createField`, `setFieldError`, `setFieldSuccess`, `clearFieldState`, `validateValue`, `validateForm`, `serializeForm`, `resetForm`, `setButtonLoading`, `withButtonLoading` *(`try...finally`)*, `createVerificationCellControl` *(`OPEN-01`)* |
+| `window.MukesraTable` | `Component_Table.html` | `VERIFIER_TEAMS`, `PAGE_SIZES`, `buildCsvContent`, `buildPaginationSequence`, `renderPaginationControls`, `getSampleMasterDataset`, `create` *(16 fitur wajib + `hasActiveFilters`, `clearFilters`, `patchRowVerification`, Mode Detail Pegawai)* |
 | `window.MukesraLoading` | `Component_Loading.html` | `show`, `hide`, `reset`, `withLoading`, `renderSkeleton`, `renderEmptyState`, `renderErrorState` |
 | `window.MukesraToast` | `Component_Toast.html` | `show`, `success`, `warning`, `error`, `info`, `dismiss`, `clearAll`, `getActiveCount` |
-| `window.MukesraApp` | `Script_App.html` | `init`, `getPreviewTable`, `getBootstrap` |
+| `window.MukesraApp` | `Script_App.html` | `init`, `switchDashboardTab`, `checkForUpdates`, `stopRealtimeSync`, `getDataVersion`, `getPreviewTable`, `getBootstrap` |
+| `window.MukesraVerification` | `Script_Verification.html` | `init`, `openModal`, `closeModal`, `openFinalizeConfirm`, `openReopenModal`, `loadQueue`, `resetSessionState`, `STATUS_LABELS`, `STATUS_DESCRIPTIONS` |
+| `window.MukesraDocument` | `Script_Document.html` | `validateClientFile`, `uploadFile`, `registerLink`, `getHistory` |
+| `window.MukesraImport` | `Script_Import.html` | `init`, `openPage`, `switchMainTab`, `filterSourceHeaders`, `detectHeaderRow`, `resetWizard`, `runPreview`, `applyResolution`, `commitBatch`, `loadHistory` |
 
 
 ---
@@ -191,9 +194,20 @@ Setiap sel tim verifikator (baik pada *Mode Master Data* maupun *Mode Detail Peg
 
 ---
 
-## Pembaruan UI Fase 7 — Modal Verifikasi 6 Tim, 5 Badge Status, & Finalisasi/Buka Kunci (2026-12-29)
+## Pembaruan UI Fase 7 — Modal Verifikasi 6 Tim, Standarisasi Status, Filter Multi-Tim, Sorotan Lembut, & Pencarian Kolom Import (`COMPLETED`, 2026-12-30)
 
-- **5 Badge Status Standar**: `Belum Diverifikasi` (`.status-badge--belum-diverifikasi`), `Dalam Proses` (`.status-badge--dalam-proses`), `Perlu Perbaikan` (`.status-badge--warning` / `.status-badge--perlu-perbaikan`), `Terverifikasi` (`.status-badge--terverifikasi`), dan `Tidak Berlaku` (`.status-badge--tidak-berlaku`).
-- **Modal Verifikasi (`#verif-modal-backdrop`)**: Terintegrasi langsung dari kolom tim pada Tab Dashboard Utama (`Pensiun`, `Mutasi`, `KP`), kartu 6 tim di modal `Detail Pegawai 360°`, serta halaman antrean menu sidebar `Verifikasi Dokumen`.
-- **3 Komponen Dinamis**: Checkbox Status Dokumen, pilihan metode `LINK` / `UPLOAD` (`UNGGAH`) / `SIMPEG`, panel input bukti adaptif, dropdown 5 status, catatan wajib untuk `Perlu Perbaikan`/`Tidak Berlaku`, tombol `Ajukan Ulang Verifikasi` saat `Perlu Perbaikan`, serta timeline riwayat perubahan & riwayat dokumen (aktif/arsip).
+- **4 Kategori `Status Berkas` Standar (+ Kompatibilitas Data Lama)**: **`Diunggah`** (*Dokumen tersedia, lengkap, dan valid*), **`Dalam Proses`** (*Dokumen sedang diproses oleh unit penerbit*), **`Belum Ada`** (*Dokumen belum dimiliki atau belum diajukan*), dan **`Tidak Diterbitkan`** (*Tidak berlaku atau diterbitkan untuk pegawai ini*), dengan normalisasi aman untuk status lama (`Terverifikasi`, `Belum Diverifikasi`, `Tidak Berlaku`, `AKTIF`, `Perlu Perbaikan`).
+- **Sel Tim Ringkas 2 Baris & Lebar Seragam (`.ui-table__col--team` = `152px`)**: Pada tabel utama Dashboard dan Master (`Pensiun`, `Mutasi`, `KP`), seluruh 6 kolom tim memiliki `width`/`min-width`/`max-width` tetap `152px`, berupa 1 tombol klik `.verif-cell-btn`:
+  - **Baris 1:** Badge status (`Diunggah`, `Dalam Proses`, `Belum Ada`, `Tidak Diterbitkan`, atau `Perlu Perbaikan` + penanda `!`).
+  - **Baris 2:** Label metode ringkas (`Unggah`, `Tautan`, `SIMPEG`, `Diproses unit`, `Tidak berlaku`, atau `Belum ada bukti`) dengan `text-overflow: ellipsis` serta teks keterangan lengkap & nama berkas di tooltip `title`.
+- **Standar Istilah Metode Pemenuhan (Bahasa Indonesia Baku)**: Gunakan **`Unggah`** (kode `UNGGAH`), **`Tautan`** (kode `LINK`), dan **`SIMPEG`** secara konsisten di tabel, modal, Detail 360°, dan riwayat.
+- **Modal Verifikasi (`#verif-modal-backdrop`)**: Terintegrasi dari klik sel tim di tabel utama, kartu 6 tim di modal `Detail Pegawai 360°`, dan menu sidebar `Verifikasi Dokumen`.
+  - **Form Ringkas Tanpa Checkbox Redundan**: `1. Status Berkas` (dengan keterangan dinamis `#verif-status-desc` tepat di bawah dropdown), `2. Pemenuhan Dokumen`, `3. Bukti Dokumen`, dan `Catatan / Keterangan`. Status dokumen (`is_checked`) diturunkan otomatis di backend (`true` saat `Diunggah`).
+  - **Sticky Footer (`.verif-modal-footer`)**: Maksimal **1 tombol aksi utama + `Tutup`** sesuai role & status (`Simpan` / `Ajukan Ulang` untuk Verifikator & `SUPER_ADMIN`, `Minta Perbaikan` untuk `TIM_MUKESRA`, hanya `Tutup` untuk mode baca / `FINAL`).
+  - **Alur Terpadu**: Unggah berkas / tautan / referensi SIMPEG otomatis diproses saat menekan **`Simpan`** atau **`Ajukan Ulang`**, lengkap dengan pratinjau berkas terpilih dan tautan **`Buka Berkas`** aman pada berkas aktif.
+  - **Accordion Riwayat (`<details class="verif-accordion">`)**: *Riwayat Perubahan & Perbaikan* dan *Riwayat Dokumen (Aktif & Arsip)* default **tertutup** dengan badge jumlah item.
 - **Kunci `FINAL` & Buka Kunci**: Badge **`Final / Terkunci`** tampil di tabel dan Detail 360°; tombol **`Finalisasi`** hanya aktif bila 6/6 tim berstatus `Terverifikasi`/`Tidak Berlaku`; tombol **`Buka Kunci`** khusus `ADMIN`/`SUPER_ADMIN` dengan alasan tertulis wajib.
+- **Urutan Dropdown & Kunci Pemenuhan Dokumen**: Dropdown **`1. Status Berkas`** dan filter **`Status Berkas Tim`** menggunakan urutan **`Diunggah`** → **`Dalam Proses`** → **`Belum Ada`** → **`Tidak Diterbitkan`**. Saat status bukan `Diunggah`, **`2. Pemenuhan Dokumen`** otomatis terkunci (`.verif-field--locked` + petunjuk) dan panel bukti disembunyikan; dokumen latar belakang tetap dipertahankan di `DOCUMENT_RECORDS` dan dipulihkan otomatis saat kembali ke `Diunggah`.
+- **Penamaan Filter 1:1 & `Cakupan Tim`**: **`Status Verifikasi`** (5 status agregat 6 tim), **`Status Kunci`** (`record_status`: `Aktif`, `Siap Final`, `Final / Terkunci`, `Dibuka Kembali`), dan **`Status Berkas Tim`** (4 status per tim) lengkap dengan **`Cakupan Tim`** (`Salah Satu Tim`, `Semua 6 Tim`, atau `Tim Tertentu` dengan logika **DAN**).
+- **Feedback Tombol & Sorotan Kolom Tim Aktif**: Gunakan `MukesraForm.withButtonLoading(btn, label, asyncFn)` (spinner inline, `disabled`, `minWidth` stabil, `:active` press feedback). Khusus akun `VERIFIKATOR_*`, kolom tim miliknya disorot lembut menggunakan `--color-surface-alt`, border slate `1.5px–2px solid var(--color-border-strong)`, serta badge inline **`Tim Anda`** bernuansa netral (`--color-surface-hover` + `--color-neutral-text`, lebar kolom tetap `152px`).
+- **Tombol `Bersihkan Filter` & Pencarian Kolom Import**: Setiap tabel berfilter menyediakan tombol **`Bersihkan Filter`** (`disabled` saat seluruh filter masih default) yang mereset pencarian, seluruh dropdown/cakupan/checkbox tim, dan mengembalikan pagination ke halaman 1. Pada tahap Pemetaan Kolom Import, tersedia pencarian kolom global (`#import-col-global-search`) dan per-picker (`.import-col-search-box`) yang *case-insensitive*, dilengkapi tombol `×`, indikator `"Kolom tidak ditemukan"`, serta mempertahankan header yang sudah dipilih agar pemetaan field lain tidak ter-reset.

@@ -164,15 +164,28 @@ var APP_DERIVED_VERIFICATION_STATUS = Object.freeze({
 });
 
 /**
- * Label bahasa Indonesia baku untuk tepat 5 status verifikasi standar.
+ * Label bahasa Indonesia baku untuk kategori Status Berkas / Status Verifikasi.
+ * Tetap memakai kode kanonik database agar kompatibel dengan data lama & STATUS_REFERENCE (24 baris).
  * @const {Object<string, string>}
  */
 var APP_VERIFICATION_STATUS_LABELS = Object.freeze({
-  BELUM_DIVERIFIKASI: 'Belum Diverifikasi',
+  BELUM_DIVERIFIKASI: 'Belum Ada',
   DALAM_PROSES: 'Dalam Proses',
   PERLU_PERBAIKAN: 'Perlu Perbaikan',
-  TERVERIFIKASI: 'Terverifikasi',
-  TIDAK_BERLAKU: 'Tidak Berlaku'
+  TERVERIFIKASI: 'Diunggah',
+  TIDAK_BERLAKU: 'Tidak Diterbitkan'
+});
+
+/**
+ * Keterangan resmi tiap kategori Status Berkas / Status Verifikasi untuk panduan staf di modal & tooltip.
+ * @const {Object<string, string>}
+ */
+var APP_VERIFICATION_STATUS_DESCRIPTIONS = Object.freeze({
+  BELUM_DIVERIFIKASI: 'Dokumen belum dimiliki atau belum diajukan',
+  DALAM_PROSES: 'Dokumen sedang diproses oleh unit penerbit',
+  PERLU_PERBAIKAN: 'Dokumen perlu diperbaiki sesuai catatan koordinator',
+  TERVERIFIKASI: 'Dokumen tersedia, lengkap, dan valid',
+  TIDAK_BERLAKU: 'Tidak berlaku atau diterbitkan untuk pegawai ini'
 });
 
 /**

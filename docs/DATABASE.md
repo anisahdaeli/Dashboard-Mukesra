@@ -3,7 +3,7 @@
 | Informasi Dokumen | Keterangan |
 | --- | --- |
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-07`) |
-| **Tanggal Pembaruan** | 22 Desember 2026 |
+| **Tanggal Pembaruan** | 30 Desember 2026 |
 | **Status** | `ACCEPTED` (kecuali `MASTER_KP` menunggu `OPEN-02` & SLA menunggu `OPEN-05-SLA`) |
 | **Pemilik Dokumen** | Agent 01 — Database Engineer |
 | **Platform** | Google Sheets (`DB_MUKESRA` — 17 Sheet Ternormalisasi) |
@@ -193,12 +193,12 @@ Satu tabel verifikasi terpadu untuk seluruh jenis proses dan seluruh tim menggun
 | `nip` | String (TEXT) | Ya | Denormalisasi terkontrol untuk pencarian cepat |
 | `team_code` | String | Ya | `BMNP`, `INSPEKTORAT`, `BPK`, `PUSDATIN`, `BKPUK`, `BAGIAN_GAJI` |
 | `document_type_code` | String (FK) | Ya | Referensi `DOCUMENT_TYPES.document_type_code` |
-| `is_checked` | Boolean | Ya | **Checkbox Excel**: `FALSE` (default) / `TRUE` (selesai/terverifikasi) |
-| `fulfillment_method` | String | Tidak | **Dropdown**: `""` (kosong), `LINK`, `UNGGAH`, atau `SIMPEG` *(wajib diisi saat `is_checked = TRUE`)* |
-| `active_document_id` | String (FK) | Tidak | Referensi `DOCUMENT_RECORDS.document_id` aktif (wajib bila `UNGGAH` & `is_checked = TRUE`) |
-| `document_url` | String | Tidak | URL/referensi bukti aktif (wajib bila `LINK`/`SIMPEG` & `is_checked = TRUE`) |
+| `is_checked` | Boolean | Ya | Flag internal kelengkapan dokumen: **diturunkan otomatis di backend** (`true` bila status = `Diunggah`/`TERVERIFIKASI`, `false` untuk status lainnya; checkbox UI redundan telah dihapus pada Fase 7) |
+| `fulfillment_method` | String | Tidak | **Metode pemenuhan**: `""` (kosong), `LINK` (*Tautan*), `UNGGAH` (*Unggah*, alias `UPLOAD`), atau `SIMPEG` *(wajib diisi saat status `Diunggah`; dropdown UI terkunci/`disabled` bila status ≠ `Diunggah`, backend menolak pengiriman metode baru pada status non-`Diunggah`)* |
+| `active_document_id` | String (FK) | Tidak | Referensi `DOCUMENT_RECORDS.document_id` aktif (wajib bila `UNGGAH` & `Diunggah`; **Opsi 1 Fase 7:** pointer tetap disimpan di *background* saat status diganti dari `Diunggah` agar otomatis pulih bila kembali ke `Diunggah`, namun tampilan/filter/KPI murni membaca `derived_status`) |
+| `document_url` | String | Tidak | URL/referensi bukti aktif (wajib bila `LINK`/`SIMPEG` & `Diunggah`; turut dipertahankan di *background* sesuai Opsi 1) |
 | `needs_revision` | Boolean | Ya | Penanda kendala/perlu perbaikan saat `is_checked = FALSE` (default `false`) |
-| `derived_status` | String | Ya | Dihitung otomatis backend untuk KPI: `BELUM_DIVERIFIKASI`, `DALAM_PROSES`, `PERLU_PERBAIKAN`, `TERVERIFIKASI` |
+| `derived_status` | String | Ya | Kode kanonik 5 status (`BELUM_DIVERIFIKASI`, `DALAM_PROSES`, `PERLU_PERBAIKAN`, `TERVERIFIKASI`, `TIDAK_BERLAKU`). Pada tampilan `Status Berkas Tim` digunakan 4 kategori berurutan: **`Diunggah`** (`TERVERIFIKASI`), **`Dalam Proses`** (`DALAM_PROSES`), **`Belum Ada`** (`BELUM_DIVERIFIKASI`), **`Tidak Diterbitkan`** (`TIDAK_BERLAKU`); `Status Verifikasi` agregat 6 tim tetap memakai 5 label standar |
 | `verification_notes` | String | Tidak | Catatan verifikator (wajib saat `needs_revision = true` atau saat batal centang `TRUE → FALSE`) |
 | `verified_by` | String | Tidak | `username` verifikator terakhir |
 | `verified_at` | Timestamp (ISO) | Tidak | Waktu verifikasi terakhir |
@@ -226,6 +226,11 @@ Satu tabel verifikasi terpadu untuk seluruh jenis proses dan seluruh tim menggun
 | `archived_at` | Timestamp (ISO) | Tidak | Waktu diarsipkan saat diganti |
 | `replaced_by_doc_id` | String | Tidak | ID dokumen pengganti (tanpa hapus fisik file lama) |
 | `uploaded_by` / `uploaded_at` | Standar | Ya | `username` pengunggah dan waktu unggah |
+
+> **Catatan Implementasi Fase 7 (`COMPLETED`, 30 Des 2026)**:
+> - Struktur folder Google Drive privat aktual: **`{ROOT}/{JENIS_LAYANAN}/{TIM}/{TAHUN}/{NIP}`** (diakses via `DRIVE_ROOT_FOLDER_ID`, izin `PRIVATE`/`Restricted`, tanpa pernah dipublikasikan).
+> - `DOCUMENT_RECORDS` termasuk dalam 7 tabel cache operasional Tier-2 di `DB_Repository.gs` dan di-invalidate otomatis pada setiap operasi tulis/upload/`forceRefresh`.
+> - **`AUDIT_LOG` (kolom kanonik)**: `Verification_Workflow.gs` dan `Document_Service.gs` menulis `old_value`, `new_value`, `process_type`, `period_id`, `field_name`, dan `reason` sehingga setiap aksi (`UPLOAD_DOCUMENT`, `REGISTER_DOCUMENT_LINK`, `VERIFY_UPDATE`, `REQUEST_REVISION`, `RESUBMIT_VERIFICATION`, `FINALIZE_RECORD`, `REOPEN_RECORD`) memiliki transisi `status_lama → status_baru` lengkap beserta catatan pelestarian dokumen latar belakang (Opsi 1).
 
 ### 4.7 `USERS` — Provisional Sheet Auth (`OPEN-03` / `ADR-011`)
 Struktur logis sesuai arahan pengguna (`username | nama | role | password | status`) dengan pengamanan **hash + salt** (tanpa password plaintext):

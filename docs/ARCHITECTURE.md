@@ -3,7 +3,7 @@
 | Informasi Dokumen | Keterangan |
 | --- | --- |
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui & Disetujui sebagai Fondasi) |
-| **Tanggal Pembaruan** | 22 Desember 2026 |
+| **Tanggal Pembaruan** | 30 Desember 2026 |
 | **Status** | `ACCEPTED` (`ADR-001` s.d. `ADR-010` disetujui; `ADR-011` Provisional Dev) |
 | **Pemilik Dokumen** | Agent 00 — Project Orchestrator & System Architect |
 
@@ -67,7 +67,7 @@ flowchart TD
   - Saat **logout** maupun **pergantian akun**, `Script_App.html` (`clearAllSessionUiState_()`) wajib membersihkan seluruh state sementara frontend (`MukesraImport.resetWizard`, `MukesraMasterData.resetSessionState`, `MukesraMasterForms.resetSessionState`, `MukesraRBAC.resetSessionState`, `MukesraModal.close`, `MukesraToast.clearAll`, dan cache tab dashboard) agar pesan error atau data sesi sebelumnya tidak pernah bocor ke pengguna berikutnya.
 - **Strategi Caching 2 Lapis & Telemetri Performa (`DB_Repository.gs`, `App_Router.gs`)**:
   - **Tier-1 (Per-Execution Memory Cache):** `DB_EXEC_SHEET_CACHE_` direset pada awal `dispatchApiRequest()` agar satu request tidak pernah membaca sheet yang sama dua kali.
-  - **Tier-2 (`CacheService` Ber-Chunk):** mendukung 5 tabel referensi (`DB_REF_*`, TTL `300s`) dan 6 tabel operasional (`DB_OPS_*`: `MASTER_PEGAWAI`, `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`, `VERIFICATION_RECORDS`, `PERIODS`, TTL `240s`). Payload `> 85 KB` otomatis dipecah (`_C0.._C{n-1}`, maks 12 chunk / ~1 MB) menggunakan `getAll`/`putAll`.
+  - **Tier-2 (`CacheService` Ber-Chunk):** mendukung 5 tabel referensi (`DB_REF_*`, TTL `300s`) dan 7 tabel operasional (`DB_OPS_*`: `MASTER_PEGAWAI`, `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`, `VERIFICATION_RECORDS`, `DOCUMENT_RECORDS`, `PERIODS`, TTL `240s`). Payload `> 85 KB` otomatis dipecah (`_C0.._C{n-1}`, maks 12 chunk / ~1 MB) menggunakan `getAll`/`putAll`.
   - **Auto-Invalidation:** seluruh operasi tulis (`dbInsertRows`, `dbUpdateRow`, `dbBatchUpdateRows`, `dbHardDeleteRowsByIds`, `dbRestoreRowsFromSnapshots`, `importCommit`, `deleteImportBatchAndRollback`) memanggil `invalidateDbSheetCache()`, menghapus Tier-1 + seluruh chunk Tier-2, serta menaikkan generasi `DB_PUB_VER_<ENV>` (invalidasi O(1) bagi cache publik).
   - **Isolasi Cache Publik vs Privat:** response `getPublicMonitoringDashboard` disimpan di namespace terpisah `PUB_DASH_<ENV>_<ver>_*` (TTL `180s`) hanya setelah lolos *strict allowlist sanitizer* (`sanitizePublicProcessItem_`), sehingga tidak pernah bercampur dengan data sensitif sesi login.
   - **Single-Call Bootstrap & Payload Ramping:** `getPensiunList`/`getMutasiList`/`getKPList` menerima `includeKpi: true` untuk mengembalikan KPI + data tab pertama dalam 1 RPC (`pageSize` default `25`), dan `slimProcessListItem_()` memangkas field internal yang tidak dipakai tabel. Setiap respons menyertakan `meta.durationMs` & `meta.cache` (`[API_PERF]` di DEV).
@@ -119,10 +119,10 @@ DASHBOARD-MUKESRA/
 │   │   └── audit/                  # Audit_Service.gs, Audit_Logger.gs
 │   ├── frontend/
 │   │   ├── Index.html              # Shell SPA utama
-│   │   ├── pages/                  # Page_*.html (Login, Users, Pegawai, Pensiun, Mutasi, KP, ...)
+│   │   ├── pages/                  # Page_*.html (Login, Users, Pegawai, Pensiun, Mutasi, KP, Import, Verification)
 │   │   ├── components/             # Component_*.html (Sidebar, Navbar, Modal, Form, Table, Loading, Toast)
-│   │   ├── styles/                 # Styles_Theme.html, Styles_Base/Layout/Components/Table/Responsive/Login/Import.html
-│   │   └── scripts/                # Script_App, Script_API, Script_Auth, Script_RBAC, Script_Router, Script_MasterData, Script_MasterForms, Script_Import
+│   │   ├── styles/                 # Styles_Theme.html, Styles_Base/Layout/Components/Table/Responsive/Login/Import/Verification.html
+│   │   └── scripts/                # Script_App, Script_API, Script_Auth, Script_RBAC, Script_Router, Script_MasterData, Script_MasterForms, Script_Import, Script_Document, Script_Verification
 │   └── config/                     # Env_Development.gs, Env_Production.gs (tanpa rahasia di repo publik)
 ├── tests/                          # Unit, integration, dan acceptance tests (data dummy)
 │   ├── unit/
@@ -142,7 +142,7 @@ DASHBOARD-MUKESRA/
 ### 2.2 Abstraksi Autentikasi & Penyimpanan Dokumen
 
 - **Autentikasi (`Auth_Identity.gs`)**: Menggunakan provider *Sheet-Based Auth* (`USERS` dengan *salted SHA-256 hash* & token sesi di `CacheService`) selama pengembangan & pengujian (`ADR-011`). Didesain di balik antarmuka abstrak agar dapat beralih ke Google Workspace SSO (`Session.getActiveUser().getEmail()`) pada produksi apabila diputuskan (`OPEN-03-PROD`).
-- **Dokumen (`Document_Upload.gs`)**: Memvalidasi ekstensi/MIME (`PDF`, `JPG`, `JPEG`, `PNG`) dan ukuran file (maksimal `10 MB`), menyimpan ke akun Google Drive dalam struktur `MUKESRA_DOCUMENTS/{YYYY}/{MM_BULAN}/{PENSIUN|MUTASI|KP}/` dengan izin **`Restricted`**, serta menerapkan **`Soft archive`** untuk dokumen lama (`OPEN-07`).
+- **Dokumen (`Document_Upload.gs`, `Document_Repository.gs`, `Document_Permission.gs`)**: Memvalidasi ekstensi/MIME (`PDF`, `JPG`, `JPEG`, `PNG`) dan ukuran file (maksimal `10 MB`), menyimpan ke Google Drive privat berdasarkan ScriptProperties `DRIVE_ROOT_FOLDER_ID` dalam struktur **`{ROOT}/{JENIS_LAYANAN}/{TIM}/{TAHUN}/{NIP}`** dengan izin **`PRIVATE` / `Restricted`**, serta menerapkan **`Soft archive`** untuk dokumen lama (`OPEN-07`). Diagnostik DEV menggunakan `testDriveRootFolderDev()` (uji baca + buat subfolder sementara lalu di-trash di `finally`) dan `classifyDriveAccessError_()` dengan pesan aman yang menyertakan detail teknis tersanitasi (tanpa membocorkan Drive ID/URL/NIP/email).
 
 ### 2.3 Strategi Deployment ke Google Apps Script (`clasp`)
 
@@ -156,7 +156,20 @@ Google Apps Script editor tidak mendukung sub-folder bertingkat. Oleh karena itu
 
 `Upload (.xlsx, maks 25 MB / 25.000 baris per sumber / 50.000 total; status PRIMARY vs PENDUKUNG + urutan prioritas ↑/↓; Skenario INITIAL vs UPDATE + Update Parsial "Sinkronkan ke data NIP yang di database")` → `Parse Client-Side (Browser DecompressionStream, proyeksi kolom termapping; server Import_Parser.gs fallback maks 5 MB)` → `Checklist Mapping Dinamis Berbasis DB_Schema.gs (Import_Mapping.gs: auto-detect + override, checkbox kolom & sumber referensi termasuk opsi "Lookup Database Master Pegawai" read-only untuk PENSIUN/MUTASI/KP, indikator terang/aktif vs abu-abu/redup + preset CONFIG)` → `Chunked Staging (importInitBatch → importUploadChunk 500 baris/req → hidden temp sheet _IMPORT_STAGING_CHUNKS split 45.000 char/sel, LockService, tombol batal)` → `Matching, Priority Merge & Lookup NIP (importFinalizePreview → Import_Reconciliation.gs: prioritas 1. PRIMARY teratas → 2. PENDUKUNG → 3. Database Master Pegawai [batch read 1×, read-only, tag 'DB Pegawai', status informatif 'NOT_FOUND_IN_MASTER_PEGAWAI' jika NIP belum ada], orphan & invalid PENDUKUNG di-skip, OPEN-04)` → `Preview Terpaginasi (getImportPreviewPage, 50 baris/hal), Resolusi Konflik, & Aksi Opsional "Abaikan Error & Tetap Import Semua" (IGNORE_ERRORS_IMPORT_ALL)` → `Commit Terkontrol (Import_Service.gs: LockService + idempotency + batch write slice 2.000 baris + delegasi ensureInitialVerificationRecordsBatch_ + jejak rollback ke hidden sheet _IMPORT_ROLLBACK_LOG + purge staging)` → `IMPORT_LOG (Aksi: Detail, Edit, Hapus/Rollback Penuh) & AUDIT_LOG`.
 
-> **Strategi Partial DOM Update & Scroll Retention (`MukesraScrollState` di `Component_Table.html`)**: Untuk mencegah lompatan `scrollTop = 0` dan reset `scrollLeft` horizontal, aksi edit sel pada tabel (`markDirty_`) memperbarui slot `.ui-table-dirty-slot`, kelas baris kotor, dan badge `"Diubah"` secara *in-place* tanpa membuat ulang `.ui-table-viewport`. Reorder file `PRIMARY`/`PENDUKUNG`, perubahan status file, toggle checklist mapping & DB lookup, serta resolusi konflik satu baris pada `Script_Import.html` melakukan *in-place DOM patch* disertai highlight singkat. Render ulang tabel/halaman (`Component_Table`, `Script_Import`, `Script_MasterData`, `Script_RBAC`) dibungkus `MukesraScrollState.preserve()` dengan pemulihan `scrollLeft`/`scrollTop`/`window.scrollY`/fokus (sinkron + `requestAnimationFrame`), sementara `updateMasterPegawai` mempertahankan halaman aktif.
+> **Strategi Partial DOM Update & Scroll Retention (`MukesraScrollState` di `Component_Table.html`)**: Untuk mencegah lompatan `scrollTop = 0` dan reset `scrollLeft` horizontal, aksi edit sel pada tabel (`markDirty_`) memperbarui slot `.ui-table-dirty-slot`, kelas baris kotor, dan badge `"Diubah"` secara *in-place* terhadap snapshot `originalCellsByKey` (otomatis menyembunyikan banner bila nilai kembali ke nilai awal) tanpa membuat ulang `.ui-table-viewport`. Reorder file `PRIMARY`/`PENDUKUNG`, perubahan status file, toggle checklist mapping & DB lookup, serta resolusi konflik satu baris pada `Script_Import.html` melakukan *in-place DOM patch* disertai highlight singkat. Render ulang tabel/halaman (`Component_Table`, `Script_Import`, `Script_MasterData`, `Script_RBAC`) dibungkus `MukesraScrollState.preserve()` dengan pemulihan `scrollLeft`/`scrollTop`/`window.scrollY`/fokus (sinkron + `requestAnimationFrame`), sementara `updateMasterPegawai` mempertahankan halaman aktif.
+
+### 2.5 Alur Verifikasi 6 Tim & Manajemen Dokumen Privat (Fase 7 — `COMPLETED`, 30 Des 2026)
+
+1. **Verification Engine Terpadu & RBAC 6 Tim (`Verification_Service.gs`, `Verification_Workflow.gs`, `Verification_Validator.gs`, `Verification_Finalization.gs`, `RBAC_Guard.gs`)**:
+   - Satu engine melayani `PENSIUN`, `MUTASI`, dan `KP` untuk 6 tim (`BMNP`, `INSPEKTORAT`, `BPK`, `PUSDATIN`, `BKPUK`, `BAGIAN_GAJI`). Verifikator hanya dapat mengubah tim miliknya; `TIM_MUKESRA` dapat meminta perbaikan & memfinalisasi; `ADMIN`/`SUPER_ADMIN` mengelola pembukaan kunci darurat (`FINAL` → `REOPENED`) dengan alasan wajib.
+2. **Integritas Data, *Partial Merge*, & Opsi 1 Pelestarian Dokumen**:
+   - Seluruh aksi tulis (`submitVerification`, `requestRevision`, `resubmitVerification`, `uploadDocument`, `registerDocumentLink`, `finalizeRecord`, `reopenRecord`) memakai *partial merge*, `LockService`, dan auto-invalidasi cache + kenaikan `data_version`.
+   - `is_checked` diturunkan otomatis di backend (`true` untuk `Diunggah`/`TERVERIFIKASI`). Jika status diganti dari `Diunggah` ke status lain, pointer dokumen aktif & `DOCUMENT_RECORDS` tetap dipertahankan di latar belakang (Opsi 1) dan catatan pelestarian ditulis ke `AUDIT_LOG`, sementara tampilan tabel/filter/KPI/progres tetap murni membaca `derived_status` aktual.
+   - `AUDIT_LOG` mencatat transisi `status_lama → status_baru` untuk seluruh aksi termasuk `UPLOAD_DOCUMENT` & `REQUEST_REVISION`.
+3. **Sinkronisasi Tabel, `defaultTabCache`, & Keamanan Publik**:
+   - Setelah modal verifikasi ditutup, `patchRowVerification()` melakukan *partial/deep merge* langsung ke baris tabel (tanpa reset baris lain atau posisi scroll) sementara `state.tabLoadSeq` mencegah respons usang menimpa tampilan.
+   - `Script_App.html` menyimpan `state.defaultTabCache` sehingga tombol **`Bersihkan Filter`** memulihkan tampilan default dari cache lokal bila `data_version` server belum berubah (dibersihkan otomatis saat `checkForUpdates()` mendeteksi versi baru, `forceRefresh`, atau mutasi data).
+   - Mode belum login tetap melewati *strict allowlist sanitizer* (`NIP`, `No. HP`, tautan/pointer berkas *background*, catatan internal, dan tombol aksi tidak pernah dikirim).
 
 > **Penanganan Error Transport (`Script_API.html`)**: Kegagalan `google.script.run` diklasifikasikan eksplisit menjadi payload terlalu besar (`HTTP 400`/`413` → `VALIDATION_ERROR`), timeout GAS, sesi/auth (`401`/`403` → `AUTH_UNAUTHENTICATED`), atau error jaringan sambil menyertakan pesan teknis asli dan log non-PII `[MUKESRA_RPC_FAILURE]`.
 

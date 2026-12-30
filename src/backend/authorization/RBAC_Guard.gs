@@ -578,12 +578,12 @@ function validateColumnAccess(roleCode, teamCode, resource, action, payloadOrFie
     }
 
     var canonicalField = normalizeFieldName_(rawKey);
-    var isSimpegFlagAllowed = (canonicalField === 'simpeg_confirmed'
-      || canonicalField === 'simpeg_reference'
-      || canonicalField === 'derived_status'
-      || canonicalField === 'verification_status')
+    var isSimpegFlagAllowed = ((canonicalField === 'simpeg_confirmed' || canonicalField === 'simpeg_reference')
+      && (normResource === 'VERIFICATION' || normResource === 'DOCUMENTS')
+      && normalizedWhitelist.indexOf('fulfillment_method') !== -1)
+      || ((canonicalField === 'derived_status' || canonicalField === 'verification_status')
       && normResource === 'VERIFICATION'
-      && normalizedWhitelist.indexOf('fulfillment_method') !== -1;
+      && normalizedWhitelist.indexOf('fulfillment_method') !== -1);
     var isUploadMetaAllowed = canonicalField === 'file_size_bytes'
       && (normResource === 'DOCUMENTS' || normResource === 'SK_DOCUMENTS');
     var isReopenReasonAllowed = canonicalField === 'reason'

@@ -31,6 +31,7 @@
       staticDefaultFields: {},
       autoBupSuggestedBySource: {},
       showExtraFields: false,
+      colSearchQuery: '',
       sources: [],
       mappings: {},
       selectedFields: {},
@@ -1234,6 +1235,115 @@
       }
     }
 
+    var activeColPickRefs_ = [];
+
+    function filterSourceHeaders_(headers, query) {
+      var list = Array.isArray(headers) ? headers : [];
+      var q = String(query || '').trim().toLowerCase();
+      if (!q) return list.slice();
+      return list.filter(function (h) {
+        return String(h || '').toLowerCase().indexOf(q) !== -1;
+      });
+    }
+
+    function populateHeaderSelect_(hdrSel, headers, query, selectedHeader, emptyEl) {
+      if (!hdrSel) return [];
+      var d = doc_();
+      var q = String(query || '').trim();
+      var selVal = selectedHeader ? String(selectedHeader) : '';
+      var matched = filterSourceHeaders_(headers, q);
+      clearEl_(hdrSel);
+
+      var ig = d.createElement('option');
+      ig.value = '';
+      ig.textContent = '— Tidak Dipetakan —';
+      if (!selVal) ig.selected = true;
+      hdrSel.appendChild(ig);
+
+      // Pertahankan kolom yang sudah dipilih agar pemetaan tidak hilang saat user mencari kolom lain.
+      if (selVal && matched.indexOf(selVal) === -1 && (Array.isArray(headers) && headers.indexOf(selVal) !== -1)) {
+        var keepOpt = d.createElement('option');
+        keepOpt.value = selVal;
+        keepOpt.textContent = selVal + ' (dipilih)';
+        keepOpt.selected = true;
+        hdrSel.appendChild(keepOpt);
+      }
+
+      matched.forEach(function (h) {
+        var o = d.createElement('option');
+        o.value = h;
+        o.textContent = h;
+        if (selVal === h) o.selected = true;
+        hdrSel.appendChild(o);
+      });
+      hdrSel.value = selVal;
+
+      if (emptyEl) {
+        var isEmpty = Boolean(q) && matched.length === 0;
+        emptyEl.hidden = !isEmpty;
+        if (isEmpty) emptyEl.textContent = 'Kolom tidak ditemukan';
+      }
+      return matched;
+    }
+
+    function refreshGlobalColSearchStatus_() {
+      var statusEl = byId('import-col-global-search-status');
+      var clearEl = byId('import-col-global-search-clear');
+      var q = String(state.colSearchQuery || '').trim();
+      if (clearEl) clearEl.hidden = !q;
+      if (!statusEl) return;
+      if (!q) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+        return;
+      }
+      var uniqueMatches = {};
+      var totalHeaders = 0;
+      var seenSrc = {};
+      state.sources.forEach(function (s) {
+        if (!s || seenSrc[s.sourceId]) return;
+        seenSrc[s.sourceId] = true;
+        var hdrs = Array.isArray(s.headers) ? s.headers : [];
+        totalHeaders += hdrs.length;
+        filterSourceHeaders_(hdrs, q).forEach(function (mh) {
+          uniqueMatches[s.sourceId + '::' + mh] = true;
+        });
+      });
+      var matchCount = Object.keys(uniqueMatches).length;
+      statusEl.hidden = false;
+      if (matchCount === 0) {
+        statusEl.textContent = 'Kolom tidak ditemukan untuk "' + q + '"';
+      } else {
+        statusEl.textContent = matchCount + ' dari ' + totalHeaders + ' kolom cocok';
+      }
+    }
+
+    function applyGlobalColSearch_(query) {
+      state.colSearchQuery = String(query || '');
+      activeColPickRefs_.forEach(function (ref) {
+        if (!ref || ref.staticLocked) return;
+        var effectiveQ = String(ref.localQuery || '').trim() ? ref.localQuery : state.colSearchQuery;
+        populateHeaderSelect_(ref.hdrSel, ref.src.headers, effectiveQ, ref.pref.header, ref.emptyEl);
+      });
+      refreshGlobalColSearchStatus_();
+    }
+
+    function syncPreviewClearBtn_() {
+      var btn = byId('import-preview-btn-clear-filter');
+      if (!btn) return;
+      var s = byId('import-preview-search');
+      var f = byId('import-preview-status-filter');
+      btn.disabled = !Boolean((s && s.value.trim()) || (f && f.value));
+    }
+
+    function syncHistoryClearBtn_() {
+      var btn = byId('import-history-btn-clear-filter');
+      if (!btn) return;
+      var t = byId('import-history-filter-type');
+      var p = byId('import-history-filter-period');
+      btn.disabled = !Boolean((t && t.value) || (p && p.value.trim()));
+    }
+
     function renderMappingStep_() {
       var container = byId('import-mapping-container');
       var d = doc_();
@@ -1256,6 +1366,7 @@
       reindexSourcePriorities_();
 
       var pickRowRefs = [];
+      activeColPickRefs_ = pickRowRefs;
       var refreshCollisionWarnings_ = function () {
         var collisions = detectSourceColumnCollisions_();
         var conflictMap = {};
@@ -1381,28 +1492,66 @@
           srcChkLbl.appendChild(spanSrc);
           pickBox.appendChild(srcChkLbl);
 
+          var colSearchBox = d.createElement('div');
+          colSearchBox.className = 'import-col-search-box';
+          var colSearchInp = d.createElement('input');
+          colSearchInp.type = 'text';
+          colSearchInp.className = 'ui-input import-col-search-input';
+          colSearchInp.placeholder = 'Cari kolom (' + src.headers.length + ')...';
+          colSearchInp.setAttribute('aria-label', 'Cari kolom ' + f.label + ' di ' + src.fileName);
+          colSearchInp.disabled = hasStaticDef;
+          var colSearchClear = d.createElement('button');
+          colSearchClear.type = 'button';
+          colSearchClear.className = 'import-col-search-clear';
+          colSearchClear.setAttribute('aria-label', 'Hapus pencarian kolom');
+          colSearchClear.textContent = '\u00D7';
+          colSearchClear.hidden = true;
+          colSearchBox.appendChild(colSearchInp);
+          colSearchBox.appendChild(colSearchClear);
+          pickBox.appendChild(colSearchBox);
+
+          var colSearchEmpty = d.createElement('div');
+          colSearchEmpty.className = 'import-col-search-empty';
+          colSearchEmpty.hidden = true;
+
           var hdrSel = d.createElement('select');
           hdrSel.className = 'ui-select';
-          var ig = d.createElement('option');
-          ig.value = '';
-          ig.textContent = '— Tidak Dipetakan —';
-          ig.selected = !pref.header;
-          hdrSel.appendChild(ig);
-          src.headers.forEach(function (h) {
-            var o = d.createElement('option');
-            o.value = h;
-            o.textContent = h;
-            if (pref.header === h) o.selected = true;
-            hdrSel.appendChild(o);
-          });
-          hdrSel.value = pref.header || '';
+          populateHeaderSelect_(hdrSel, src.headers, state.colSearchQuery, pref.header, colSearchEmpty);
           hdrSel.disabled = hasStaticDef;
 
           var warnEl = d.createElement('div');
           warnEl.className = 'import-source-conflict-warn';
           warnEl.hidden = true;
-          var pickRef = { sourceId: src.sourceId, fieldName: fName, pickBox: pickBox, warnEl: warnEl, staticLocked: hasStaticDef };
+          var pickRef = {
+            sourceId: src.sourceId,
+            fieldName: fName,
+            pickBox: pickBox,
+            warnEl: warnEl,
+            staticLocked: hasStaticDef,
+            hdrSel: hdrSel,
+            src: src,
+            pref: pref,
+            searchInp: colSearchInp,
+            clearBtn: colSearchClear,
+            emptyEl: colSearchEmpty,
+            localQuery: ''
+          };
           pickRowRefs.push(pickRef);
+
+          var applyLocalFilter_ = function (qStr) {
+            pickRef.localQuery = String(qStr || '');
+            colSearchClear.hidden = !String(pickRef.localQuery).trim();
+            var effQ = String(pickRef.localQuery).trim() ? pickRef.localQuery : state.colSearchQuery;
+            populateHeaderSelect_(hdrSel, src.headers, effQ, pref.header, colSearchEmpty);
+          };
+          colSearchInp.addEventListener('input', function () {
+            applyLocalFilter_(colSearchInp.value);
+          });
+          colSearchClear.addEventListener('click', function () {
+            colSearchInp.value = '';
+            applyLocalFilter_('');
+            if (typeof colSearchInp.focus === 'function') colSearchInp.focus();
+          });
 
           var setExcelPickerLocked_ = function (locked) {
             pickRef.staticLocked = Boolean(locked);
@@ -1413,9 +1562,17 @@
               srcChk.disabled = true;
               hdrSel.value = '';
               hdrSel.disabled = true;
+              colSearchInp.disabled = true;
+              colSearchInp.value = '';
+              pickRef.localQuery = '';
+              colSearchClear.hidden = true;
+              colSearchEmpty.hidden = true;
             } else {
               srcChk.disabled = false;
               hdrSel.disabled = false;
+              colSearchInp.disabled = false;
+              var effQ = state.colSearchQuery;
+              populateHeaderSelect_(hdrSel, src.headers, effQ, pref.header, colSearchEmpty);
             }
           };
 
@@ -1460,6 +1617,7 @@
           });
 
           pickBox.appendChild(hdrSel);
+          pickBox.appendChild(colSearchEmpty);
           pickBox.appendChild(warnEl);
 
           if (staticCfg) {
@@ -1638,6 +1796,7 @@
       }
       updateChecklistSummary_();
       refreshCollisionWarnings_();
+      refreshGlobalColSearchStatus_();
     }
 
     function setUploadProgress_(visible, text, detail, pct) {
@@ -2310,14 +2469,26 @@
           btnEdit.type = 'button';
           btnEdit.className = 'ui-btn ui-btn--secondary ui-btn--sm';
           btnEdit.textContent = 'Edit';
-          btnEdit.addEventListener('click', function () { openEditBatchModal_(row); });
+          btnEdit.addEventListener('click', function () {
+            if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+              global.MukesraForm.withButtonLoading(btnEdit, 'Membuka...', function () { return openEditBatchModal_(row); }).catch(function () {});
+            } else {
+              openEditBatchModal_(row);
+            }
+          });
           actWrap.appendChild(btnEdit);
 
           var btnDel = d.createElement('button');
           btnDel.type = 'button';
           btnDel.className = 'ui-btn ui-btn--danger ui-btn--sm';
           btnDel.textContent = 'Hapus';
-          btnDel.addEventListener('click', function () { openDeleteRollbackModal_(row); });
+          btnDel.addEventListener('click', function () {
+            if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+              global.MukesraForm.withButtonLoading(btnDel, 'Memproses...', function () { return openDeleteRollbackModal_(row); }).catch(function () {});
+            } else {
+              openDeleteRollbackModal_(row);
+            }
+          });
           actWrap.appendChild(btnDel);
 
           tdAct.appendChild(actWrap);
@@ -2612,18 +2783,48 @@
       var abortUpload = byId('import-btn-abort-upload');
       if (abortUpload) abortUpload.addEventListener('click', function () { state.uploadAborted = true; });
       var runPrev = byId('import-btn-run-preview');
-      if (runPrev) runPrev.addEventListener('click', function () { runPreview().catch(function () {}); });
+      if (runPrev) runPrev.addEventListener('click', function () {
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(runPrev, 'Memproses...', function () { return runPreview(); }).catch(function () {});
+        } else {
+          runPreview().catch(function () {});
+        }
+      });
+
+      var globalColInp = byId('import-col-global-search');
+      if (globalColInp) globalColInp.addEventListener('input', function () {
+        applyGlobalColSearch_(globalColInp.value);
+      });
+      var globalColClear = byId('import-col-global-search-clear');
+      if (globalColClear) globalColClear.addEventListener('click', function () {
+        if (globalColInp) {
+          globalColInp.value = '';
+          if (typeof globalColInp.focus === 'function') globalColInp.focus();
+        }
+        applyGlobalColSearch_('');
+      });
 
       var prevSearch = byId('import-preview-search');
       if (prevSearch) prevSearch.addEventListener('input', function () {
+        syncPreviewClearBtn_();
         if (state.preview && state.preview.pagination) loadPreviewPage_(1);
         else renderPreviewStep_();
       });
       var prevFilter = byId('import-preview-status-filter');
       if (prevFilter) prevFilter.addEventListener('change', function () {
+        syncPreviewClearBtn_();
         if (state.preview && state.preview.pagination) loadPreviewPage_(1);
         else renderPreviewStep_();
       });
+      var prevClear = byId('import-preview-btn-clear-filter');
+      if (prevClear) prevClear.addEventListener('click', function () {
+        if (prevSearch) prevSearch.value = '';
+        if (prevFilter) prevFilter.value = '';
+        syncPreviewClearBtn_();
+        if (state.preview && state.preview.pagination) loadPreviewPage_(1);
+        else renderPreviewStep_();
+      });
+      syncPreviewClearBtn_();
       var pgPrev = byId('import-preview-prev');
       if (pgPrev) pgPrev.addEventListener('click', function () { if (state.previewPage > 1) loadPreviewPage_(state.previewPage - 1); });
       var pgNext = byId('import-preview-next');
@@ -2659,15 +2860,28 @@
       var back3 = byId('import-btn-back-step3');
       if (back3) back3.addEventListener('click', function () { goToStep_(3); });
       var commitBtn = byId('import-btn-commit');
-      if (commitBtn) commitBtn.addEventListener('click', function () { commitBatch().catch(function () {}); });
+      if (commitBtn) commitBtn.addEventListener('click', function () {
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(commitBtn, 'Menyimpan...', function () { return commitBatch(); }).catch(function () {});
+        } else {
+          commitBatch().catch(function () {});
+        }
+      });
       var cancelBtn = byId('import-btn-cancel-batch');
       if (cancelBtn) cancelBtn.addEventListener('click', function () {
         if (!state.preview || !state.preview.importId) return;
-        global.MukesraAPI.request('cancelImportBatch', { importId: state.preview.importId }).then(function () {
-          state.preview = null;
-          goToStep_(1);
-          if (global.MukesraToast) global.MukesraToast.info('Batch import dibatalkan.');
-        }).catch(function (err) { setBanner_('import-step4-error', err.message); });
+        var doCancel_ = function () {
+          return global.MukesraAPI.request('cancelImportBatch', { importId: state.preview.importId }).then(function () {
+            state.preview = null;
+            goToStep_(1);
+            if (global.MukesraToast) global.MukesraToast.info('Batch import dibatalkan.');
+          }).catch(function (err) { setBanner_('import-step4-error', err.message); });
+        };
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(cancelBtn, 'Membatalkan...', doCancel_).catch(function () {});
+        } else {
+          doCancel_();
+        }
       });
 
       var disableIgnoreBtn = byId('import-btn-disable-ignore-errors');
@@ -2684,8 +2898,26 @@
         resetWizard({ confirm: true });
       });
 
+      var hType = byId('import-history-filter-type');
+      if (hType) hType.addEventListener('change', syncHistoryClearBtn_);
+      var hPeriod = byId('import-history-filter-period');
+      if (hPeriod) hPeriod.addEventListener('input', syncHistoryClearBtn_);
+      var hClear = byId('import-history-btn-clear-filter');
+      if (hClear) hClear.addEventListener('click', function () {
+        if (hType) hType.value = '';
+        if (hPeriod) hPeriod.value = '';
+        syncHistoryClearBtn_();
+        loadHistory(1).catch(function () {});
+      });
+      syncHistoryClearBtn_();
       var hRef = byId('import-history-btn-refresh');
-      if (hRef) hRef.addEventListener('click', function () { loadHistory(1).catch(function () {}); });
+      if (hRef) hRef.addEventListener('click', function () {
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+          global.MukesraForm.withButtonLoading(hRef, 'Memuat...', function () { return loadHistory(1); }).catch(function () {});
+        } else {
+          loadHistory(1).catch(function () {});
+        }
+      });
       var hPrev = byId('import-history-prev');
       if (hPrev) hPrev.addEventListener('click', function () { if (state.historyPage > 1) loadHistory(state.historyPage - 1).catch(function () {}); });
       var hNext = byId('import-history-next');
@@ -2732,6 +2964,8 @@
         state.sourceDefaults = {};
         state.autoBupSuggestedBySource = {};
         state.showExtraFields = false;
+        state.colSearchQuery = '';
+        activeColPickRefs_ = [];
         state.sources = [];
         state.mappings = {};
         state.selectedFields = {};
@@ -2770,6 +3004,11 @@
         if (pSearch) pSearch.value = '';
         var pFilter = byId('import-preview-status-filter');
         if (pFilter) pFilter.value = '';
+        var gColInp = byId('import-col-global-search');
+        if (gColInp) gColInp.value = '';
+        refreshGlobalColSearchStatus_();
+        syncPreviewClearBtn_();
+        syncHistoryClearBtn_();
         var notesInp = byId('import-commit-notes');
         if (notesInp) notesInp.value = '';
         var to2 = byId('import-btn-to-step2');
@@ -2805,6 +3044,7 @@
       hideSection: hideSection,
       openPage: openPage,
       switchMainTab: switchTab_,
+      filterSourceHeaders: filterSourceHeaders_,
       detectHeaderRow: detectBestHeaderRow_,
       resetWizard: resetWizard,
       parseXlsxArrayBuffer: parseXlsxArrayBuffer,

@@ -139,6 +139,10 @@
       if (submit) {
         submit.disabled = busy;
         submit.setAttribute('aria-busy', busy ? 'true' : 'false');
+        if (submit.classList) {
+          if (busy) submit.classList.add('ui-btn--loading');
+          else submit.classList.remove('ui-btn--loading');
+        }
       }
       setHidden(byId('auth-spinner'), !busy);
       setText('auth-submit-label', busy ? 'Memproses...' : 'Masuk');

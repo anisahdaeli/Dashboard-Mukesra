@@ -17,12 +17,35 @@
     });
 
     var STATUS_LABELS = Object.freeze({
-      BELUM_DIVERIFIKASI: 'Belum Diverifikasi',
+      BELUM_DIVERIFIKASI: 'Belum Ada',
       DALAM_PROSES: 'Dalam Proses',
       PERLU_PERBAIKAN: 'Perlu Perbaikan',
-      TERVERIFIKASI: 'Terverifikasi',
-      TIDAK_BERLAKU: 'Tidak Berlaku'
+      TERVERIFIKASI: 'Diunggah',
+      TIDAK_BERLAKU: 'Tidak Diterbitkan'
     });
+
+    var STATUS_DESCRIPTIONS = Object.freeze({
+      BELUM_DIVERIFIKASI: 'Dokumen belum dimiliki atau belum diajukan',
+      DALAM_PROSES: 'Dokumen sedang diproses oleh unit penerbit',
+      PERLU_PERBAIKAN: 'Dokumen perlu diperbaiki sesuai catatan koordinator',
+      TERVERIFIKASI: 'Dokumen tersedia, lengkap, dan valid',
+      TIDAK_BERLAKU: 'Tidak berlaku atau diterbitkan untuk pegawai ini'
+    });
+
+    function updateStatusDescription_() {
+      var descEl = byId('verif-status-desc');
+      if (!descEl) return;
+      var stEl = byId('verif-input-status');
+      var mEl = byId('verif-input-method');
+      var st = String((stEl && stEl.value) || 'BELUM_DIVERIFIKASI').toUpperCase();
+      var baseDesc = STATUS_DESCRIPTIONS[st] || '';
+      if (st === 'TERVERIFIKASI') {
+        var mLbl = formatMethodLabel_(mEl ? mEl.value : '');
+        descEl.textContent = (mLbl && mLbl !== '-') ? (mLbl + ': ' + baseDesc) : baseDesc;
+        return;
+      }
+      descEl.textContent = baseDesc;
+    }
 
     var state = {
       initialized: false,
@@ -30,12 +53,95 @@
       activeTeamCode: '',
       activeVer: null,
       canEdit: false,
+      savingInFlight: false,
       onSaved: null,
       queuePage: 1,
       queueTotalPages: 1,
       queueTotalItems: 0,
       queueItems: []
     };
+
+    function formatMethodLabel_(method) {
+      var m = String(method || '').toUpperCase();
+      if (m === 'UNGGAH' || m === 'UPLOAD') return 'Unggah';
+      if (m === 'LINK' || m === 'TAUTAN') return 'Tautan';
+      if (m === 'SIMPEG') return 'SIMPEG';
+      return '-';
+    }
+
+    function formatBytes_(bytes) {
+      var n = Number(bytes) || 0;
+      if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+      if (n >= 1024) return Math.round(n / 1024) + ' KB';
+      return n + ' B';
+    }
+
+    function normalizeMethodValue_(method) {
+      var m = String(method || '').toUpperCase();
+      if (m === 'UPLOAD') return 'UNGGAH';
+      if (m === 'TAUTAN') return 'LINK';
+      return m;
+    }
+
+    function safeExternalHref_(rawUrl) {
+      var s = String(rawUrl || '').trim();
+      return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(s) ? s : '';
+    }
+
+    function renderActiveFileBox_(ver) {
+      var box = byId('verif-current-file-info');
+      var d = doc_();
+      if (!box) return;
+      clearEl_(box);
+      var v = ver || {};
+      var docId = String(v.activeDocumentId || v.active_document_id || '').trim();
+      var fname = String(v.activeFilename || v.original_filename || '').trim();
+      var fver = Number(v.activeDocVersion || v.doc_version) || 0;
+      var url = safeExternalHref_(v.documentUrl || v.document_url || '');
+
+      if (!docId && !fname && !url) {
+        box.textContent = 'Belum ada berkas terunggah.';
+        return;
+      }
+      if (d && typeof d.createElement === 'function') {
+        var lbl = d.createElement('span');
+        var verTxt = fver > 0 ? (' (v' + fver + ')') : '';
+        lbl.textContent = 'Berkas aktif' + verTxt + ': ' + (fname || docId || 'Tautan dokumen');
+        box.appendChild(lbl);
+        if (url) {
+          var a = d.createElement('a');
+          a.href = url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = 'Buka Berkas';
+          box.appendChild(a);
+        }
+      } else {
+        box.textContent = 'Berkas aktif: ' + (fname || docId || url);
+      }
+    }
+
+    function updateSelectedFilePreview_() {
+      var fileInp = byId('verif-input-file');
+      var prev = byId('verif-selected-file-preview');
+      if (!prev) return;
+      var file = fileInp && fileInp.files && fileInp.files[0];
+      if (!file) {
+        prev.textContent = '';
+        prev.hidden = true;
+        return;
+      }
+      if (global.MukesraDocument && typeof global.MukesraDocument.validateClientFile === 'function') {
+        var check = global.MukesraDocument.validateClientFile(file);
+        if (!check.valid) {
+          prev.textContent = 'File tidak valid: ' + check.message;
+          prev.hidden = false;
+          return;
+        }
+      }
+      prev.textContent = 'File baru siap diunggah: ' + file.name + ' (' + formatBytes_(file.size) + ')';
+      prev.hidden = false;
+    }
 
     function doc_() { return global.document || null; }
     function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
@@ -58,14 +164,96 @@
     }
 
     function toggleEvidencePanels_() {
+      var stEl = byId('verif-input-status');
+      var st = String((stEl && stEl.value) || 'BELUM_DIVERIFIKASI').toUpperCase();
       var mEl = byId('verif-input-method');
-      var m = mEl ? String(mEl.value || '').toUpperCase() : '';
+      var m = (st === 'TERVERIFIKASI' && mEl) ? String(mEl.value || '').toUpperCase() : '';
       var linkW = byId('verif-evidence-link-wrap');
       var upW = byId('verif-evidence-upload-wrap');
       var simW = byId('verif-evidence-simpeg-wrap');
       if (linkW) linkW.hidden = m !== 'LINK';
       if (upW) upW.hidden = m !== 'UNGGAH' && m !== 'UPLOAD';
       if (simW) simW.hidden = m !== 'SIMPEG';
+    }
+
+    function addClassSafe_(el, cls) {
+      if (!el || !cls) return;
+      if (el.classList && typeof el.classList.add === 'function') {
+        el.classList.add(cls);
+      } else {
+        var cur = String(el.className || '');
+        if ((' ' + cur + ' ').indexOf(' ' + cls + ' ') === -1) {
+          el.className = (cur ? cur + ' ' : '') + cls;
+        }
+      }
+    }
+
+    function removeClassSafe_(el, cls) {
+      if (!el || !cls) return;
+      if (el.classList && typeof el.classList.remove === 'function') {
+        el.classList.remove(cls);
+      } else {
+        el.className = String(el.className || '')
+          .split(/\s+/)
+          .filter(function (c) { return c && c !== cls; })
+          .join(' ');
+      }
+    }
+
+    function runWithBtnLoading_(btn, loadingText, asyncFn) {
+      if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+        return global.MukesraForm.withButtonLoading(btn, loadingText, asyncFn);
+      }
+      return Promise.resolve().then(asyncFn);
+    }
+
+    /**
+     * Mengunci/membuka field 2. Pemenuhan Dokumen sesuai pilihan 1. Status Berkas.
+     * - Saat status !== Diunggah: dropdown dinonaktifkan & dikosongkan sementara, panel bukti disembunyikan,
+     *   namun referensi dokumen terakhir di state.activeVer (dan database) tetap dipertahankan.
+     * - Saat status kembali ke Diunggah: dropdown aktif kembali dan metode/berkas terakhir dipulihkan otomatis.
+     */
+    function syncMethodLockState_(options) {
+      var opts = options || {};
+      var stEl = byId('verif-input-status');
+      var mEl = byId('verif-input-method');
+      var mField = byId('verif-method-field');
+      var lockHint = byId('verif-method-lock-hint');
+      var st = String((stEl && stEl.value) || 'BELUM_DIVERIFIKASI').toUpperCase();
+      var isUploadedStatus = st === 'TERVERIFIKASI';
+      var shouldLock = !isUploadedStatus || !state.canEdit;
+
+      if (mEl) {
+        mEl.disabled = shouldLock;
+        if (!isUploadedStatus) {
+          mEl.value = '';
+        } else if (opts.restoreFromActive !== false && !mEl.value && state.activeVer) {
+          var savedMethod = normalizeMethodValue_(state.activeVer.fulfillmentMethod || state.activeVer.fulfillment_method || '');
+          if (savedMethod) mEl.value = savedMethod;
+        }
+      }
+      if (mField) {
+        if (!isUploadedStatus) addClassSafe_(mField, 'verif-field--locked');
+        else removeClassSafe_(mField, 'verif-field--locked');
+      }
+      if (lockHint) {
+        lockHint.hidden = isUploadedStatus;
+      }
+
+      if (!isUploadedStatus) {
+        var fileInp = byId('verif-input-file');
+        if (fileInp) fileInp.value = '';
+        updateSelectedFilePreview_();
+      } else if (opts.restoreFromActive !== false && state.activeVer) {
+        var urlEl = byId('verif-input-url');
+        if (urlEl && !urlEl.value) {
+          urlEl.value = String(state.activeVer.documentUrl || state.activeVer.document_url || '');
+        }
+        renderActiveFileBox_(state.activeVer);
+      }
+
+      toggleEvidencePanels_();
+      updateStatusDescription_();
     }
 
     function canCurrentRoleEditTeam_(teamCode, recordStatus) {
@@ -94,33 +282,50 @@
 
     function renderHistoryList_(containerId, items, isDoc) {
       var box = byId(containerId);
+      var countEl = byId(isDoc ? 'verif-doc-history-count' : 'verif-history-count');
+      var list = Array.isArray(items) ? items : [];
+      if (countEl) countEl.textContent = String(list.length);
       var d = doc_();
       if (!box || !d) return;
       clearEl_(box);
-      if (!Array.isArray(items) || !items.length) {
+      if (!list.length) {
         var empty = d.createElement('div');
         empty.className = 'ui-field__hint';
         empty.textContent = isDoc ? 'Belum ada riwayat dokumen.' : 'Belum ada riwayat perubahan verifikasi.';
         box.appendChild(empty);
         return;
       }
-      for (var i = 0; i < items.length; i++) {
-        var it = items[i];
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i];
         var card = d.createElement('div');
         card.className = 'verif-history-item';
         var meta = d.createElement('div');
         meta.className = 'verif-history-item__meta';
         if (isDoc) {
           var stateLbl = it.is_current === true ? 'Aktif' : 'Arsip';
-          meta.textContent = 'v' + String(it.doc_version || 1) + ' · ' + String(it.storage_type || '-') + ' · ' + stateLbl + ' · ' + String(it.uploaded_at || '-');
+          meta.textContent = 'v' + String(it.doc_version || 1) + ' \u00B7 ' + formatMethodLabel_(it.storage_type) + ' \u00B7 ' + stateLbl + ' \u00B7 ' + String(it.uploaded_at || '-');
           card.appendChild(meta);
           var detail = d.createElement('div');
           detail.textContent = (it.original_filename || it.document_url || '-') + ' (oleh ' + (it.uploaded_by || '-') + ')';
           card.appendChild(detail);
         } else {
-          var transition = (it.oldStatus || '-') + ' \u2192 ' + (it.newStatus || '-');
-          meta.textContent = String(it.actionType || '-') + ' · ' + transition + ' · ' + String(it.actor || '-') + ' · ' + String(it.timestamp || '-');
+          var parts = [String(it.actionLabel || it.actionType || '-')];
+          var oldCode = String(it.oldStatus || '').trim();
+          var newCode = String(it.newStatus || '').trim();
+          if (oldCode || newCode) {
+            var oldLbl = it.oldStatusLabel || STATUS_LABELS[oldCode.toUpperCase()] || oldCode || '-';
+            var newLbl = it.newStatusLabel || STATUS_LABELS[newCode.toUpperCase()] || newCode || '-';
+            parts.push(oldLbl + ' \u2192 ' + newLbl);
+          }
+          parts.push(String(it.actor || '-'));
+          parts.push(String(it.timestamp || '-'));
+          meta.textContent = parts.join(' \u00B7 ');
           card.appendChild(meta);
+          if (it.originalFilename) {
+            var fEl = d.createElement('div');
+            fEl.textContent = 'Berkas: ' + String(it.originalFilename);
+            card.appendChild(fEl);
+          }
           if (it.notes) {
             var nEl = d.createElement('div');
             nEl.textContent = 'Catatan: ' + String(it.notes);
@@ -138,8 +343,85 @@
         .catch(function () { renderHistoryList_('verif-history-list', [], false); });
       if (global.MukesraDocument) {
         global.MukesraDocument.getHistory(recordId, teamCode)
-          .then(function (res) { renderHistoryList_('verif-doc-history-list', (res.data && res.data.items) || [], true); })
+          .then(function (res) {
+            var docs = (res.data && res.data.items) || [];
+            renderHistoryList_('verif-doc-history-list', docs, true);
+            // Hidrasi info berkas aktif di atas modal bila activeVer belum lengkap.
+            var activeDoc = null;
+            for (var i = 0; i < docs.length; i++) {
+              if (docs[i] && docs[i].is_current === true) {
+                activeDoc = docs[i];
+                break;
+              }
+            }
+            if (activeDoc && state.activeRecord && state.activeRecord.record_id === recordId && state.activeTeamCode === teamCode) {
+              var changed = false;
+              var patch = {};
+              if (!state.activeVer.activeDocumentId && activeDoc.document_id) {
+                patch.activeDocumentId = activeDoc.document_id;
+                changed = true;
+              }
+              if (!state.activeVer.activeFilename && activeDoc.original_filename) {
+                patch.activeFilename = activeDoc.original_filename;
+                changed = true;
+              }
+              if (!state.activeVer.activeDocVersion && activeDoc.doc_version) {
+                patch.activeDocVersion = Number(activeDoc.doc_version) || 1;
+                changed = true;
+              }
+              if (!state.activeVer.documentUrl && activeDoc.document_url) {
+                patch.documentUrl = activeDoc.document_url;
+                changed = true;
+              }
+              if (!state.activeVer.fulfillmentMethod && activeDoc.storage_type) {
+                patch.fulfillmentMethod = normalizeMethodValue_(activeDoc.storage_type);
+                changed = true;
+              }
+              if (changed) {
+                state.activeVer = Object.assign({}, state.activeVer, patch);
+                renderActiveFileBox_(state.activeVer);
+                var stNowEl = byId('verif-input-status');
+                var isUpNow = String((stNowEl && stNowEl.value) || '').toUpperCase() === 'TERVERIFIKASI';
+                var mSel = byId('verif-input-method');
+                if (isUpNow && mSel && !mSel.value && state.activeVer.fulfillmentMethod) {
+                  mSel.value = normalizeMethodValue_(state.activeVer.fulfillmentMethod);
+                  toggleEvidencePanels_();
+                }
+              }
+            }
+          })
           .catch(function () { renderHistoryList_('verif-doc-history-list', [], true); });
+      }
+    }
+
+    function syncModalActionButtons_(derivedStatus, recordStatus, needsRevision) {
+      var ds = String(derivedStatus || 'BELUM_DIVERIFIKASI').toUpperCase();
+      var recSt = String(recordStatus || '').toUpperCase();
+      var saveBtn = byId('verif-btn-save');
+      var revBtn = byId('verif-btn-request-revision');
+      var resubBtn = byId('verif-btn-resubmit');
+      var canRev = canRequestRevision_(state.activeTeamCode, recSt);
+
+      if (saveBtn) { saveBtn.hidden = true; saveBtn.disabled = true; }
+      if (revBtn) { revBtn.hidden = true; revBtn.disabled = true; }
+      if (resubBtn) { resubBtn.hidden = true; resubBtn.disabled = true; }
+
+      if (recSt === 'FINAL' || (!state.canEdit && !canRev)) {
+        return;
+      }
+
+      if (state.canEdit) {
+        if (ds === 'PERLU_PERBAIKAN' || needsRevision === true) {
+          if (resubBtn) { resubBtn.hidden = false; resubBtn.disabled = false; }
+        } else {
+          if (saveBtn) { saveBtn.hidden = false; saveBtn.disabled = false; }
+        }
+        return;
+      }
+
+      if (canRev && revBtn) {
+        revBtn.hidden = false;
+        revBtn.disabled = false;
       }
     }
 
@@ -151,21 +433,17 @@
         badge.className = statusBadgeClass_(ds);
         badge.textContent = STATUS_LABELS[ds] || ds;
       }
-      var cb = byId('verif-input-checked');
-      if (cb) cb.checked = v.isChecked === true || v.is_checked === true;
       var mSel = byId('verif-input-method');
-      if (mSel) mSel.value = String(v.fulfillmentMethod || v.fulfillment_method || '').toUpperCase();
+      if (mSel) mSel.value = normalizeMethodValue_(v.fulfillmentMethod || v.fulfillment_method || '');
       var urlEl = byId('verif-input-url');
       if (urlEl) urlEl.value = String(v.documentUrl || v.document_url || '');
-      var fileInfo = byId('verif-current-file-info');
-      if (fileInfo) {
-        var docId = v.activeDocumentId || v.active_document_id || '';
-        fileInfo.textContent = docId ? ('Berkas aktif tersimpan (ID: ' + docId + ')') : 'Belum ada berkas terunggah.';
-      }
+      renderActiveFileBox_(v);
       var simCb = byId('verif-input-simpeg-confirmed');
-      if (simCb) simCb.checked = (String(v.fulfillmentMethod || '').toUpperCase() === 'SIMPEG');
+      if (simCb) simCb.checked = (normalizeMethodValue_(v.fulfillmentMethod || v.fulfillment_method || '') === 'SIMPEG');
       var stSel = byId('verif-input-status');
-      if (stSel) stSel.value = ds;
+      if (stSel) {
+        stSel.value = ds === 'PERLU_PERBAIKAN' ? 'DALAM_PROSES' : ds;
+      }
       var nEl = byId('verif-input-notes');
       if (nEl) nEl.value = String(v.notes || v.verification_notes || '');
 
@@ -176,9 +454,9 @@
         revAlert.textContent = isRev ? ('Perlu Perbaikan: ' + (v.notes || v.verification_notes || 'Silakan lengkapi dokumen dan ajukan ulang.')) : '';
       }
 
-      var resubBtn = byId('verif-btn-resubmit');
-      if (resubBtn) resubBtn.hidden = !(state.canEdit && (ds === 'PERLU_PERBAIKAN' || v.needsRevision === true));
-      toggleEvidencePanels_();
+      updateStatusDescription_();
+      syncModalActionButtons_(ds, state.activeRecord && state.activeRecord.record_status, v.needsRevision === true);
+      syncMethodLockState_({ restoreFromActive: true });
     }
 
     function openModal(opts) {
@@ -214,14 +492,20 @@
         }
       }
 
-      ['verif-input-checked', 'verif-input-method', 'verif-input-url', 'verif-input-file', 'verif-input-simpeg-confirmed', 'verif-input-simpeg-ref', 'verif-input-status', 'verif-btn-save', 'verif-btn-save-link', 'verif-btn-upload-file', 'verif-btn-save-simpeg'].forEach(function (id) {
+      ['verif-input-method', 'verif-input-url', 'verif-input-file', 'verif-input-simpeg-confirmed', 'verif-input-simpeg-ref', 'verif-input-status'].forEach(function (id) {
         var el = byId(id);
         if (el) el.disabled = !state.canEdit;
       });
       var notesEl = byId('verif-input-notes');
       if (notesEl) notesEl.disabled = !(state.canEdit || canRev);
-      var revBtn = byId('verif-btn-request-revision');
-      if (revBtn) revBtn.hidden = !canRev;
+
+      var fileInp = byId('verif-input-file');
+      if (fileInp) fileInp.value = '';
+      updateSelectedFilePreview_();
+      var accHist = byId('verif-accordion-history');
+      if (accHist) accHist.open = false;
+      var accDocs = byId('verif-accordion-docs');
+      if (accDocs) accDocs.open = false;
 
       setBanner_('verif-modal-error', '');
       setBanner_('verif-modal-success', '');
@@ -239,176 +523,216 @@
       setBanner_('verif-modal-success', '');
     }
 
+    function syncVerStateFromResponse_(resData, fallbackStatus) {
+      var data = resData || {};
+      var v = data.verification || {};
+      var actDoc = data.activeDocument || data.newDocument || data.document || null;
+      var prev = state.activeVer || {};
+      var merged = Object.assign({}, prev, {
+        verificationId: v.verification_id || prev.verificationId || '',
+        isChecked: v.is_checked !== undefined ? (v.is_checked === true) : (prev.isChecked === true),
+        fulfillmentMethod: normalizeMethodValue_(v.fulfillment_method || (actDoc && actDoc.storage_type) || prev.fulfillmentMethod || ''),
+        activeDocumentId: v.active_document_id || (actDoc && actDoc.document_id) || prev.activeDocumentId || '',
+        activeFilename: (actDoc && actDoc.original_filename) || prev.activeFilename || '',
+        activeDocVersion: (actDoc && Number(actDoc.doc_version)) || prev.activeDocVersion || 0,
+        documentUrl: v.document_url || (actDoc && actDoc.document_url) || prev.documentUrl || '',
+        evidenceRef: v.active_document_id || v.document_url || (actDoc && (actDoc.document_id || actDoc.document_url)) || prev.evidenceRef || '',
+        needsRevision: v.needs_revision !== undefined ? (v.needs_revision === true) : (prev.needsRevision === true),
+        derivedStatus: v.derived_status || fallbackStatus || prev.derivedStatus || 'BELUM_DIVERIFIKASI',
+        notes: v.verification_notes !== undefined ? String(v.verification_notes || '') : String(prev.notes || ''),
+        version: Number(v.version) || prev.version || 1
+      });
+      state.activeVer = merged;
+      if (state.activeRecord) {
+        if (!state.activeRecord.verifications) state.activeRecord.verifications = {};
+        state.activeRecord.verifications[state.activeTeamCode] = merged;
+      }
+      return merged;
+    }
+
+    function ensureDocumentSavedBeforeSubmit_() {
+      if (!global.MukesraDocument) return Promise.resolve(state.activeVer || {});
+      var mSel = byId('verif-input-method');
+      var method = normalizeMethodValue_(mSel ? mSel.value : '');
+      var fileInp = byId('verif-input-file');
+      var pickedFile = fileInp && fileInp.files && fileInp.files[0];
+      var urlEl = byId('verif-input-url');
+      var urlVal = urlEl ? urlEl.value.trim() : '';
+      var simCb = byId('verif-input-simpeg-confirmed');
+      var simRefEl = byId('verif-input-simpeg-ref');
+      var simRef = simRefEl ? simRefEl.value.trim() : '';
+
+      if (method === 'UNGGAH' && pickedFile) {
+        return global.MukesraDocument.uploadFile({
+          file: pickedFile,
+          recordId: state.activeRecord.record_id,
+          verificationId: (state.activeVer && state.activeVer.verificationId) || '',
+          processType: state.activeRecord.process_type || '',
+          teamCode: state.activeTeamCode,
+          previousDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || ''
+        }).then(function (res) {
+          if (fileInp) fileInp.value = '';
+          updateSelectedFilePreview_();
+          return syncVerStateFromResponse_(res.data);
+        });
+      }
+
+      if (method === 'LINK' && urlVal && urlVal !== String((state.activeVer && state.activeVer.documentUrl) || '').trim()) {
+        return global.MukesraDocument.registerLink({
+          recordId: state.activeRecord.record_id,
+          verificationId: (state.activeVer && state.activeVer.verificationId) || '',
+          processType: state.activeRecord.process_type || '',
+          teamCode: state.activeTeamCode,
+          fulfillmentMethod: 'LINK',
+          url: urlVal,
+          previousDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || ''
+        }).then(function (res) {
+          return syncVerStateFromResponse_(res.data);
+        });
+      }
+
+      if (method === 'SIMPEG' && (simRef || (simCb && simCb.checked)) && normalizeMethodValue_((state.activeVer && state.activeVer.fulfillmentMethod) || '') !== 'SIMPEG') {
+        return global.MukesraDocument.registerLink({
+          recordId: state.activeRecord.record_id,
+          verificationId: (state.activeVer && state.activeVer.verificationId) || '',
+          processType: state.activeRecord.process_type || '',
+          teamCode: state.activeTeamCode,
+          fulfillmentMethod: 'SIMPEG',
+          url: '',
+          simpegReference: simRef,
+          previousDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || ''
+        }).then(function (res) {
+          return syncVerStateFromResponse_(res.data);
+        });
+      }
+
+      return Promise.resolve(state.activeVer || {});
+    }
+
     function submitVerificationForm_(event) {
       if (event && event.preventDefault) event.preventDefault();
-      if (!state.activeRecord || !state.canEdit || !global.MukesraAPI) return Promise.resolve(null);
+      if (!state.activeRecord || !state.canEdit || !global.MukesraAPI || state.savingInFlight) return Promise.resolve(null);
       setBanner_('verif-modal-error', '');
       setBanner_('verif-modal-success', '');
+      state.savingInFlight = true;
+      var saveBtn = byId('verif-btn-save');
+      var chosenStatus = byId('verif-input-status') ? byId('verif-input-status').value : 'BELUM_DIVERIFIKASI';
+      var isUploadedStatus = String(chosenStatus || '').toUpperCase() === 'TERVERIFIKASI';
 
-      var payload = {
-        recordId: state.activeRecord.record_id,
-        verificationId: (state.activeVer && state.activeVer.verificationId) || '',
-        processType: state.activeRecord.process_type || '',
-        teamCode: state.activeTeamCode,
-        isChecked: Boolean(byId('verif-input-checked') && byId('verif-input-checked').checked),
-        fulfillmentMethod: byId('verif-input-method') ? byId('verif-input-method').value : '',
-        activeDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || '',
-        documentUrl: byId('verif-input-url') ? byId('verif-input-url').value.trim() : '',
-        simpegConfirmed: Boolean(byId('verif-input-simpeg-confirmed') && byId('verif-input-simpeg-confirmed').checked),
-        simpegReference: byId('verif-input-simpeg-ref') ? byId('verif-input-simpeg-ref').value.trim() : '',
-        verificationStatus: byId('verif-input-status') ? byId('verif-input-status').value : '',
-        verificationNotes: byId('verif-input-notes') ? byId('verif-input-notes').value.trim() : '',
-        expectedVersion: state.activeVer && state.activeVer.version ? Number(state.activeVer.version) : undefined
-      };
-
-      return global.MukesraAPI.request('submitVerification', payload).then(function (res) {
-        var v = (res.data && res.data.verification) || {};
-        state.activeVer = Object.assign({}, state.activeVer, {
-          verificationId: v.verification_id,
-          isChecked: v.is_checked === true,
-          fulfillmentMethod: v.fulfillment_method || '',
-          activeDocumentId: v.active_document_id || '',
-          documentUrl: v.document_url || '',
-          needsRevision: v.needs_revision === true,
-          derivedStatus: v.derived_status,
-          notes: v.verification_notes || '',
-          version: Number(v.version) || 1
+      return runWithBtnLoading_(saveBtn, 'Menyimpan...', function () {
+        var prepPromise = isUploadedStatus
+          ? ensureDocumentSavedBeforeSubmit_()
+          : Promise.resolve(state.activeVer || {});
+        return prepPromise.then(function (curVer) {
+          var chosenMethod = isUploadedStatus
+            ? normalizeMethodValue_(byId('verif-input-method') ? byId('verif-input-method').value : '')
+            : '';
+          var payload = {
+            recordId: state.activeRecord.record_id,
+            verificationId: (curVer && curVer.verificationId) || '',
+            processType: state.activeRecord.process_type || '',
+            teamCode: state.activeTeamCode,
+            verificationStatus: chosenStatus,
+            verificationNotes: byId('verif-input-notes') ? byId('verif-input-notes').value.trim() : '',
+            expectedVersion: curVer && curVer.version ? Number(curVer.version) : undefined
+          };
+          if (isUploadedStatus) {
+            payload.fulfillmentMethod = chosenMethod;
+            payload.activeDocumentId = (curVer && curVer.activeDocumentId) || '';
+            payload.documentUrl = (byId('verif-input-url') && byId('verif-input-url').value.trim()) || (curVer && curVer.documentUrl) || '';
+            payload.simpegConfirmed = Boolean(byId('verif-input-simpeg-confirmed') && byId('verif-input-simpeg-confirmed').checked)
+              || (chosenMethod === 'SIMPEG');
+            payload.simpegReference = byId('verif-input-simpeg-ref') ? byId('verif-input-simpeg-ref').value.trim() : '';
+          }
+          return global.MukesraAPI.request('submitVerification', payload);
         });
+      }).then(function (res) {
+        state.savingInFlight = false;
+        syncVerStateFromResponse_(res.data);
         syncModalInputsFromVer_(state.activeVer);
         setBanner_('verif-modal-success', res.message || 'Verifikasi berhasil disimpan.');
         loadModalHistories_(state.activeRecord.record_id, state.activeTeamCode);
         if (state.onSaved) state.onSaved(res.data);
         return res;
       }).catch(function (err) {
+        state.savingInFlight = false;
         setBanner_('verif-modal-error', (err && err.message) || 'Gagal menyimpan verifikasi.');
         return null;
       });
     }
 
     function triggerRequestRevision_() {
-      if (!state.activeRecord || !global.MukesraAPI) return Promise.resolve(null);
+      if (!state.activeRecord || !global.MukesraAPI || state.savingInFlight) return Promise.resolve(null);
       var notes = byId('verif-input-notes') ? byId('verif-input-notes').value.trim() : '';
       if (notes.length < 3) {
         setBanner_('verif-modal-error', 'Isi catatan alasan perbaikan minimal 3 karakter sebelum menekan Minta Perbaikan.');
         return Promise.resolve(null);
       }
       setBanner_('verif-modal-error', '');
-      return global.MukesraAPI.request('requestRevision', {
-        recordId: state.activeRecord.record_id,
-        verificationId: (state.activeVer && state.activeVer.verificationId) || '',
-        processType: state.activeRecord.process_type || '',
-        teamCode: state.activeTeamCode,
-        notes: notes
-      }).then(function (res) {
-        var v = (res.data && res.data.verification) || {};
-        state.activeVer = Object.assign({}, state.activeVer, {
-          isChecked: false,
-          needsRevision: true,
-          derivedStatus: 'PERLU_PERBAIKAN',
-          notes: v.verification_notes || notes,
-          version: Number(v.version) || 1
+      state.savingInFlight = true;
+      var revBtn = byId('verif-btn-request-revision');
+      return runWithBtnLoading_(revBtn, 'Mengirim...', function () {
+        return global.MukesraAPI.request('requestRevision', {
+          recordId: state.activeRecord.record_id,
+          verificationId: (state.activeVer && state.activeVer.verificationId) || '',
+          processType: state.activeRecord.process_type || '',
+          teamCode: state.activeTeamCode,
+          notes: notes
         });
+      }).then(function (res) {
+        state.savingInFlight = false;
+        syncVerStateFromResponse_(res.data, 'PERLU_PERBAIKAN');
         syncModalInputsFromVer_(state.activeVer);
         setBanner_('verif-modal-success', 'Catatan perbaikan telah disimpan.');
         loadModalHistories_(state.activeRecord.record_id, state.activeTeamCode);
         if (state.onSaved) state.onSaved(res.data);
         return res;
       }).catch(function (err) {
+        state.savingInFlight = false;
         setBanner_('verif-modal-error', (err && err.message) || 'Gagal meminta perbaikan.');
         return null;
       });
     }
 
     function triggerResubmit_() {
-      if (!state.activeRecord || !global.MukesraAPI) return Promise.resolve(null);
+      if (!state.activeRecord || !global.MukesraAPI || state.savingInFlight) return Promise.resolve(null);
       setBanner_('verif-modal-error', '');
-      return global.MukesraAPI.request('resubmitVerification', {
-        recordId: state.activeRecord.record_id,
-        verificationId: (state.activeVer && state.activeVer.verificationId) || '',
-        processType: state.activeRecord.process_type || '',
-        teamCode: state.activeTeamCode,
-        fulfillmentMethod: byId('verif-input-method') ? byId('verif-input-method').value : '',
-        activeDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || '',
-        documentUrl: byId('verif-input-url') ? byId('verif-input-url').value.trim() : '',
-        verificationNotes: byId('verif-input-notes') ? byId('verif-input-notes').value.trim() : ''
-      }).then(function (res) {
-        var v = (res.data && res.data.verification) || {};
-        state.activeVer = Object.assign({}, state.activeVer, {
-          isChecked: false,
-          needsRevision: false,
-          derivedStatus: v.derived_status || 'DALAM_PROSES',
-          notes: v.verification_notes || '',
-          version: Number(v.version) || 1
+      state.savingInFlight = true;
+      var resubBtn = byId('verif-btn-resubmit');
+      var chosenStatus = byId('verif-input-status') ? byId('verif-input-status').value : 'DALAM_PROSES';
+      var isUploadedStatus = String(chosenStatus || '').toUpperCase() === 'TERVERIFIKASI';
+
+      return runWithBtnLoading_(resubBtn, 'Mengajukan...', function () {
+        var prepPromise = isUploadedStatus
+          ? ensureDocumentSavedBeforeSubmit_()
+          : Promise.resolve(state.activeVer || {});
+        return prepPromise.then(function (curVer) {
+          var payload = {
+            recordId: state.activeRecord.record_id,
+            verificationId: (curVer && curVer.verificationId) || '',
+            processType: state.activeRecord.process_type || '',
+            teamCode: state.activeTeamCode,
+            verificationNotes: byId('verif-input-notes') ? byId('verif-input-notes').value.trim() : ''
+          };
+          if (isUploadedStatus) {
+            payload.fulfillmentMethod = normalizeMethodValue_(byId('verif-input-method') ? byId('verif-input-method').value : '') || (curVer && curVer.fulfillmentMethod) || '';
+            payload.activeDocumentId = (curVer && curVer.activeDocumentId) || '';
+            payload.documentUrl = (byId('verif-input-url') && byId('verif-input-url').value.trim()) || (curVer && curVer.documentUrl) || '';
+          }
+          return global.MukesraAPI.request('resubmitVerification', payload);
         });
+      }).then(function (res) {
+        state.savingInFlight = false;
+        syncVerStateFromResponse_(res.data, 'DALAM_PROSES');
         syncModalInputsFromVer_(state.activeVer);
         setBanner_('verif-modal-success', 'Dokumen berhasil diajukan ulang (status: Dalam Proses).');
         loadModalHistories_(state.activeRecord.record_id, state.activeTeamCode);
         if (state.onSaved) state.onSaved(res.data);
         return res;
       }).catch(function (err) {
+        state.savingInFlight = false;
         setBanner_('verif-modal-error', (err && err.message) || 'Gagal mengajukan ulang verifikasi.');
         return null;
-      });
-    }
-
-    function handleUploadDocClick_() {
-      if (!state.activeRecord || !global.MukesraDocument) return;
-      var fileInp = byId('verif-input-file');
-      var file = fileInp && fileInp.files && fileInp.files[0];
-      setBanner_('verif-modal-error', '');
-      global.MukesraDocument.uploadFile({
-        file: file,
-        recordId: state.activeRecord.record_id,
-        verificationId: (state.activeVer && state.activeVer.verificationId) || '',
-        processType: state.activeRecord.process_type || '',
-        teamCode: state.activeTeamCode,
-        previousDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || ''
-      }).then(function (res) {
-        var nd = (res.data && (res.data.newDocument || res.data.document)) || {};
-        state.activeVer = Object.assign({}, state.activeVer, {
-          fulfillmentMethod: 'UNGGAH',
-          activeDocumentId: nd.document_id || '',
-          documentUrl: nd.document_url || '',
-          version: (res.data && res.data.verification && Number(res.data.verification.version)) || state.activeVer.version
-        });
-        if (fileInp) fileInp.value = '';
-        syncModalInputsFromVer_(state.activeVer);
-        setBanner_('verif-modal-success', 'Dokumen berhasil diunggah ke Drive privat.');
-        loadModalHistories_(state.activeRecord.record_id, state.activeTeamCode);
-        if (state.onSaved) state.onSaved(res.data);
-      }).catch(function (err) {
-        setBanner_('verif-modal-error', (err && err.message) || 'Gagal mengunggah dokumen.');
-      });
-    }
-
-    function handleSaveLinkClick_(method) {
-      if (!state.activeRecord || !global.MukesraDocument) return;
-      setBanner_('verif-modal-error', '');
-      var urlVal = byId('verif-input-url') ? byId('verif-input-url').value.trim() : '';
-      var simRef = byId('verif-input-simpeg-ref') ? byId('verif-input-simpeg-ref').value.trim() : '';
-      global.MukesraDocument.registerLink({
-        recordId: state.activeRecord.record_id,
-        verificationId: (state.activeVer && state.activeVer.verificationId) || '',
-        processType: state.activeRecord.process_type || '',
-        teamCode: state.activeTeamCode,
-        fulfillmentMethod: method,
-        url: method === 'LINK' ? urlVal : '',
-        simpegReference: method === 'SIMPEG' ? simRef : '',
-        previousDocumentId: (state.activeVer && state.activeVer.activeDocumentId) || ''
-      }).then(function (res) {
-        var nd = (res.data && (res.data.newDocument || res.data.document)) || {};
-        state.activeVer = Object.assign({}, state.activeVer, {
-          fulfillmentMethod: method,
-          activeDocumentId: nd.document_id || '',
-          documentUrl: nd.document_url || '',
-          version: (res.data && res.data.verification && Number(res.data.verification.version)) || state.activeVer.version
-        });
-        syncModalInputsFromVer_(state.activeVer);
-        setBanner_('verif-modal-success', method === 'LINK' ? 'Tautan dokumen tersimpan.' : 'Referensi SIMPEG tersimpan.');
-        loadModalHistories_(state.activeRecord.record_id, state.activeTeamCode);
-        if (state.onSaved) state.onSaved(res.data);
-      }).catch(function (err) {
-        setBanner_('verif-modal-error', (err && err.message) || 'Gagal menyimpan tautan dokumen.');
       });
     }
 
@@ -496,9 +820,12 @@
             var tdNm = d.createElement('td'); tdNm.className = 'ui-table__col--sticky-nama'; tdNm.textContent = it.nama; tr.appendChild(tdNm);
             var tdProc = d.createElement('td'); tdProc.textContent = it.process_type; tr.appendChild(tdProc);
             var tdTm = d.createElement('td'); tdTm.textContent = (TEAM_DOCS[it.teamCode] ? TEAM_DOCS[it.teamCode].label : it.teamCode) + ' — ' + (it.documentLabel || ''); tr.appendChild(tdTm);
-            var tdMet = d.createElement('td'); tdMet.textContent = it.fulfillmentMethod === 'UNGGAH' ? 'UPLOAD' : (it.fulfillmentMethod || '-'); tr.appendChild(tdMet);
+            var tdMet = d.createElement('td'); tdMet.textContent = formatMethodLabel_(it.fulfillmentMethod); tr.appendChild(tdMet);
             var tdSt = d.createElement('td'); var b = d.createElement('span'); b.className = statusBadgeClass_(it.derivedStatus); b.textContent = STATUS_LABELS[it.derivedStatus] || it.derivedStatus; tdSt.appendChild(b); tr.appendChild(tdSt);
-            var tdRs = d.createElement('td'); tdRs.textContent = it.record_status === 'FINAL' ? 'Final / Terkunci' : it.record_status; tr.appendChild(tdRs);
+            var tdRs = d.createElement('td');
+            var rsMap = { AKTIF: 'Aktif', SIAP_FINAL: 'Siap Final', FINAL: 'Final / Terkunci', REOPENED: 'Dibuka Kembali' };
+            tdRs.textContent = rsMap[String(it.record_status || '').toUpperCase()] || it.record_status || '-';
+            tr.appendChild(tdRs);
             var tdAc = d.createElement('td');
             var btn = d.createElement('button');
             btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--sm'; btn.textContent = 'Verifikasi';
@@ -546,17 +873,20 @@
       var form = byId('verif-modal-form');
       if (form) form.addEventListener('submit', submitVerificationForm_);
       var mSel = byId('verif-input-method');
-      if (mSel) mSel.addEventListener('change', toggleEvidencePanels_);
+      if (mSel) mSel.addEventListener('change', function () {
+        toggleEvidencePanels_();
+        updateStatusDescription_();
+      });
+      var stSelInit = byId('verif-input-status');
+      if (stSelInit) stSelInit.addEventListener('change', function () {
+        syncMethodLockState_({ restoreFromActive: true });
+      });
+      var fInp = byId('verif-input-file');
+      if (fInp) fInp.addEventListener('change', updateSelectedFilePreview_);
       var cBtn = byId('verif-modal-close');
       if (cBtn) cBtn.addEventListener('click', closeModal);
       var xBtn = byId('verif-btn-cancel');
       if (xBtn) xBtn.addEventListener('click', closeModal);
-      var upBtn = byId('verif-btn-upload-file');
-      if (upBtn) upBtn.addEventListener('click', handleUploadDocClick_);
-      var lkBtn = byId('verif-btn-save-link');
-      if (lkBtn) lkBtn.addEventListener('click', function () { handleSaveLinkClick_('LINK'); });
-      var smBtn = byId('verif-btn-save-simpeg');
-      if (smBtn) smBtn.addEventListener('click', function () { handleSaveLinkClick_('SIMPEG'); });
       var revBtn = byId('verif-btn-request-revision');
       if (revBtn) revBtn.addEventListener('click', triggerRequestRevision_);
       var resBtn = byId('verif-btn-resubmit');
@@ -574,10 +904,44 @@
         });
       }
 
+      function syncQueueClearBtn_() {
+        var clearBtn = byId('verif-queue-btn-clear-filter');
+        if (!clearBtn) return;
+        var hasVal = Boolean(
+          (byId('verif-queue-search') && byId('verif-queue-search').value.trim())
+          || (byId('verif-queue-process') && byId('verif-queue-process').value)
+          || (byId('verif-queue-team') && byId('verif-queue-team').value)
+          || (byId('verif-queue-status') && byId('verif-queue-status').value)
+        );
+        clearBtn.disabled = !hasVal;
+      }
+
       var qForm = byId('verif-queue-filter-form');
-      if (qForm) qForm.addEventListener('submit', function (e) { if (e && e.preventDefault) e.preventDefault(); loadQueue(1); });
+      if (qForm) qForm.addEventListener('submit', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        syncQueueClearBtn_();
+        runWithBtnLoading_(byId('verif-queue-btn-apply'), 'Memfilter...', function () { return loadQueue(1); }).catch(function () {});
+      });
+      var qSearch = byId('verif-queue-search');
+      if (qSearch) qSearch.addEventListener('input', syncQueueClearBtn_);
+      ['verif-queue-process', 'verif-queue-team', 'verif-queue-status'].forEach(function (fid) {
+        var fEl = byId(fid);
+        if (fEl) fEl.addEventListener('change', syncQueueClearBtn_);
+      });
+      var qClear = byId('verif-queue-btn-clear-filter');
+      if (qClear) qClear.addEventListener('click', function () {
+        if (byId('verif-queue-search')) byId('verif-queue-search').value = '';
+        if (byId('verif-queue-process')) byId('verif-queue-process').value = '';
+        if (byId('verif-queue-team')) byId('verif-queue-team').value = '';
+        if (byId('verif-queue-status')) byId('verif-queue-status').value = '';
+        syncQueueClearBtn_();
+        loadQueue(1).catch(function () {});
+      });
+      syncQueueClearBtn_();
       var qRef = byId('verif-queue-btn-refresh');
-      if (qRef) qRef.addEventListener('click', function () { loadQueue(state.queuePage); });
+      if (qRef) qRef.addEventListener('click', function () {
+        runWithBtnLoading_(qRef, 'Memuat...', function () { return loadQueue(state.queuePage); }).catch(function () {});
+      });
 
       if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
         global.MukesraRouter.registerRoute('verification', {
@@ -612,7 +976,8 @@
       openReopenModal: openReopenModal,
       loadQueue: loadQueue,
       resetSessionState: resetSessionState,
-      STATUS_LABELS: STATUS_LABELS
+      STATUS_LABELS: STATUS_LABELS,
+      STATUS_DESCRIPTIONS: STATUS_DESCRIPTIONS
     });
   })(typeof window !== 'undefined' ? window : this);
 </script>

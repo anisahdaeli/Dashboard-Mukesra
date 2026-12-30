@@ -62,6 +62,7 @@ function handleGetMutasiList_(context) {
   if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
     invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_MUTASI);
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+    invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
   }
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_MUTASI,

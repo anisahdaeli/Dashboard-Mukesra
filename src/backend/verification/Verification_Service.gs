@@ -125,12 +125,28 @@ function handleGetVerificationQueue_(context) {
   }
 
   var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: true });
+  var activeDocMap = {};
+  try {
+    var allDocs = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: true });
+    for (var di = 0; di < allDocs.length; di++) {
+      var dr = allDocs[di];
+      if (!dr || dr.is_current !== true) continue;
+      var dk = String(dr.record_id || '') + '|' + String(dr.team_code || '').toUpperCase();
+      var prevDoc = activeDocMap[dk];
+      if (!prevDoc || (Number(dr.doc_version) || 1) >= (Number(prevDoc.doc_version) || 1)) {
+        activeDocMap[dk] = dr;
+      }
+    }
+  } catch (eDoc) {
+    activeDocMap = {};
+  }
   var items = [];
   for (var v = 0; v < allVer.length; v++) {
     var vr = allVer[v];
     var parent = recMap[vr.record_id];
     if (!parent) continue;
     var tc = String(vr.team_code || '').toUpperCase();
+    var actDoc = activeDocMap[String(parent.record_id) + '|' + tc] || null;
     var ds = normalizeVerificationStatusCode(vr.derived_status) || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
     if (teamFilter && tc !== teamFilter) continue;
     if (statusFilter && ds !== statusFilter) continue;
@@ -138,6 +154,9 @@ function handleGetVerificationQueue_(context) {
       var hay = (parent.nip + ' ' + parent.nama + ' ' + parent.record_id + ' ' + parent.unit_kerja).toLowerCase();
       if (hay.indexOf(search) === -1) continue;
     }
+    var effectiveDocId = String(vr.active_document_id || (actDoc && actDoc.document_id) || '');
+    var effectiveUrl = String(vr.document_url || (actDoc && actDoc.document_url) || '');
+    var effectiveMethod = String(vr.fulfillment_method || (actDoc && actDoc.storage_type) || '');
     items.push({
       verificationId: vr.verification_id,
       record_id: parent.record_id,
@@ -152,9 +171,11 @@ function handleGetVerificationQueue_(context) {
       documentLabel: VERIFICATION_TEAM_DOCUMENT_LABELS[tc] || tc,
       documentTypeCode: vr.document_type_code || '',
       isChecked: vr.is_checked === true,
-      fulfillmentMethod: vr.fulfillment_method || '',
-      activeDocumentId: vr.active_document_id || '',
-      documentUrl: vr.document_url || '',
+      fulfillmentMethod: effectiveMethod,
+      activeDocumentId: effectiveDocId,
+      activeFilename: actDoc ? String(actDoc.original_filename || '') : '',
+      activeDocVersion: actDoc ? (Number(actDoc.doc_version) || 1) : 0,
+      documentUrl: effectiveUrl,
       needsRevision: vr.needs_revision === true,
       derivedStatus: ds,
       statusLabel: APP_VERIFICATION_STATUS_LABELS[ds] || ds,

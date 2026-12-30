@@ -139,7 +139,7 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 ### 3.4 Master Pensiun, Mutasi, & KP (Agent 06)
 | Action | Input Utama | Output `data` | Role Diizinkan |
 | --- | --- | --- | --- |
-| `getPensiunList` / `getMutasiList` / `getKPList` | `{ periodId, search, filters, sortBy, sortDir, page, pageSize }` | `{ items }` (joined dengan 6 verifikasi) | **Semua terautentikasi** *(Verifikator: Read-Only)* |
+| `getPensiunList` / `getMutasiList` / `getKPList` | `{ periodId, search, filters: { derived_status?, record_status?, team_status?, team_scope?: 'ANY\|ALL\|SELECTED', team_codes?: string[], lksdm? }, sortBy, sortDir, page, pageSize, includeKpi?, forceRefresh? }` | `{ items, kpi? }` (joined dengan 6 verifikasi + hidrasi batch `DOCUMENT_RECORDS`; `meta.dataVersion`, `meta.durationMs`) | **Semua terautentikasi** *(Verifikator: Read-Only)* |
 | `getPensiunDetail` / `getMutasiDetail` / `getKPDetail` | `{ recordId }` | `{ record, verifications[6], documents[] }` | **Semua terautentikasi** *(Verifikator: Read-Only lintas tim)* |
 | `createPensiun` / `createMutasi` / `createKP` | `{ periodId?, ...fields }` *(auto-hitung `periodId` dari Bulan TMT)* | `{ record, verifications[6] }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
 | `updatePensiun` / `updateMutasi` / `updateKP` | `{ recordId, expectedVersion, ...allowedFields }` | `{ record }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
@@ -212,20 +212,21 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 
 ---
 
-## Pembaruan Kontrak API Fase 7 — Verification & Document Management (2026-12-29)
+## Pembaruan Kontrak API Fase 7 — Verification & Document Management (`COMPLETED`, 2026-12-30)
 
 | Action | Input Utama | Output `data` | Role Diizinkan |
 | --- | --- | --- | --- |
 | `getVerificationQueue` | `{ periodId?, processType?, teamCode?, derivedStatus?, search?, page?, pageSize? }` | `{ items[] }` + pagination | Semua terautentikasi |
-| `submitVerification` | `{ recordId, verificationId?, processType?, teamCode, isChecked, fulfillmentMethod (`LINK`\|`UNGGAH`\|`UPLOAD`\|`SIMPEG`), activeDocumentId?, documentUrl?, simpegConfirmed?, simpegReference?, verificationStatus?, verificationNotes?, expectedVersion? }` | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
-| `requestRevision` | `{ recordId, verificationId?, processType?, teamCode, notes }` *(min. 3 karakter)* | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA`, `SUPER_ADMIN` |
-| `resubmitVerification` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod?, activeDocumentId?, documentUrl?, verificationNotes?, expectedVersion? }` | `{ verification, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
-| `getVerificationHistory` | `{ recordId, teamCode? }` | `{ items[] }` *(urutan terbaru dari `AUDIT_LOG`)* | Semua terautentikasi |
+| `submitVerification` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod? (`LINK`\|`UNGGAH`\|`UPLOAD`\|`SIMPEG`), activeDocumentId?, documentUrl?, simpegConfirmed?, simpegReference?, verificationStatus? (`Diunggah`/`Dalam Proses`/`Belum Ada`/`Tidak Diterbitkan` atau kode kanonik), verificationNotes?, expectedVersion? }` *(backend menurunkan `is_checked` otomatis dari status; menolak metode/URL baru bila status ≠ `Diunggah` dengan `INVALID_STATUS_COMBINATION`; Opsi 1 melestarikan pointer dokumen latar belakang + mencatat catatan pelestarian di `AUDIT_LOG`)* | `{ verification, activeDocument?, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
+| `requestRevision` | `{ recordId, verificationId?, processType?, teamCode, notes }` *(min. 3 karakter; *partial merge* menjaga metadata dokumen aktif)* | `{ verification, activeDocument?, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA`, `SUPER_ADMIN` |
+| `resubmitVerification` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod?, activeDocumentId?, documentUrl?, verificationNotes?, expectedVersion? }` *(*partial merge*; mengembalikan status ke `DALAM_PROSES`)* | `{ verification, activeDocument?, recordProgress, recordStatus }` | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN` |
+| `getVerificationHistory` | `{ recordId, teamCode? }` | `{ items[] }` *(mencakup `actionLabel`, `oldStatus`, `newStatus`, `oldStatusLabel`, `newStatusLabel`, `originalFilename`, `notes` dari `AUDIT_LOG`)* | Semua terautentikasi |
 | `finalizeRecord` | `{ recordId, processType?, expectedVersion? }` | `{ record, recordProgress }` | `TIM_MUKESRA`, `SUPER_ADMIN` |
 | `requestReopenRecord` | `{ recordId, processType?, reason }` *(min. 5 karakter)* | `{ notificationCreated, recordId }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
 | `reopenRecord` | `{ recordId, processType?, reason, expectedVersion? }` *(min. 5 karakter)* | `{ record }` | **`ADMIN`, `SUPER_ADMIN`** |
-| `uploadDocument` / `replaceDocument` | `{ recordId, verificationId?, processType?, teamCode, documentTypeCode?, filename, mimeType, fileSizeBytes?, base64Content, previousDocumentId? }` | `{ document, newDocument, archivedDocumentId, verification }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA` (SK), `ADMIN`, `SUPER_ADMIN` |
+| `uploadDocument` / `replaceDocument` | `{ recordId, verificationId?, processType?, teamCode, documentTypeCode?, filename, mimeType, fileSizeBytes?, base64Content, previousDocumentId? }` *(mencatat transisi status pada `AUDIT_LOG` & menyinkronkan metadata aktif ke `VERIFICATION_RECORDS`)* | `{ document, newDocument, archivedDocumentId, verification }` | `VERIFIKATOR_*` (`OWN_TEAM`), `TIM_MUKESRA` (SK), `ADMIN`, `SUPER_ADMIN` |
 | `registerDocumentLink` | `{ recordId, verificationId?, processType?, teamCode, fulfillmentMethod (`LINK`\|`SIMPEG`), url?, simpegReference?, previousDocumentId? }` | `{ document, newDocument, archivedDocumentId, verification }` | Sama dengan `uploadDocument` |
 | `getDocumentHistory` | `{ recordId, teamCode? }` | `{ items[] }` *(aktif & arsip)* | Semua terautentikasi |
 
-*Endpoint publik `getPublicMonitoringDashboard` tetap bebas `NIP`, `No. HP`, `documentUrl`, `activeDocumentId`, `drive_file_id`, dan `notes`.*
+- **Filter `Status Berkas Tim` + `Cakupan Tim`** (pada `getPensiunList`/`getMutasiList`/`getKPList`): `team_status` membaca `derivedStatus` aktual tiap tim; `team_scope`: `ANY` (default, ≥ 1 tim), `ALL` (seluruh 6 tim), atau `SELECTED` (logika **`AND`** pada `team_codes[]`; bila kosong otomatis fallback aman ke `ANY`).
+- **Keamanan Mode Publik**: `getPublicMonitoringDashboard` bebas `NIP`, `No. HP`, `documentUrl`, `activeDocumentId`, `drive_file_id`, pointer dokumen latar belakang, `notes`, dan seluruh aksi tulis.

@@ -403,13 +403,14 @@ function computeAggregateVerificationProgress_(verList) {
     if (ds === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) {
       notApplicableCount += 1;
       startedCount += 1;
-    } else if (v.is_checked === true) {
+    } else if (ds === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI || (!ds && v.is_checked === true)) {
       checkedCount += 1;
       startedCount += 1;
     } else if (v.needs_revision === true || ds === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) {
       revisionCount += 1;
       startedCount += 1;
-    } else if (v.fulfillment_method || v.active_document_id || v.document_url || ds === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) {
+    } else if (ds === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES
+      || (!ds && (v.fulfillment_method || v.active_document_id || v.document_url))) {
       startedCount += 1;
     }
   }
@@ -459,14 +460,14 @@ function joinProcessRecordsWithVerifications_(records, processType, options) {
   var useCache = opts.useCache !== false;
   var grouped = opts.verByRecordMap || null;
 
-  if (!grouped) {
-    var idSet = {};
-    for (var i = 0; i < records.length; i++) {
-      if (records[i] && records[i].record_id) {
-        idSet[records[i].record_id] = true;
-      }
+  var idSet = {};
+  for (var i = 0; i < records.length; i++) {
+    if (records[i] && records[i].record_id) {
+      idSet[records[i].record_id] = true;
     }
+  }
 
+  if (!grouped) {
     var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: useCache });
     grouped = {};
     for (var j = 0; j < allVer.length; j++) {
@@ -477,20 +478,43 @@ function joinProcessRecordsWithVerifications_(records, processType, options) {
     }
   }
 
+  var activeDocByKey = {};
+  try {
+    var allDocs = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: useCache });
+    for (var di = 0; di < allDocs.length; di++) {
+      var dr = allDocs[di];
+      if (!dr || dr.is_current !== true || !idSet[dr.record_id]) continue;
+      var dk = String(dr.record_id || '') + '|' + String(dr.team_code || '').toUpperCase();
+      var prevDoc = activeDocByKey[dk];
+      if (!prevDoc || (Number(dr.doc_version) || 1) >= (Number(prevDoc.doc_version) || 1)) {
+        activeDocByKey[dk] = dr;
+      }
+    }
+  } catch (eDoc) {
+    activeDocByKey = {};
+  }
+
   return records.map(function (rec) {
     var vRows = grouped[rec.record_id] || [];
     var verMap = {};
     for (var k = 0; k < vRows.length; k++) {
       var vr = vRows[k];
-      verMap[String(vr.team_code || '').toUpperCase()] = {
+      var tc = String(vr.team_code || '').toUpperCase();
+      var actDoc = activeDocByKey[String(rec.record_id || '') + '|' + tc] || null;
+      var effDocId = String(vr.active_document_id || (actDoc && actDoc.document_id) || '');
+      var effUrl = String(vr.document_url || (actDoc && actDoc.document_url) || '');
+      var effMethod = String(vr.fulfillment_method || (actDoc && actDoc.storage_type) || '');
+      verMap[tc] = {
         verificationId: vr.verification_id,
         teamCode: vr.team_code,
         documentTypeCode: vr.document_type_code,
         isChecked: vr.is_checked === true,
-        fulfillmentMethod: vr.fulfillment_method || '',
-        evidenceRef: vr.active_document_id || vr.document_url || '',
-        activeDocumentId: vr.active_document_id || '',
-        documentUrl: vr.document_url || '',
+        fulfillmentMethod: effMethod,
+        evidenceRef: effDocId || effUrl || '',
+        activeDocumentId: effDocId,
+        activeFilename: actDoc ? String(actDoc.original_filename || '') : '',
+        activeDocVersion: actDoc ? (Number(actDoc.doc_version) || 1) : 0,
+        documentUrl: effUrl,
         needsRevision: vr.needs_revision === true,
         derivedStatus: vr.derived_status || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
         notes: vr.verification_notes || '',
@@ -599,6 +623,8 @@ function slimProcessListItem_(joinedRow) {
       fulfillmentMethod: v.fulfillmentMethod || '',
       evidenceRef: v.evidenceRef || '',
       activeDocumentId: v.activeDocumentId || '',
+      activeFilename: v.activeFilename || '',
+      activeDocVersion: Number(v.activeDocVersion) || 0,
       documentUrl: v.documentUrl || '',
       needsRevision: v.needsRevision === true,
       derivedStatus: v.derivedStatus || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
@@ -720,13 +746,61 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
     joined = joined.filter(function (r) { return String(r.derived_status || '').toUpperCase() === derivedFilter; });
   }
 
-  var teamFilter = sanitizeOptionalString_(readPayloadField_(f, 'teamCode', 'team_code'), 30).toUpperCase();
-  var teamStatusFilter = sanitizeOptionalString_(readPayloadField_(f, 'teamStatus', 'team_status'), 30).toUpperCase();
-  if (teamFilter && teamStatusFilter) {
+  var teamStatusRaw = sanitizeOptionalString_(readPayloadField_(f, 'teamStatus', 'team_status'), 40);
+  var teamStatusFilter = (typeof normalizeVerificationStatusCode === 'function'
+    ? normalizeVerificationStatusCode(teamStatusRaw)
+    : teamStatusRaw.toUpperCase());
+  var teamScopeRaw = sanitizeOptionalString_(readPayloadField_(f, 'teamScope', 'team_scope'), 20).toUpperCase();
+  var rawTeamCodes = f.teamCodes !== undefined ? f.teamCodes
+    : (f.team_codes !== undefined ? f.team_codes : readPayloadField_(f, 'teamCode', 'team_code'));
+  var selectedTeamCodes = [];
+  if (Array.isArray(rawTeamCodes)) {
+    for (var tci = 0; tci < rawTeamCodes.length; tci++) {
+      var cleanTc = sanitizeOptionalString_(rawTeamCodes[tci], 30).toUpperCase();
+      if (cleanTc && selectedTeamCodes.indexOf(cleanTc) === -1) selectedTeamCodes.push(cleanTc);
+    }
+  } else if (rawTeamCodes) {
+    var partsTc = String(rawTeamCodes).split(',');
+    for (var pci = 0; pci < partsTc.length; pci++) {
+      var cleanP = sanitizeOptionalString_(partsTc[pci], 30).toUpperCase();
+      if (cleanP && selectedTeamCodes.indexOf(cleanP) === -1) selectedTeamCodes.push(cleanP);
+    }
+  }
+
+  if (teamStatusFilter) {
+    var allTeamKeys = Object.keys(APP_VERIFIER_TEAMS || {
+      BMNP: true, INSPEKTORAT: true, BPK: true, PUSDATIN: true, BKPUK: true, BAGIAN_GAJI: true
+    });
+    var effectiveScope = teamScopeRaw || (selectedTeamCodes.length > 0 ? 'SELECTED' : 'ANY');
+    if (effectiveScope === 'SELECTED' && selectedTeamCodes.length === 0) {
+      effectiveScope = 'ANY';
+    }
+    var readActualTeamStatus_ = function (rec, code) {
+      var tv = rec && rec.verifications && rec.verifications[code];
+      var raw = tv ? String(tv.derivedStatus || '').trim() : '';
+      var norm = (typeof normalizeVerificationStatusCode === 'function'
+        ? normalizeVerificationStatusCode(raw)
+        : raw.toUpperCase());
+      return norm || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
+    };
     joined = joined.filter(function (r) {
-      var tv = r.verifications && r.verifications[teamFilter];
-      var st = tv ? String(tv.derivedStatus || '').toUpperCase() : APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
-      return st === teamStatusFilter;
+      if (effectiveScope === 'ALL') {
+        for (var ai = 0; ai < allTeamKeys.length; ai++) {
+          if (readActualTeamStatus_(r, allTeamKeys[ai]) !== teamStatusFilter) return false;
+        }
+        return true;
+      }
+      if (effectiveScope === 'SELECTED') {
+        for (var si = 0; si < selectedTeamCodes.length; si++) {
+          if (readActualTeamStatus_(r, selectedTeamCodes[si]) !== teamStatusFilter) return false;
+        }
+        return true;
+      }
+      // Default: ANY (Salah Satu Tim)
+      for (var yi = 0; yi < allTeamKeys.length; yi++) {
+        if (readActualTeamStatus_(r, allTeamKeys[yi]) === teamStatusFilter) return true;
+      }
+      return false;
     });
   }
 
@@ -759,6 +833,7 @@ function handleGetPensiunList_(context) {
   if (payload.forceRefresh === true && typeof invalidateDbSheetCache === 'function') {
     invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PENSIUN);
     invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+    invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
   }
   var result = queryProcessListCommon_(
     APP_SHEET_NAMES.MASTER_PENSIUN,
