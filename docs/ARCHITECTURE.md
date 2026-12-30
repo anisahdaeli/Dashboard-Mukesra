@@ -301,15 +301,22 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 
 ---
 
-## Arsitektur Fase 10 — Notification Center, Append-Only Audit, & Factual Monitoring (`IMPLEMENTED`, 2026-12-30)
+## Arsitektur Fase 10 — Notification Center, Append-Only Audit, Monitoring, & UI/UX (`IMPLEMENTED`, 2026-12-30, commit `942903e`)
 
 - **Lapisan Notifikasi (`src/backend/notifications/`)**:
   - `Notification_Service.gs` — pusat notifikasi in-app (`createSystemNotification_`, `dispatchRoleNotifications_`), anti-duplikasi jendela waktu WIB (10 menit default), isolasi RBAC lintas 6 tim verifikator (`isNotificationVisibleToSession_`), deep-link builder, serta perlindungan IDOR pada `markNotificationRead`.
-  - `Notification_Trigger.gs` — pengingat faktual & monitoring aktivitas (`computeFactualRemindersAndActivityMonitoring_`) yang menggunakan kembali `computeUnifiedDashboardMetrics_()` (*Single Source of Truth* dengan Dashboard Utama), `OPEN-05-SLA` nonaktif default, serta fungsi opsional idempotent `runDailyReminderDigestOptional()` tanpa mengirim email atau memasang trigger otomatis.
+  - `Notification_Trigger.gs` — pengingat faktual, monitoring aktivitas (`getActivityMonitoring` / `computeFactualRemindersAndActivityMonitoring_`), dan **`getTeamPerformanceLogs`** (filter paksa `OWN_TEAM` di backend bagi `VERIFIKATOR_*`). Menggunakan kembali `computeUnifiedDashboardMetrics_()` (*Single Source of Truth* dengan Dashboard Utama), `OPEN-05-SLA` nonaktif default, serta fungsi opsional idempotent `runDailyReminderDigestOptional()` tanpa mengirim email atau memasang trigger otomatis.
   - Pemicu best-effort dipasang di `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, `Period_Service.gs`, `Import_Service.gs`, dan `Auth_Service.gs` (`SECURITY_ALERT` saat akun `LOCKED`).
 - **Lapisan Audit (`src/backend/audit/`)**:
   - `Audit_Logger.gs` — helper append-only `writeSystemAuditLog_()`, redaksi otomatis field sensitif & URL Google Drive mentah, kamus label Bahasa Indonesia, dan `buildAuditDiffItems_()` untuk tampilan `Nilai Lama → Nilai Baru`.
   - `Audit_Service.gs` — route read-only `getAuditLogs`, `getAuditLogDetail`, serta `exportAuditLogs` (CSV UTF-8 BOM anti formula injection khusus `SUPER_ADMIN`/`ADMIN`, otomatis mencatat `EXPORT_AUDIT_LOG` ke `AUDIT_LOG`). Tidak ada route edit/hapus `AUDIT_LOG`.
+- **Pemisahan RBAC Notifikasi vs `Pusat Monitoring Kinerja`**:
+  - **Notifikasi** dilepas dari sidebar kiri (`SIDEBAR_HIDDEN_MENU_IDS.notifications = true` di `Component_Sidebar.html`) dan dirender sebagai **ikon lonceng + popover card** `#navbar-notif-popover` di Navbar atas (`Component_Navbar.html`, `Script_Notifications.html`).
+  - **Admin / Mukesra** tetap mengakses **`Verifikasi Dokumen`** (`getVerificationQueue`); **6 Tim Verifikator** dialihkan ke **`Pusat Monitoring Kinerja`** (`team-monitoring`, `Page_Monitoring.html`, `Script_Monitoring.html`) yang memuat 3 Kartu Ringkasan Kinerja & `Riwayat Log Kinerja Tim` (tanpa tabel kerja redundan; pengerjaan data terpusat di Dashboard Utama). Backend `RBAC_Guard.gs` / `Verification_Service.gs` memblokir `VERIFIKATOR_*` dari `getVerificationQueue`.
+- **Utilitas UI Terpusat (`MukesraIcons`, Fullscreen Fokus, & Kolom Sticky)**:
+  - `Component_Form.html` menyediakan `window.MukesraIcons` (`createIcon`, `createIconButton` dengan opsi `tooltipAlign: 'right'`), dipakai bersama di Navbar, Dashboard, `Component_Table.html`, dan Modal.
+  - Mode `.app-shell--workspace-fullscreen` (`Styles_Layout.html`, `Script_App.html`) menyembunyikan sidebar, header, KPI, dan grafik sehingga fokus penuh pada area kerja Master Data dengan **1 tombol tunggal** (`#dash-btn-fullscreen`, opt-in di `Component_Table.html`).
+  - `Styles_Table.html` & `Styles_Responsive.html` mengkualifikasi seluruh aturan sticky dengan `th.`/`td.` (tanpa `position: relative` di sel dasar) agar kolom `No`, `NIP`, dan `Nama` tetap terkunci rapi lintas halaman.
 - **Sinkronisasi Detail Pegawai 360°**: `Master_Pegawai.gs` mengembalikan `auditHistory[]` yang tersinkron langsung dengan `AUDIT_LOG` sambil menyembunyikan catatan internal tim lain dari `VERIFIKATOR_*`.
-- **Pola Mount SPA Aman**: `Script_Notifications.html` & `Script_Audit.html` menggunakan pola `mountInto_` / `restoreToHome_` di dalam `#router-module-view` dengan listener `MukesraRouter.onRouteChange` agar DOM tidak bocor antar halaman.
+- **Pola Mount SPA Aman**: `Script_Monitoring.html` & `Script_Audit.html` menggunakan pola `mountInto_` / `restoreToHome_` di dalam `#router-module-view` dengan listener `MukesraRouter.onRouteChange` agar DOM tidak bocor antar halaman.
 - **Isolasi Runtime**: Seluruh file `src/backend/notifications/*.gs` dan `src/backend/audit/*.gs` **100% bebas** akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, `LockService`, `MailApp`, `GmailApp`, dan `ScriptApp`.

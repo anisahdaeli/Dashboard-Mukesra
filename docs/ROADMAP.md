@@ -142,13 +142,13 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **9.5** | Export & laporan **`[COMPLETED]`** | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | CSV UTF-8 BOM anti formula injection + cetak/PDF ber-kop + redaksi kolom RBAC Verifikator + `AUDIT_LOG` `EXPORT` (`PASS`) |
 
 ### Fase 10 — Notification & Audit (3 Modul)
-**Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status**: **`IMPLEMENTED` (`3/3`, 30 Des 2026; `287/287` mock `PASS`, flatten `98` file; menunggu uji manual DEV & `clasp push`)**.
+**Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status**: **`IMPLEMENTED` (`3/3`, 30 Des 2026; `289/289` mock `PASS`, `100` file di-push ke GAS DEV `23.23.25`, commit `942903e`; menunggu uji manual browser DEV)**.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **10.1** | Notifikasi internal **`[IMPLEMENTED]`** | `Notification_Service.gs`, `Page_Notifications.html`, `Script_Notifications.html`, `Styles_Notifications.html` | Event revisi/verifikasi/dokumen/kunci/periode/import/keamanan, anti-duplikasi, isolasi 6 tim, badge unread Navbar, mark read/all, deep-link (`PASS` mock) |
+| **10.1** | Notifikasi internal **`[IMPLEMENTED]`** | `Notification_Service.gs`, `Component_Navbar.html`, `Script_Notifications.html`, `Styles_Notifications.html`, `Page_Notifications.html` (placeholder) | Event revisi/verifikasi/dokumen/kunci/periode/import/keamanan, anti-duplikasi, isolasi 6 tim, **ikon lonceng + popover card Navbar** (menu dihapus dari sidebar), mark read/all, deep-link (`PASS` mock) |
 | **10.2** | Audit log & riwayat perubahan **`[IMPLEMENTED]`** | `Audit_Service.gs`, `Audit_Logger.gs`, `Page_Audit.html`, `Script_Audit.html` | Log append-only terfilter, redaksi sensitif/URL Drive, modal diff `Nilai Lama → Nilai Baru`, export CSV UTF-8 BOM khusus Admin tercatat `EXPORT_AUDIT_LOG`, sinkron `Detail 360°` (`PASS` mock) |
-| **10.3** | Pengingat & monitoring aktivitas **`[IMPLEMENTED]`** | `Notification_Trigger.gs` + sub-tab `Pengingat & Monitoring` | Pengingat faktual (*Single Source of Truth* KPI), `OPEN-05-SLA` nonaktif, monitoring hari ini/7 hari, digest opsional idempotent tanpa email/auto-trigger (`PASS` mock) |
+| **10.3** | Pengingat, monitoring aktivitas, & UI/UX **`[IMPLEMENTED]`** | `Notification_Trigger.gs`, `Page_Monitoring.html`, `Script_Monitoring.html`, `Component_Form.html`, `Styles_Layout.html`, `Styles_Table.html` | Pengingat faktual (*Single Source of Truth* KPI), `OPEN-05-SLA` nonaktif, `Pusat Monitoring Kinerja` khusus Verifikator (3 Kartu Ringkasan + `Riwayat Log Kinerja Tim`, tanpa tabel kerja redundan), ikon aksi + tooltip anti-clip, pensil sel 6 tim, fullscreen fokus Dashboard tunggal, fix *sticky columns*, digest opsional idempotent tanpa email/auto-trigger (`PASS` mock) |
 
 ### Fase 11 — Testing & Deployment (8 Modul)
 **Tujuan**: Memvalidasi kualitas menyeluruh dan merilis ke produksi. **Agent Utama**: `15`, `16`, `17`.

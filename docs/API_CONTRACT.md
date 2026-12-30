@@ -269,7 +269,7 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 
 ---
 
-## Pembaruan Kontrak API Fase 9 — Dashboard & Reporting (`IMPLEMENTED`, 2026-12-30)
+## Pembaruan Kontrak API Fase 9 — Dashboard & Reporting (`COMPLETED`, 2026-12-30)
 
 - **Validasi `periodId` Fleksibel di Gateway (`App_Router.gs`)**: `ROUTER_PERIOD_ID_PATTERN_` diperluas untuk menerima `PRD-ALL`, `PRD-YYYY-MM`, `PRD-YYYY-Q1..Q4`, `PRD-YYYY-S1..S2`, `PRD-YYYY-ALL`, dan `PRD-YYYYMM-YYYYMM` (Rentang Kustom lintas tahun).
 
@@ -283,3 +283,22 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 | `exportFilteredData` | `{ periodId?, processType?, search?, filters?, format: 'CSV\|PRINT_DATA', exportScope: 'NOMINATIVE\|TEAM_SUMMARY', forceRefresh? }` | `CSV`: `{ format, exportScope, filename, mimeType: 'text/csv;charset=utf-8', rowCount, columnScope, periodContext, content (UTF-8 BOM + anti formula injection + Plain Text ="NIP") }`; `PRINT_DATA`: `{ ..., summary, columns, rows }`. **Wajib tercatat di `AUDIT_LOG` (`action_type: 'EXPORT'`)** | Semua terautentikasi (`REPORTS:EXPORT`) |
 
 - **Integrasi Endpoint Eksisting**: `getPensiunList`/`getMutasiList`/`getKPList` (`includeKpi: true`) dan `getPublicMonitoringDashboard` turut mengembalikan `dashboardSummary` dari `computeUnifiedDashboardMetrics_()` (single source of truth).
+
+---
+
+## Pembaruan Kontrak API Fase 10 — Notification, Audit, & Team Monitoring (`IMPLEMENTED`, 2026-12-30)
+
+| Action | Input Utama | Output `data` | Role Diizinkan |
+| --- | --- | --- | --- |
+| `getNotifications` | `{ status?: 'ALL\|UNREAD\|READ', eventType?, page?, pageSize? }` | `{ items[], unreadCount, pagination }` *(isolasi lintas 6 tim verifikator; redaksi URL Drive mentah; publik ditolak `AUTH_UNAUTHENTICATED`)* | Semua terautentikasi |
+| `getNotificationUnreadCount` | `{}` | `{ unreadCount }` | Semua terautentikasi |
+| `markNotificationRead` | `{ notificationId }` | `{ notificationId, unreadCount }` *(anti-IDOR: tolak lintas user/tim dengan `RBAC_FORBIDDEN`)* | Semua terautentikasi |
+| `markAllNotificationsRead` | `{}` | `{ updatedCount, unreadCount }` | Semua terautentikasi |
+| `getAuditLogs` | `{ search?, actionType?, actorUsername?, processType?, dateFrom?, dateTo?, page?, pageSize? }` | `{ items[], pagination, canExportCsv }` *(append-only, read-only; `canExportCsv=true` hanya `SUPER_ADMIN`/`ADMIN`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` (`VERIFIKATOR_*` ditolak `RBAC_FORBIDDEN`) |
+| `getAuditLogDetail` | `{ auditId }` | `{ item: { ..., diffItems[] } }` *(sanitasi password/token/URL Drive mentah; `Nilai Lama → Nilai Baru`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `exportAuditLogs` | Sama dengan filter `getAuditLogs` | `{ filename, mimeType: 'text/csv;charset=utf-8', rowCount, content (UTF-8 BOM + anti formula injection) }` *(otomatis mencatat `EXPORT_AUDIT_LOG` ke `AUDIT_LOG`)* | **`SUPER_ADMIN`, `ADMIN`** |
+| `getActivityMonitoring` | `{ periodId? }` | `{ scope, slaConfig (`OPEN-05-SLA` nonaktif default), reminders, activityMonitoring }` *(angka `Perlu Perbaikan` & antrean 6 tim dari *Single Source of Truth* `computeUnifiedDashboardMetrics_()`)* | Semua terautentikasi |
+| `getTeamPerformanceLogs` | `{ periodId?, teamCode?, search?, processType?, actionType?, dateFrom?, dateTo?, page?, pageSize? }` | `{ scope ('OWN_TEAM'\|'ALL'), teamCode, items[], pagination }` *(`VERIFIKATOR_*` dipaksa ke `teamCode` miliknya sendiri di backend meski payload mengirim tim lain)* | `VERIFIKATOR_*` (`OWN_TEAM`), `SUPER_ADMIN`, `ADMIN` |
+
+- **Penyesuaian RBAC `getVerificationQueue`**: Dibatasi untuk `SUPER_ADMIN`, `ADMIN`, dan `TIM_MUKESRA`; akses oleh `VERIFIKATOR_*` ditolak backend dengan `RBAC_FORBIDDEN` (menu sidebar Verifikator diarahkan ke `Pusat Monitoring Kinerja` / `team-monitoring`).
+- **Sinkronisasi `getPegawaiDetail`**: Mengembalikan `auditHistory[]` yang tersinkron dengan `AUDIT_LOG` (catatan internal tim lain disembunyikan dari `VERIFIKATOR_*`).
