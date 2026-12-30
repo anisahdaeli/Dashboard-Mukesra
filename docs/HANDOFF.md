@@ -20,13 +20,13 @@ Dokumen serah terima (*checkpoint & handoff*) versi **`0.2.0-docs`** agar AI mau
 
 ## 3. Posisi Terakhir Proyek
 
-- **Current Phase**: Fase 9 — Dashboard & Reporting **`IMPLEMENTED`** (`5/5` modul `9.1`–`9.5 IMPLEMENTED`, 30 Des 2026; **`283/283`** mock `PASS`, flatten **`89` file** di `dist/`; menunggu persetujuan `clasp push` & uji manual DEV) · Fase 0–8 `COMPLETED`
-- **Modul Selesai (`44/60` — `COMPLETED`)**: Fase 0–8 (`0.1`–`8.4`).
-- **Modul Sedang Berjalan (`5/60` — `IMPLEMENTED`)**: Fase 9 (`9.1`–`9.5`).
-- **Modul Belum Dikerjakan (`11/60` — `NOT_STARTED`)**: Fase 10 (`10.1`) s.d. Fase 11 (`11.8`).
-- **Last Completed Module**: **Fase 8 (`8.1`–`8.4`) Period & History (`COMPLETED`, 30 Des 2026)** · **Latest Implemented**: **Fase 9 (`9.1`–`9.5`) Dashboard & Reporting (`IMPLEMENTED`, 30 Des 2026)** — `Dashboard_Aggregation.gs`, `Dashboard_Metrics.gs`, `Dashboard_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Report_Service.gs`, `Styles_Dashboard.html`, `Page_Dashboard.html`, `Script_Dashboard.html`, `Page_Reports.html`, `Script_Reports.html`, `Component_Navbar.html` (`<optgroup>` + `Rentang Kustom...`), `Component_Table.html` (`applyFilters`/`onClearFilters`), `DB_Repository.gs` (cache metrik terversi), `App_Router.gs` (validasi `periodId` fleksibel), `Script_App.html` (layout 3 baris kompak + drill-down lintas 3 tab + hook export backend), `Index.html`.
-- **Next Module**: Uji manual DEV & penutupan **Fase 9 (`9.1`–`9.5`)**, lalu **Fase 10 — Notification & Audit (`10.1`–`10.3`)**.
-- **Git**: Branch `main`; perubahan **Fase 9** masih lokal (belum di-`clasp push` maupun `git push`).
+- **Current Phase**: Fase 10 — Notification & Audit **`IMPLEMENTED`** (`3/3` modul `10.1`–`10.3 IMPLEMENTED`, 30 Des 2026; **`287/287`** mock `PASS`, flatten **`98` file** di `dist/`; menunggu persetujuan `clasp push` & uji manual DEV) · Fase 0–9 `COMPLETED`
+- **Modul Selesai (`49/60` — `COMPLETED`)**: Fase 0–9 (`0.1`–`9.5`).
+- **Modul Sedang Berjalan (`3/60` — `IMPLEMENTED`)**: Fase 10 (`10.1`–`10.3`).
+- **Modul Belum Dikerjakan (`8/60` — `NOT_STARTED`)**: Fase 11 (`11.1`–`11.8`).
+- **Last Completed Module**: **Fase 9 (`9.1`–`9.5`) Dashboard & Reporting (`COMPLETED`, 30 Des 2026, commit `089455d`)** · **Latest Implemented**: **Fase 10 (`10.1`–`10.3`) Notification & Audit (`IMPLEMENTED`, 30 Des 2026)** — `Notification_Service.gs`, `Notification_Trigger.gs`, `Audit_Logger.gs`, `Audit_Service.gs`, `Styles_Notifications.html`, `Page_Notifications.html`, `Script_Notifications.html`, `Page_Audit.html`, `Script_Audit.html`, integrasi trigger & RBAC di `RBAC_Guard.gs`, `App_Router.gs`, `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, `Period_Service.gs`, `Import_Service.gs`, `Auth_Service.gs`, `Master_Pegawai.gs`, `Page_Pegawai.html`, `Script_MasterData.html`, `Script_App.html`, `Index.html`.
+- **Next Module**: Uji manual DEV, `clasp push --force` (`98` file), penutupan **Fase 10 (`10.1`–`10.3`)**, lalu **Fase 11 — Testing & Deployment (`11.1`–`11.8`)**.
+- **Git**: Branch `main` (`089455d`); perubahan **Fase 10** masih lokal (belum di-`clasp push` maupun `git push`).
 
 ## 4. File yang Telah Dibuat / Diperbarui (Sesi Modul 1.2)
 

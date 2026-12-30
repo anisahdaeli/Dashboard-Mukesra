@@ -1,0 +1,381 @@
+<script>
+  /**
+   * Modul Frontend Popover Card Notifikasi di Navbar (Poin 6 — Terpisah dari Monitoring).
+   * - Fokus hanya pada pemberitahuan penting (Perlu Perbaikan, Perlu Diverifikasi, Dokumen, Kunci, Periode).
+   * - Melekat sebagai card/dropdown popover tepat di bawah tombol Notifikasi Navbar (tanpa menu sidebar).
+   * - Zero .innerHTML: seluruh DOM dibangun aman memakai document.createElement & textContent.
+   */
+  (function (global) {
+    'use strict';
+
+    var state = {
+      initialized: false,
+      isOpen: false,
+      unreadCount: 0,
+      statusFilter: 'ALL',
+      items: []
+    };
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function isAuthenticated_() {
+      return Boolean(global.MukesraAuth && typeof global.MukesraAuth.isAuthenticated === 'function' && global.MukesraAuth.isAuthenticated());
+    }
+
+    function getCategoryChipClass_(eventType) {
+      var ev = String(eventType || '').toUpperCase();
+      if (ev === 'SECURITY_ALERT' || ev === 'IMPORT_ERROR') return 'notif-cat-chip notif-cat-chip--danger';
+      if (ev === 'REVISION_REQUESTED' || ev === 'SYSTEM_REMINDER') return 'notif-cat-chip notif-cat-chip--warning';
+      if (ev === 'IMPORT_COMPLETED' || ev === 'RECORD_LOCKED') return 'notif-cat-chip notif-cat-chip--success';
+      if (ev === 'PERIOD_CHANGED' || ev === 'DOCUMENT_UPLOADED' || ev === 'RECORD_REOPENED') return 'notif-cat-chip notif-cat-chip--info';
+      return 'notif-cat-chip';
+    }
+
+    function updateNavbarBadge_(count) {
+      state.unreadCount = Math.max(0, Number(count) || 0);
+      if (global.MukesraNavbar && typeof global.MukesraNavbar.setUnreadNotifications === 'function') {
+        global.MukesraNavbar.setUnreadNotifications(state.unreadCount);
+      }
+    }
+
+    function refreshUnreadBadge() {
+      if (!isAuthenticated_() || !global.MukesraAPI) {
+        updateNavbarBadge_(0);
+        return Promise.resolve(0);
+      }
+      return global.MukesraAPI.request('getNotificationUnreadCount', {})
+        .then(function (res) {
+          var cnt = (res && res.data && typeof res.data.unreadCount === 'number') ? res.data.unreadCount : 0;
+          updateNavbarBadge_(cnt);
+          return cnt;
+        })
+        .catch(function () {
+          return state.unreadCount;
+        });
+    }
+
+    function syncFilterTabButtons_() {
+      var allBtn = byId('navbar-notif-tab-all');
+      var unreadBtn = byId('navbar-notif-tab-unread');
+      if (allBtn) {
+        allBtn.className = state.statusFilter === 'ALL' ? 'notif-subtab notif-subtab--active' : 'notif-subtab';
+      }
+      if (unreadBtn) {
+        unreadBtn.className = state.statusFilter === 'UNREAD' ? 'notif-subtab notif-subtab--active' : 'notif-subtab';
+      }
+    }
+
+    function renderPopoverItems_(items) {
+      var d = doc_();
+      var listHost = byId('navbar-notif-popover-list');
+      if (!d || !listHost) return;
+      clearEl_(listHost);
+
+      if (!items || items.length === 0) {
+        var empty = d.createElement('div');
+        empty.className = 'navbar-notif-popover__empty';
+        empty.textContent = state.statusFilter === 'UNREAD'
+          ? 'Tidak ada notifikasi belum dibaca.'
+          : 'Belum ada notifikasi penting saat ini.';
+        listHost.appendChild(empty);
+        return;
+      }
+
+      items.forEach(function (item) {
+        var row = d.createElement('article');
+        row.className = item.isRead
+          ? 'navbar-notif-popover__item'
+          : 'navbar-notif-popover__item navbar-notif-popover__item--unread';
+        row.setAttribute('data-notif-id', item.notificationId);
+
+        var top = d.createElement('div');
+        top.className = 'navbar-notif-popover__item-top';
+
+        var badges = d.createElement('div');
+        badges.style.display = 'flex';
+        badges.style.alignItems = 'center';
+        badges.style.gap = '0.3rem';
+        badges.style.flexWrap = 'wrap';
+
+        var catChip = d.createElement('span');
+        catChip.className = getCategoryChipClass_(item.eventType);
+        catChip.textContent = item.eventCategoryLabel || item.eventType || 'Info';
+        badges.appendChild(catChip);
+
+        if (item.periodId) {
+          var pChip = d.createElement('span');
+          pChip.className = 'notif-period-chip';
+          pChip.textContent = item.periodId;
+          badges.appendChild(pChip);
+        }
+        top.appendChild(badges);
+
+        var timeEl = d.createElement('span');
+        timeEl.style.fontSize = 'var(--font-size-xs)';
+        timeEl.style.color = 'var(--color-text-subtle)';
+        timeEl.style.whiteSpace = 'nowrap';
+        timeEl.textContent = item.createdAt ? String(item.createdAt).substring(0, 16).replace('T', ' ') : '';
+        top.appendChild(timeEl);
+        row.appendChild(top);
+
+        var titleEl = d.createElement('div');
+        titleEl.className = 'navbar-notif-popover__item-title';
+        titleEl.textContent = item.title || '-';
+        row.appendChild(titleEl);
+
+        if (item.message) {
+          var msgEl = d.createElement('div');
+          msgEl.className = 'navbar-notif-popover__item-msg';
+          msgEl.textContent = item.message;
+          row.appendChild(msgEl);
+        }
+
+        var footer = d.createElement('div');
+        footer.className = 'navbar-notif-popover__item-footer';
+
+        var statusLbl = d.createElement('span');
+        statusLbl.style.fontSize = 'var(--font-size-xs)';
+        statusLbl.style.color = item.isRead ? 'var(--color-text-subtle)' : 'var(--color-secondary)';
+        statusLbl.textContent = item.isRead ? 'Sudah dibaca' : 'Belum dibaca';
+        footer.appendChild(statusLbl);
+
+        var btns = d.createElement('div');
+        btns.style.display = 'inline-flex';
+        btns.style.gap = '0.25rem';
+
+        if (item.deepLink && item.deepLink.page) {
+          var openTarget = function () {
+            closePopover();
+            if (global.MukesraApp && typeof global.MukesraApp.openNotificationTarget === 'function') {
+              global.MukesraApp.openNotificationTarget(item.deepLink);
+            } else if (global.MukesraRouter) {
+              global.MukesraRouter.navigate(item.deepLink.page);
+            }
+          };
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+            btns.appendChild(global.MukesraIcons.createIconButton({
+              icon: 'external',
+              label: item.deepLink.label || 'Buka Data',
+              tooltip: item.deepLink.label || 'Buka Data',
+              variant: 'outline',
+              className: 'ui-icon-btn--sm',
+              onClick: openTarget
+            }));
+          } else {
+            var ob = d.createElement('button');
+            ob.type = 'button';
+            ob.className = 'ui-btn ui-btn--outline ui-btn--sm';
+            ob.textContent = 'Buka';
+            ob.addEventListener('click', openTarget);
+            btns.appendChild(ob);
+          }
+        }
+
+        if (!item.isRead) {
+          var doMark = function () { return markRead(item.notificationId); };
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+            btns.appendChild(global.MukesraIcons.createIconButton({
+              icon: 'check',
+              label: 'Tandai Dibaca',
+              tooltip: 'Tandai Dibaca',
+              variant: 'primary',
+              className: 'ui-icon-btn--sm',
+              onClick: doMark
+            }));
+          } else {
+            var mb = d.createElement('button');
+            mb.type = 'button';
+            mb.className = 'ui-btn ui-btn--primary ui-btn--sm';
+            mb.textContent = 'Dibaca';
+            mb.addEventListener('click', doMark);
+            btns.appendChild(mb);
+          }
+        }
+
+        footer.appendChild(btns);
+        row.appendChild(footer);
+        listHost.appendChild(row);
+      });
+    }
+
+    function loadNotifications() {
+      if (!isAuthenticated_() || !global.MukesraAPI) return Promise.resolve(null);
+      var listHost = byId('navbar-notif-popover-list');
+      if (listHost && global.MukesraLoading && typeof global.MukesraLoading.renderSkeleton === 'function') {
+        clearEl_(listHost);
+        global.MukesraLoading.renderSkeleton(listHost, { rows: 3 });
+      }
+      syncFilterTabButtons_();
+      return global.MukesraAPI.request('getNotifications', {
+        status: state.statusFilter,
+        eventType: 'ALL',
+        page: 1,
+        pageSize: 20
+      }).then(function (res) {
+        var data = (res && res.data) || {};
+        state.items = Array.isArray(data.items) ? data.items : [];
+        updateNavbarBadge_(data.unreadCount);
+        renderPopoverItems_(state.items);
+        return data;
+      }).catch(function () {
+        if (listHost) {
+          clearEl_(listHost);
+          var errEl = doc_().createElement('div');
+          errEl.className = 'navbar-notif-popover__empty';
+          errEl.textContent = 'Gagal memuat notifikasi. Klik muat ulang.';
+          listHost.appendChild(errEl);
+        }
+        return null;
+      });
+    }
+
+    function markRead(notificationId) {
+      if (!isAuthenticated_() || !global.MukesraAPI || !notificationId) return Promise.resolve(null);
+      return global.MukesraAPI.request('markNotificationRead', { notificationId: notificationId })
+        .then(function (res) {
+          var data = (res && res.data) || {};
+          updateNavbarBadge_(data.unreadCount);
+          return loadNotifications();
+        });
+    }
+
+    function markAllRead() {
+      if (!isAuthenticated_() || !global.MukesraAPI) return Promise.resolve(null);
+      return global.MukesraAPI.request('markAllNotificationsRead', {})
+        .then(function (res) {
+          updateNavbarBadge_(0);
+          if (global.MukesraToast) {
+            global.MukesraToast.success((res && res.message) || 'Semua notifikasi ditandai sudah dibaca.');
+          }
+          return loadNotifications();
+        });
+    }
+
+    function openPopover() {
+      if (!isAuthenticated_()) return;
+      var pop = byId('navbar-notif-popover');
+      var btn = byId('navbar-notif-btn');
+      if (!pop) return;
+      state.isOpen = true;
+      pop.hidden = false;
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      loadNotifications();
+    }
+
+    function closePopover() {
+      var pop = byId('navbar-notif-popover');
+      var btn = byId('navbar-notif-btn');
+      state.isOpen = false;
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function togglePopover() {
+      if (state.isOpen) closePopover();
+      else openPopover();
+    }
+
+    function isPopoverOpen() {
+      return state.isOpen;
+    }
+
+    function bindEvents_() {
+      var d = doc_();
+      var allTab = byId('navbar-notif-tab-all');
+      var unreadTab = byId('navbar-notif-tab-unread');
+      if (allTab) {
+        allTab.addEventListener('click', function () {
+          state.statusFilter = 'ALL';
+          loadNotifications();
+        });
+      }
+      if (unreadTab) {
+        unreadTab.addEventListener('click', function () {
+          state.statusFilter = 'UNREAD';
+          loadNotifications();
+        });
+      }
+      var markAllBtn = byId('navbar-notif-mark-all-btn');
+      if (markAllBtn) markAllBtn.addEventListener('click', markAllRead);
+      var refBtn = byId('navbar-notif-refresh-btn');
+      if (refBtn) refBtn.addEventListener('click', loadNotifications);
+      var closeBtn = byId('navbar-notif-close-btn');
+      if (closeBtn) closeBtn.addEventListener('click', closePopover);
+
+      if (d && typeof d.addEventListener === 'function') {
+        d.addEventListener('click', function (e) {
+          if (!state.isOpen) return;
+          var pop = byId('navbar-notif-popover');
+          var btn = byId('navbar-notif-btn');
+          var target = e && e.target;
+          if (!target) return;
+          if ((pop && pop.contains && pop.contains(target)) || (btn && btn.contains && btn.contains(target))) {
+            return;
+          }
+          closePopover();
+        });
+        d.addEventListener('keydown', function (e) {
+          if (state.isOpen && e && e.key === 'Escape') {
+            closePopover();
+          }
+        });
+      }
+    }
+
+    function resetSessionState() {
+      closePopover();
+      state.statusFilter = 'ALL';
+      state.items = [];
+      updateNavbarBadge_(0);
+      var listHost = byId('navbar-notif-popover-list');
+      if (listHost) clearEl_(listHost);
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+        var iconMap = [
+          ['navbar-notif-mark-all-btn', 'check-all'],
+          ['navbar-notif-refresh-btn', 'refresh'],
+          ['navbar-notif-close-btn', 'close']
+        ];
+        iconMap.forEach(function (pair) {
+          var btn = byId(pair[0]);
+          if (btn) {
+            clearEl_(btn);
+            var ic = global.MukesraIcons.createIcon(pair[1], 15);
+            if (ic) btn.appendChild(ic);
+          }
+        });
+      }
+      bindEvents_();
+      // Fallback aman bila ada kode lama memanggil route 'notifications'.
+      if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
+        global.MukesraRouter.registerRoute('notifications', {
+          title: 'Notifikasi',
+          groupLabel: 'Utama',
+          canAccess: isAuthenticated_,
+          render: function () {
+            openPopover();
+          }
+        });
+      }
+    }
+
+    global.MukesraNotifications = Object.freeze({
+      init: init,
+      refreshUnreadBadge: refreshUnreadBadge,
+      loadNotifications: loadNotifications,
+      togglePopover: togglePopover,
+      openPopover: openPopover,
+      closePopover: closePopover,
+      isPopoverOpen: isPopoverOpen,
+      markRead: markRead,
+      markAllRead: markAllRead,
+      resetSessionState: resetSessionState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

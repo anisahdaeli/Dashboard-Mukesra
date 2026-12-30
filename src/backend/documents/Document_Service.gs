@@ -183,6 +183,36 @@ function executeDocumentUploadCore_(payload, session, previousDocId, auditAction
       'Unggah dokumen privat: ' + decoded.filename
     );
 
+    if (typeof createSystemNotification_ === 'function') {
+      var upTitle = (auditAction === 'REPLACE_DOCUMENT' ? 'Pembaruan Dokumen ' : 'Dokumen Baru Diunggah ') + (teamCode || 'SK');
+      var upMsg = 'File "' + decoded.filename + '" untuk ' + parentInfo.record.record_id + ' (' + (parentInfo.record.nama || '-') + ') diunggah oleh ' + actorUsername + '.';
+      createSystemNotification_({
+        recipientRole: 'TIM_MUKESRA',
+        eventType: 'DOCUMENT_UPLOADED',
+        title: upTitle,
+        message: upMsg,
+        entityType: parentInfo.processType,
+        entityId: parentInfo.record.record_id,
+        periodId: parentInfo.record.period_id || '',
+        teamCode: teamCode
+      });
+      if (!isVerifierRole(actorRole) && teamCode && typeof getVerifierRoleForTeam_ === 'function') {
+        var teamRoleUp = getVerifierRoleForTeam_(teamCode);
+        if (teamRoleUp) {
+          createSystemNotification_({
+            recipientRole: teamRoleUp,
+            eventType: 'DOCUMENT_UPLOADED',
+            title: upTitle,
+            message: upMsg,
+            entityType: parentInfo.processType,
+            entityId: parentInfo.record.record_id,
+            periodId: parentInfo.record.period_id || '',
+            teamCode: teamCode
+          });
+        }
+      }
+    }
+
     return {
       document: saved.newDocument,
       newDocument: saved.newDocument,
@@ -289,6 +319,21 @@ function executeRegisterLinkCore_(payload, session, previousDocId, auditAction) 
       session,
       'Penautan bukti ' + (method === APP_FULFILLMENT_METHODS.LINK ? 'Tautan' : method)
     );
+
+    if (typeof createSystemNotification_ === 'function') {
+      var lnTitle = (auditAction === 'REPLACE_DOCUMENT' ? 'Pembaruan Bukti ' : 'Bukti Baru Ditautkan ') + (teamCode || 'SK');
+      var lnMsg = 'Bukti metode ' + method + ' untuk ' + parentInfo.record.record_id + ' (' + (parentInfo.record.nama || '-') + ') disimpan oleh ' + actorUsername + '.';
+      createSystemNotification_({
+        recipientRole: 'TIM_MUKESRA',
+        eventType: 'DOCUMENT_UPLOADED',
+        title: lnTitle,
+        message: lnMsg,
+        entityType: parentInfo.processType,
+        entityId: parentInfo.record.record_id,
+        periodId: parentInfo.record.period_id || '',
+        teamCode: teamCode
+      });
+    }
 
     return {
       document: saved.newDocument,

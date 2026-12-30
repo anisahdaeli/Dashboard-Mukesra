@@ -304,6 +304,15 @@ function ensureSystemRoutesRegistered_() {
   if (typeof registerReportRoutes === 'function') {
     registerReportRoutes();
   }
+  if (typeof registerNotificationRoutes === 'function') {
+    registerNotificationRoutes();
+  }
+  if (typeof registerAuditRoutes === 'function') {
+    registerAuditRoutes();
+  }
+  if (typeof registerActivityMonitoringRoutes === 'function') {
+    registerActivityMonitoringRoutes();
+  }
 }
 
 /**

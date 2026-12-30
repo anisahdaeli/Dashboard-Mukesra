@@ -545,11 +545,15 @@
         hideExport: Boolean(opts.hideExport),
         hideDetailAction: Boolean(opts.hideDetailAction),
         hideModeToggle: Boolean(opts.hideModeToggle),
+        showFullscreenBtn: Boolean(opts.showFullscreenBtn),
         readOnlyPublic: Boolean(opts.readOnlyPublic),
         compactTeamCells: Boolean(opts.compactTeamCells),
         selectedRecordId: null,
         roleCode: opts.roleCode || '',
         userTeamCode: opts.userTeamCode || '',
+        visibleTeamCodes: Array.isArray(opts.visibleTeamCodes) && opts.visibleTeamCodes.length > 0
+          ? opts.visibleTeamCodes.map(function (c) { return String(c || '').trim().toUpperCase(); })
+          : null,
         periodStatus: opts.periodStatus || 'AKTIF',
         periodLabel: opts.periodLabel || '',
         loading: false,
@@ -1048,6 +1052,15 @@
         return { text: 'Belum ada bukti', tooltip: desc };
       }
 
+      function getVisibleTeams_() {
+        if (!Array.isArray(state.visibleTeamCodes) || state.visibleTeamCodes.length === 0) {
+          return VERIFIER_TEAMS;
+        }
+        return VERIFIER_TEAMS.filter(function (t) {
+          return state.visibleTeamCodes.indexOf(t.code) !== -1;
+        });
+      }
+
       function formatCompactTeamCell_(row, teamCode, editable) {
         var d = doc_();
         var verif = readTeamVerif_(row, teamCode);
@@ -1077,6 +1090,17 @@
           revDot.setAttribute('aria-label', 'Ada catatan perbaikan');
           topRow.appendChild(revDot);
         }
+        // Indikator ikon pensil kecil (Poin 3) tanpa mengubah alur/modal verifikasi.
+        var pencilWrap = d.createElement('span');
+        pencilWrap.className = 'verif-cell-edit-icon';
+        pencilWrap.setAttribute('aria-hidden', 'true');
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          var pIcon = global.MukesraIcons.createIcon('pencil', 12);
+          if (pIcon) pencilWrap.appendChild(pIcon);
+        } else {
+          pencilWrap.textContent = '✎';
+        }
+        topRow.appendChild(pencilWrap);
         btn.appendChild(topRow);
 
         var metaRow = d.createElement('div');
@@ -1367,12 +1391,43 @@
         actions.appendChild(freezeBtn);
 
         if (!state.hideExport) {
-          var exportBtn = d.createElement('button');
-          exportBtn.type = 'button';
-          exportBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
-          exportBtn.textContent = 'Ekspor CSV';
-          exportBtn.addEventListener('click', triggerExport_);
-          actions.appendChild(exportBtn);
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+            actions.appendChild(global.MukesraIcons.createIconButton({
+              icon: 'download',
+              label: 'Ekspor CSV',
+              tooltip: 'Ekspor CSV (UTF-8)',
+              tooltipPos: 'bottom',
+              tooltipAlign: 'right',
+              variant: 'outline',
+              className: 'ui-icon-btn--sm',
+              onClick: triggerExport_
+            }));
+          } else {
+            var exportBtn = d.createElement('button');
+            exportBtn.type = 'button';
+            exportBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+            exportBtn.textContent = 'Ekspor CSV';
+            exportBtn.addEventListener('click', triggerExport_);
+            actions.appendChild(exportBtn);
+          }
+        }
+
+        if (state.showFullscreenBtn && global.MukesraApp && typeof global.MukesraApp.toggleWorkspaceFullscreen === 'function') {
+          var isFsNow = typeof global.MukesraApp.isWorkspaceFullscreen === 'function' && global.MukesraApp.isWorkspaceFullscreen();
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+            var tableFsBtn = global.MukesraIcons.createIconButton({
+              icon: isFsNow ? 'exit-fullscreen' : 'fullscreen',
+              label: isFsNow ? 'Kembalikan Layar' : 'Perbesar Layar',
+              tooltip: isFsNow ? 'Kembalikan Layar (Esc)' : 'Perbesar Area Kerja',
+              tooltipPos: 'bottom',
+              tooltipAlign: 'right',
+              variant: 'outline',
+              className: 'ui-icon-btn--sm',
+              onClick: function () { global.MukesraApp.toggleWorkspaceFullscreen(); }
+            });
+            tableFsBtn.setAttribute('data-fullscreen-toggle', 'true');
+            actions.appendChild(tableFsBtn);
+          }
         }
 
         if (!state.hideModeToggle) {
@@ -1712,8 +1767,9 @@
             activeHighlightTeam = String(state.userTeamCode).toUpperCase();
           }
 
-          for (var tcIdx = 0; tcIdx < VERIFIER_TEAMS.length; tcIdx++) {
-            var tcTeam = VERIFIER_TEAMS[tcIdx];
+          var visibleTeams = getVisibleTeams_();
+          for (var tcIdx = 0; tcIdx < visibleTeams.length; tcIdx++) {
+            var tcTeam = visibleTeams[tcIdx];
             var isMyTeamCol = Boolean(activeHighlightTeam && tcTeam.code === activeHighlightTeam);
             var tcTh = d.createElement('th');
             tcTh.setAttribute('scope', 'col');
@@ -1829,8 +1885,9 @@
               tdRecStatus.appendChild(bRec);
               tr.appendChild(tdRecStatus);
 
-              for (var t = 0; t < VERIFIER_TEAMS.length; t++) {
-                var teamCode = VERIFIER_TEAMS[t].code;
+              var visibleRowTeams = getVisibleTeams_();
+              for (var t = 0; t < visibleRowTeams.length; t++) {
+                var teamCode = visibleRowTeams[t].code;
                 var isMyTeamTd = Boolean(activeHighlightTeam && teamCode === activeHighlightTeam);
                 var tdTeam = d.createElement('td');
                 var cellKey = row.record_id + '::' + teamCode;
@@ -1848,11 +1905,7 @@
                 var tdAction = d.createElement('td');
                 var actWrap = d.createElement('div');
                 actWrap.className = 'ui-table-actions';
-                var detailBtn = d.createElement('button');
-                detailBtn.type = 'button';
-                detailBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
-                detailBtn.textContent = state.onDetailClick ? 'Detail' : 'Detail Pegawai';
-                detailBtn.addEventListener('click', function () {
+                var onDetailHandler_ = function () {
                   if (state.onDetailClick) {
                     state.onDetailClick(row);
                     return;
@@ -1861,33 +1914,82 @@
                   state.viewMode = 'detail';
                   persistPrefs_();
                   render_();
-                });
-                actWrap.appendChild(detailBtn);
+                };
+                if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+                  actWrap.appendChild(global.MukesraIcons.createIconButton({
+                    icon: 'detail',
+                    label: state.onDetailClick ? 'Detail' : 'Detail Pegawai',
+                    tooltip: state.onDetailClick ? 'Lihat Detail Pegawai' : 'Detail Pegawai 360°',
+                    tooltipAlign: 'right',
+                    variant: 'outline',
+                    className: 'ui-icon-btn--sm',
+                    onClick: onDetailHandler_
+                  }));
+                } else {
+                  var detailBtn = d.createElement('button');
+                  detailBtn.type = 'button';
+                  detailBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+                  detailBtn.textContent = state.onDetailClick ? 'Detail' : 'Detail Pegawai';
+                  detailBtn.addEventListener('click', onDetailHandler_);
+                  actWrap.appendChild(detailBtn);
+                }
 
                 var rowRole = String(state.roleCode || '').toUpperCase();
                 var rowStatus = String(row.record_status || '').toUpperCase();
                 var isReadyFinal = Boolean(row.verificationProgress && row.verificationProgress.readyForFinalization);
                 if (state.onFinalizeClick && rowStatus !== 'FINAL' && (rowRole === 'SUPER_ADMIN' || rowRole === 'TIM_MUKESRA')) {
-                  var finBtn = d.createElement('button');
-                  finBtn.type = 'button';
-                  finBtn.className = 'ui-btn ui-btn--success ui-btn--sm';
-                  finBtn.textContent = 'Finalisasi';
-                  finBtn.disabled = !isReadyFinal;
-                  finBtn.title = isReadyFinal ? 'Kunci record menjadi FINAL' : 'Semua 6 tim wajib Terverifikasi atau Tidak Berlaku';
-                  finBtn.addEventListener('click', function () {
-                    if (isReadyFinal) state.onFinalizeClick(row, finBtn);
-                  });
-                  actWrap.appendChild(finBtn);
+                  var finTip = isReadyFinal ? 'Finalisasi & kunci record (FINAL)' : 'Semua 6 tim wajib Terverifikasi atau Tidak Berlaku';
+                  if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+                    var finIconBtn = global.MukesraIcons.createIconButton({
+                      icon: 'lock',
+                      label: 'Finalisasi',
+                      tooltip: finTip,
+                      tooltipAlign: 'right',
+                      variant: 'success',
+                      className: 'ui-icon-btn--sm',
+                      disabled: !isReadyFinal,
+                      onClick: function () {
+                        if (isReadyFinal) state.onFinalizeClick(row, finIconBtn);
+                      }
+                    });
+                    actWrap.appendChild(finIconBtn);
+                  } else {
+                    var finBtn = d.createElement('button');
+                    finBtn.type = 'button';
+                    finBtn.className = 'ui-btn ui-btn--success ui-btn--sm';
+                    finBtn.textContent = 'Finalisasi';
+                    finBtn.disabled = !isReadyFinal;
+                    finBtn.title = finTip;
+                    finBtn.addEventListener('click', function () {
+                      if (isReadyFinal) state.onFinalizeClick(row, finBtn);
+                    });
+                    actWrap.appendChild(finBtn);
+                  }
                 }
                 if (state.onReopenClick && rowStatus === 'FINAL' && (rowRole === 'SUPER_ADMIN' || rowRole === 'ADMIN')) {
-                  var reopenBtn = d.createElement('button');
-                  reopenBtn.type = 'button';
-                  reopenBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
-                  reopenBtn.textContent = 'Buka Kunci';
-                  reopenBtn.addEventListener('click', function () {
-                    state.onReopenClick(row, reopenBtn);
-                  });
-                  actWrap.appendChild(reopenBtn);
+                  if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+                    var reopenIconBtn = global.MukesraIcons.createIconButton({
+                      icon: 'unlock',
+                      label: 'Buka Kunci',
+                      tooltip: 'Buka Kunci Record FINAL',
+                      tooltipAlign: 'right',
+                      variant: 'warning',
+                      className: 'ui-icon-btn--sm',
+                      onClick: function () {
+                        state.onReopenClick(row, reopenIconBtn);
+                      }
+                    });
+                    actWrap.appendChild(reopenIconBtn);
+                  } else {
+                    var reopenBtn = d.createElement('button');
+                    reopenBtn.type = 'button';
+                    reopenBtn.className = 'ui-btn ui-btn--warning ui-btn--sm';
+                    reopenBtn.textContent = 'Buka Kunci';
+                    reopenBtn.addEventListener('click', function () {
+                      state.onReopenClick(row, reopenBtn);
+                    });
+                    actWrap.appendChild(reopenBtn);
+                  }
                 }
                 tdAction.appendChild(actWrap);
                 tr.appendChild(tdAction);

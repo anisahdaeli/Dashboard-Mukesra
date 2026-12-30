@@ -336,12 +336,16 @@
 
   /* Layar sangat sempit (< 640px): lepaskan kolom sticky kiri agar tabel tetap dapat di-scroll */
   @media (max-width: 639px) {
-    .ui-table__col--sticky-no,
-    .ui-table__col--sticky-nip,
-    .ui-table__col--sticky-nama {
+    .ui-table th.ui-table__col--sticky-no,
+    .ui-table td.ui-table__col--sticky-no,
+    .ui-table th.ui-table__col--sticky-nip,
+    .ui-table td.ui-table__col--sticky-nip,
+    .ui-table th.ui-table__col--sticky-nama,
+    .ui-table td.ui-table__col--sticky-nama {
       position: static;
       left: auto;
       border-right: 1px solid var(--color-border-subtle);
+      box-shadow: none;
     }
 
     .ui-table thead th.ui-table__col--sticky-no,

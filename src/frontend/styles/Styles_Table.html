@@ -61,8 +61,14 @@
   }
 
   .ui-table-toolbar__filter {
-    flex: 0 1 11rem;
-    min-width: 9rem;
+    flex: 0 1 11.5rem;
+    min-width: 9.5rem;
+  }
+
+  .ui-table-toolbar .ui-input,
+  .ui-table-toolbar .ui-select,
+  .ui-table-toolbar .ui-btn {
+    min-height: 2.25rem;
   }
 
   .ui-table-dirty-bar {
@@ -86,6 +92,7 @@
     min-height: clamp(420px, 56vh, 560px);
     max-height: clamp(500px, 68vh, 760px);
     overflow: auto;
+    scrollbar-gutter: stable;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background-color: var(--color-surface);
@@ -103,13 +110,19 @@
 
   .ui-table th,
   .ui-table td {
-    padding: 0.4rem var(--space-3);
+    box-sizing: border-box;
+    padding: 0.45rem var(--space-3);
     text-align: left;
     vertical-align: top;
     line-height: 1.35;
     border-right: 1px solid var(--color-border-subtle);
     border-bottom: 1px solid var(--color-border-subtle);
     background-color: var(--color-surface);
+  }
+
+  .ui-table th:last-child,
+  .ui-table td:last-child {
+    padding-right: var(--space-5);
   }
 
   .ui-table thead th {
@@ -123,73 +136,91 @@
     border-bottom: 2px solid var(--color-border-strong);
   }
 
-  /* Freeze Kolom Identitas: No, NIP, Nama (ringkas agar ruang kerja horizontal lega) */
-  .ui-table__col--sticky-no {
+  /* Freeze Kolom Identitas: No, NIP (18 digit lega), Nama (tanpa tumpang tindih) */
+  .ui-table th.ui-table__col--sticky-no,
+  .ui-table td.ui-table__col--sticky-no {
     position: sticky;
     left: 0;
-    width: 2.65rem;
-    min-width: 2.65rem;
-    max-width: 2.65rem;
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
     padding-left: var(--space-2);
     padding-right: var(--space-2);
     font-size: var(--font-size-xs);
     text-align: center;
-    z-index: calc(var(--z-sticky) - 2);
+    background-color: var(--color-surface);
+    z-index: calc(var(--z-sticky) - 1);
   }
 
-  .ui-table__col--sticky-nip {
+  .ui-table th.ui-table__col--sticky-nip,
+  .ui-table td.ui-table__col--sticky-nip {
     position: sticky;
-    left: 2.65rem;
-    width: 9.75rem;
-    min-width: 9.75rem;
-    max-width: 9.75rem;
+    left: 3rem;
+    width: 11.5rem;
+    min-width: 11.5rem;
+    max-width: 11.5rem;
     font-size: var(--font-size-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    z-index: calc(var(--z-sticky) - 2);
+    background-color: var(--color-surface);
+    z-index: calc(var(--z-sticky) - 1);
   }
 
-  .ui-table__col--sticky-nama {
+  .ui-table th.ui-table__col--sticky-nama,
+  .ui-table td.ui-table__col--sticky-nama {
     position: sticky;
-    left: 12.4rem;
-    width: 9.5rem;
-    min-width: 9.5rem;
-    max-width: 9.5rem;
+    left: 14.5rem;
+    width: 11rem;
+    min-width: 11rem;
+    max-width: 11rem;
     font-size: var(--font-size-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    z-index: calc(var(--z-sticky) - 2);
+    background-color: var(--color-surface);
+    z-index: calc(var(--z-sticky) - 1);
     border-right: 2px solid var(--color-border-strong);
+    box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
   }
 
-  .ui-table--public-no-nip .ui-table__col--sticky-nama {
-    left: 2.65rem;
+  .ui-table.ui-table--public-no-nip th.ui-table__col--sticky-nama,
+  .ui-table.ui-table--public-no-nip td.ui-table__col--sticky-nama {
+    left: 3rem;
   }
 
-  .ui-table--unfrozen .ui-table__col--sticky-no,
-  .ui-table--unfrozen .ui-table__col--sticky-nip,
-  .ui-table--unfrozen .ui-table__col--sticky-nama {
+  .ui-table.ui-table--unfrozen th.ui-table__col--sticky-no,
+  .ui-table.ui-table--unfrozen td.ui-table__col--sticky-no,
+  .ui-table.ui-table--unfrozen th.ui-table__col--sticky-nip,
+  .ui-table.ui-table--unfrozen td.ui-table__col--sticky-nip,
+  .ui-table.ui-table--unfrozen th.ui-table__col--sticky-nama,
+  .ui-table.ui-table--unfrozen td.ui-table__col--sticky-nama {
     position: static;
     left: auto;
     max-width: none;
     overflow: visible;
     text-overflow: clip;
+    box-shadow: none;
   }
 
   .ui-table thead th.ui-table__col--sticky-no,
   .ui-table thead th.ui-table__col--sticky-nip,
   .ui-table thead th.ui-table__col--sticky-nama {
-    z-index: calc(var(--z-sticky) + 2);
+    z-index: calc(var(--z-sticky) + 3);
     background-color: var(--color-primary-subtle);
   }
 
-  .ui-table tbody tr:hover td {
+  .ui-table tbody tr:hover td,
+  .ui-table tbody tr:hover td.ui-table__col--sticky-no,
+  .ui-table tbody tr:hover td.ui-table__col--sticky-nip,
+  .ui-table tbody tr:hover td.ui-table__col--sticky-nama {
     background-color: var(--color-surface-hover);
   }
 
-  .ui-table tbody tr.ui-table-row--dirty td {
+  .ui-table tbody tr.ui-table-row--dirty td,
+  .ui-table tbody tr.ui-table-row--dirty td.ui-table__col--sticky-no,
+  .ui-table tbody tr.ui-table-row--dirty td.ui-table__col--sticky-nip,
+  .ui-table tbody tr.ui-table-row--dirty td.ui-table__col--sticky-nama {
     background-color: var(--color-warning-bg);
   }
 

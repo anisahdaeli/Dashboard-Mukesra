@@ -6,7 +6,8 @@
       <p class="ui-card__subtitle">Antrean pemeriksaan dokumen resmi per tim (BMNP, Inspektorat, BPK, Pusdatin, BKPUK, Bagian Gaji).</p>
     </div>
     <div class="ui-table-actions">
-      <button type="button" id="verif-queue-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang Data</button>
+      <button type="button" id="verif-queue-btn-fullscreen" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Perbesar Layar" data-tooltip="Perbesar Area Kerja" data-tooltip-pos="bottom" title="Perbesar Area Kerja">⛶</button>
+      <button type="button" id="verif-queue-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" title="Muat Ulang Data">↻</button>
     </div>
   </div>
   <div class="ui-card__body">
@@ -52,7 +53,7 @@
 
     <div id="verif-queue-state"></div>
     <div class="ui-table-viewport">
-      <table class="ui-table" aria-label="Antrean Verifikasi Dokumen">
+      <table class="ui-table verif-queue-table" aria-label="Antrean Verifikasi Dokumen">
         <thead>
           <tr>
             <th scope="col" class="ui-table__col--sticky-no">No</th>

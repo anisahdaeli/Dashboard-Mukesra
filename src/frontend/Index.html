@@ -15,6 +15,7 @@
   <?!= includeOptional('Styles_Verification') ?>
   <?!= includeOptional('Styles_Period') ?>
   <?!= includeOptional('Styles_Dashboard') ?>
+  <?!= includeOptional('Styles_Notifications') ?>
 
   <style id="entry-shell-fallback">
     *,
@@ -174,6 +175,9 @@
           <?!= includeOptional('Page_Period') ?>
           <?!= includeOptional('Page_Dashboard') ?>
           <?!= includeOptional('Page_Reports') ?>
+          <?!= includeOptional('Page_Notifications') ?>
+          <?!= includeOptional('Page_Monitoring') ?>
+          <?!= includeOptional('Page_Audit') ?>
         </main>
       </div>
     </div>
@@ -181,6 +185,12 @@
     <div id="app-modal-container" aria-live="polite"></div>
     <div id="app-toast-container" aria-live="polite" aria-atomic="true"></div>
     <div id="app-loading-overlay" hidden aria-hidden="true"></div>
+    <button type="button"
+            id="workspace-exit-fullscreen-btn"
+            class="workspace-exit-fullscreen-btn"
+            aria-label="Kembalikan Layar Normal"
+            title="Kembalikan Layar Normal (Esc)"
+            hidden>Kembalikan Layar (Esc)</button>
 
     <?!= includeOptional('Component_Modal') ?>
     <?!= includeOptional('Component_Form') ?>
@@ -267,6 +277,9 @@
   <?!= includeOptional('Script_Period') ?>
   <?!= includeOptional('Script_Dashboard') ?>
   <?!= includeOptional('Script_Reports') ?>
+  <?!= includeOptional('Script_Notifications') ?>
+  <?!= includeOptional('Script_Monitoring') ?>
+  <?!= includeOptional('Script_Audit') ?>
   <?!= includeOptional('Script_App') ?>
 </body>
 </html>

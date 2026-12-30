@@ -200,7 +200,6 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
     dbInsertRow(APP_SHEET_NAMES.AUDIT_LOG, {
       audit_id: auditId,
       timestamp: ts,
-      actor_user_id: String(actor.userId || ''),
       actor_username: String(actor.username || 'system'),
       actor_role: String(actor.roleCode || ''),
       action_type: String(actionType || 'VERIFY_UPDATE'),
@@ -213,7 +212,7 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
       old_value: b ? JSON.stringify(b) : '',
       new_value: a ? JSON.stringify(a) : '',
       reason: String(notes || '').substring(0, 500),
-      request_id: ''
+      request_id: String((actor && actor.requestId) || '')
     });
   } catch (e) {
     if (typeof console !== 'undefined' && console.warn) {
@@ -226,8 +225,25 @@ function writeVerificationAuditLog_(actionType, entityType, entityId, nip, befor
  * Membuat notifikasi internal (best-effort) saat revisi diminta atau pengajuan ulang/reopen dikirim.
  * Menggunakan kolom resmi NOTIFICATIONS di DB_Schema.gs.
  */
-function createVerificationNotificationBestEffort_(recipientRole, recipientTeam, title, message, recordId, processType) {
+function createVerificationNotificationBestEffort_(recipientRole, recipientTeam, title, message, recordId, processType, extraOptions) {
   try {
+    var extra = (extraOptions && typeof extraOptions === 'object') ? extraOptions : {};
+    var eventType = String(extra.eventType || 'VERIFICATION_UPDATED').toUpperCase();
+    var periodId = String(extra.periodId || '').trim().toUpperCase();
+    if (typeof createSystemNotification_ === 'function') {
+      var res = createSystemNotification_({
+        recipientUsername: String(extra.recipientUsername || ''),
+        recipientRole: String(recipientRole || ''),
+        eventType: eventType,
+        title: title,
+        message: message,
+        entityType: String(processType || 'VERIFICATION_RECORDS'),
+        entityId: String(recordId || ''),
+        periodId: periodId,
+        teamCode: String(recipientTeam || '')
+      });
+      return Boolean(res && (res.created || res.deduplicated));
+    }
     var ts = formatWibTimestamp_();
     var notifId = (typeof generateDbEntityId === 'function')
       ? generateDbEntityId('NOTIFICATION', { date: new Date() })
@@ -235,14 +251,14 @@ function createVerificationNotificationBestEffort_(recipientRole, recipientTeam,
     var teamPrefix = recipientTeam ? ('[' + String(recipientTeam).toUpperCase() + '] ') : '';
     dbInsertRow(APP_SHEET_NAMES.NOTIFICATIONS, {
       notification_id: notifId,
-      recipient_username: '',
+      recipient_username: String(extra.recipientUsername || ''),
       recipient_role: String(recipientRole || ''),
-      event_type: 'VERIFICATION',
+      event_type: eventType,
       title: String(title || '').substring(0, 120),
       message: (teamPrefix + String(message || '')).substring(0, 500),
       entity_type: String(processType || 'VERIFICATION_RECORDS'),
       entity_id: String(recordId || ''),
-      period_id: '',
+      period_id: periodId,
       is_read: false,
       read_at: '',
       created_at: ts
@@ -405,13 +421,26 @@ function submitTeamVerification_(payload, session) {
     );
 
     if (norm.derivedStatus === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) {
+      var revTitle = 'Perlu Perbaikan Dokumen ' + (VERIFICATION_TEAM_DOCUMENT_LABELS[teamCode] || teamCode);
+      var revMsg = 'Record ' + parentInfo.record.record_id + ' (' + parentInfo.record.nama + '): ' + norm.verificationNotes;
+      var revOpts = { eventType: 'REVISION_REQUESTED', periodId: parentInfo.record.period_id || '' };
+      createVerificationNotificationBestEffort_('TIM_MUKESRA', teamCode, revTitle, revMsg, parentInfo.record.record_id, parentInfo.processType, revOpts);
+      createVerificationNotificationBestEffort_('ADMIN', teamCode, revTitle, revMsg, parentInfo.record.record_id, parentInfo.processType, revOpts);
+      if (!isVerifierRole(actorRole) && typeof getVerifierRoleForTeam_ === 'function') {
+        var teamRoleRev = getVerifierRoleForTeam_(teamCode);
+        if (teamRoleRev) {
+          createVerificationNotificationBestEffort_(teamRoleRev, teamCode, revTitle, revMsg, parentInfo.record.record_id, parentInfo.processType, revOpts);
+        }
+      }
+    } else if (syncedRecordStatus === APP_RECORD_STATUS.SIAP_FINAL && String(parentInfo.record.record_status || '').toUpperCase() !== APP_RECORD_STATUS.SIAP_FINAL) {
       createVerificationNotificationBestEffort_(
         'TIM_MUKESRA',
-        teamCode,
-        'Perlu Perbaikan Dokumen ' + (VERIFICATION_TEAM_DOCUMENT_LABELS[teamCode] || teamCode),
-        'Record ' + parentInfo.record.record_id + ' (' + parentInfo.record.nama + '): ' + norm.verificationNotes,
+        '',
+        'Siap Finalisasi: ' + parentInfo.record.record_id,
+        'Seluruh 6 tim selesai verifikasi untuk ' + parentInfo.record.nama + '.',
         parentInfo.record.record_id,
-        parentInfo.processType
+        parentInfo.processType,
+        { eventType: 'VERIFICATION_UPDATED', periodId: parentInfo.record.period_id || '' }
       );
     }
 
@@ -574,6 +603,17 @@ function resubmitTeamVerification_(payload, session) {
       session,
       notes
     );
+
+    var resubTitle = 'Pengajuan Ulang Verifikasi ' + (VERIFICATION_TEAM_DOCUMENT_LABELS[teamCode] || teamCode);
+    var resubMsg = 'Record ' + existing.record_id + ' (' + parentInfo.record.nama + ') diajukan ulang: ' + notes;
+    var resubOpts = { eventType: 'VERIFICATION_UPDATED', periodId: parentInfo.record.period_id || '' };
+    createVerificationNotificationBestEffort_('TIM_MUKESRA', teamCode, resubTitle, resubMsg, existing.record_id, parentInfo.processType, resubOpts);
+    if (typeof getVerifierRoleForTeam_ === 'function') {
+      var teamRoleResub = getVerifierRoleForTeam_(teamCode);
+      if (teamRoleResub) {
+        createVerificationNotificationBestEffort_(teamRoleResub, teamCode, resubTitle, resubMsg, existing.record_id, parentInfo.processType, resubOpts);
+      }
+    }
 
     return {
       verification: updated,

@@ -105,7 +105,13 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
   deleteImportBatchAndRollback: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
 
   // Verification Workflow (API_CONTRACT 3.6 + Fase 7)
-  getVerificationQueue: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getVerificationQueue: Object.freeze({
+    resource: 'VERIFICATION',
+    action: 'VIEW',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
   getVerificationHistory: Object.freeze({ resource: 'VERIFICATION', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   submitVerification: Object.freeze({ resource: 'VERIFICATION', action: 'VERIFY' }),
   requestRevision: Object.freeze({ resource: 'VERIFICATION', action: 'REQUEST_REVISION' }),
@@ -150,9 +156,20 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
 
   // Notifications & Audit Log (API_CONTRACT 3.10)
   getNotifications: Object.freeze({ resource: 'NOTIFICATIONS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getNotificationUnreadCount: Object.freeze({ resource: 'NOTIFICATIONS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   markNotificationRead: Object.freeze({ resource: 'NOTIFICATIONS', action: 'UPDATE', skipPeriodCheck: true, skipRecordLockCheck: true }),
   markAllNotificationsRead: Object.freeze({ resource: 'NOTIFICATIONS', action: 'UPDATE', skipPeriodCheck: true, skipRecordLockCheck: true }),
-  getAuditLogs: Object.freeze({ resource: 'AUDIT_LOG', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true })
+  getActivityMonitoring: Object.freeze({ resource: 'NOTIFICATIONS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getTeamPerformanceLogs: Object.freeze({ resource: 'NOTIFICATIONS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getAuditLogs: Object.freeze({ resource: 'AUDIT_LOG', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getAuditLogDetail: Object.freeze({ resource: 'AUDIT_LOG', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  exportAuditLogs: Object.freeze({
+    resource: 'AUDIT_LOG',
+    action: 'VIEW',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  })
 });
 
 /** @const {Object<string, string>} */
@@ -217,7 +234,9 @@ var RBAC_CONTEXT_PAYLOAD_KEYS_ = Object.freeze([
   'expectedVersion',
   'expected_version',
   'previousDocumentId',
-  'previous_document_id'
+  'previous_document_id',
+  'notificationId',
+  'notification_id'
 ]);
 
 /** @const {Object<string, string>} */

@@ -853,17 +853,29 @@
             tdRs.textContent = rsMap[String(it.record_status || '').toUpperCase()] || it.record_status || '-';
             tr.appendChild(tdRs);
             var tdAc = d.createElement('td');
-            var btn = d.createElement('button');
-            btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--sm'; btn.textContent = 'Verifikasi';
-            btn.addEventListener('click', function () {
+            var openVerif_ = function () {
               openModal({
                 record: { record_id: it.record_id, process_type: it.process_type, nip: it.nip, nama: it.nama, record_status: it.record_status, version: it.recordVersion, verifications: {} },
                 teamCode: it.teamCode,
                 verification: it,
                 onSaved: function () { loadQueue(state.queuePage); }
               });
-            });
-            tdAc.appendChild(btn);
+            };
+            if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+              tdAc.appendChild(global.MukesraIcons.createIconButton({
+                icon: 'verify',
+                label: 'Verifikasi',
+                tooltip: 'Periksa / Verifikasi Dokumen',
+                variant: 'outline',
+                className: 'ui-icon-btn--sm',
+                onClick: openVerif_
+              }));
+            } else {
+              var btn = d.createElement('button');
+              btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--sm'; btn.textContent = 'Verifikasi';
+              btn.addEventListener('click', openVerif_);
+              tdAc.appendChild(btn);
+            }
             tr.appendChild(tdAc);
             tbody.appendChild(tr);
           });
@@ -964,16 +976,43 @@
         loadQueue(1).catch(function () {});
       });
       syncQueueClearBtn_();
+      var qFs = byId('verif-queue-btn-fullscreen');
+      if (qFs) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(qFs);
+          var fIc = global.MukesraIcons.createIcon('fullscreen', 15);
+          if (fIc) qFs.appendChild(fIc);
+        }
+        qFs.addEventListener('click', function () {
+          if (global.MukesraApp && typeof global.MukesraApp.toggleWorkspaceFullscreen === 'function') {
+            global.MukesraApp.toggleWorkspaceFullscreen();
+          }
+        });
+      }
       var qRef = byId('verif-queue-btn-refresh');
-      if (qRef) qRef.addEventListener('click', function () {
-        runWithBtnLoading_(qRef, 'Memuat...', function () { return loadQueue(state.queuePage); }).catch(function () {});
-      });
+      if (qRef) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(qRef);
+          var rIc = global.MukesraIcons.createIcon('refresh', 15);
+          if (rIc) qRef.appendChild(rIc);
+        }
+        qRef.addEventListener('click', function () {
+          runWithBtnLoading_(qRef, '...', function () { return loadQueue(state.queuePage); }).catch(function () {});
+        });
+      }
 
       if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
         global.MukesraRouter.registerRoute('verification', {
           title: 'Verifikasi Dokumen',
           groupLabel: 'Verifikasi',
           phaseLabel: 'Fase 7 · Modul 7.1–7.6',
+          canAccess: function () {
+            var auth = global.MukesraAuth;
+            if (!auth || !auth.isAuthenticated || !auth.isAuthenticated()) return false;
+            var r = auth.getCurrentRole ? auth.getCurrentRole() : null;
+            var code = String((r && r.roleCode) || '').toUpperCase();
+            return ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(code) !== -1;
+          },
           render: function (container) {
             var sec = byId('page-verification-section');
             if (sec) {

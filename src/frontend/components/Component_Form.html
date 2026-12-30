@@ -549,5 +549,124 @@
       createVerificationCellControl: createVerificationCellControl
     });
     global.setButtonLoading = setButtonLoading;
+
+    // Sistem ikon SVG ringan & tombol aksi berbasis ikon dengan tooltip (Poin 2 & 3).
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var ICON_PATHS = Object.freeze({
+      edit: ['M12 20h9', 'M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z'],
+      pencil: ['M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'],
+      verify: ['M9 12l2 2 4-4', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+      detail: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
+      fullscreen: ['M8 3H5a2 2 0 0 0-2 2v3', 'M21 8V5a2 2 0 0 0-2-2h-3', 'M3 16v3a2 2 0 0 0 2 2h3', 'M16 21h3a2 2 0 0 0 2-2v-3'],
+      'exit-fullscreen': ['M8 3v3a2 2 0 0 1-2 2H3', 'M21 8h-3a2 2 0 0 1-2-2V3', 'M3 16h3a2 2 0 0 1 2 2v3', 'M16 21v-3a2 2 0 0 1 2-2h3'],
+      refresh: ['M21 12a9 9 0 1 1-2.64-6.36', 'M21 3v6h-6'],
+      download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
+      export: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
+      print: ['M6 9V2h12v7', 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2', 'M6 14h12v8H6z'],
+      lock: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14v10H5z'],
+      unlock: ['M7 11V7a5 5 0 0 1 9.9-1', 'M5 11h14v10H5z'],
+      trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'],
+      delete: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'],
+      check: ['M20 6L9 17l-5-5'],
+      'check-all': ['M18 6L7 17l-5-5', 'M22 10l-7.5 7.5L13 16'],
+      bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.73 21a2 2 0 0 1-3.46 0'],
+      search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.35-4.35'],
+      external: ['M7 17L17 7', 'M7 7h10v10'],
+      clear: ['M18 6L6 18', 'M6 6l12 12'],
+      close: ['M18 6L6 18', 'M6 6l12 12']
+    });
+    var ICON_FALLBACK = Object.freeze({
+      edit: '✎',
+      pencil: '✎',
+      verify: '✓',
+      detail: '◉',
+      fullscreen: '⛶',
+      'exit-fullscreen': '⤡',
+      refresh: '↻',
+      download: '↓',
+      export: '↓',
+      print: '⎙',
+      lock: '🔒',
+      unlock: '🔓',
+      trash: '⌫',
+      delete: '⌫',
+      check: '✓',
+      'check-all': '✓✓',
+      bell: '!',
+      search: '⌕',
+      external: '↗',
+      clear: '×',
+      close: '×'
+    });
+
+    function createIcon(name, size) {
+      var d = global.document;
+      if (!d) return null;
+      var key = String(name || 'detail').toLowerCase();
+      var px = Number(size) || 15;
+      if (typeof d.createElementNS === 'function' && ICON_PATHS[key]) {
+        var svg = d.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', String(px));
+        svg.setAttribute('height', String(px));
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('class', 'ui-icon-svg');
+        var paths = ICON_PATHS[key];
+        for (var i = 0; i < paths.length; i++) {
+          var p = d.createElementNS(SVG_NS, 'path');
+          p.setAttribute('d', paths[i]);
+          svg.appendChild(p);
+        }
+        return svg;
+      }
+      var sp = d.createElement('span');
+      sp.className = 'ui-icon-fallback';
+      sp.setAttribute('aria-hidden', 'true');
+      sp.textContent = ICON_FALLBACK[key] || '•';
+      return sp;
+    }
+
+    function createIconButton(opts) {
+      var cfg = opts || {};
+      var d = global.document;
+      var btn = d.createElement('button');
+      btn.type = cfg.type || 'button';
+      if (cfg.id) btn.id = cfg.id;
+      var variant = cfg.variant ? (' ui-icon-btn--' + cfg.variant) : ' ui-icon-btn--outline';
+      var extra = cfg.className ? (' ' + cfg.className) : '';
+      btn.className = 'ui-icon-btn' + variant + extra;
+      var label = String(cfg.label || cfg.tooltip || cfg.icon || 'Aksi');
+      var tip = String(cfg.tooltip || label);
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('data-tooltip', tip);
+      btn.title = tip;
+      if (cfg.tooltipPos === 'bottom') {
+        btn.setAttribute('data-tooltip-pos', 'bottom');
+      }
+      if (cfg.tooltipAlign === 'right') {
+        btn.setAttribute('data-tooltip-align', 'right');
+      }
+      if (cfg.disabled) btn.disabled = true;
+      var iconEl = createIcon(cfg.icon, cfg.size || 15);
+      if (iconEl) btn.appendChild(iconEl);
+      var sr = d.createElement('span');
+      sr.className = 'sr-only';
+      sr.textContent = label;
+      btn.appendChild(sr);
+      if (typeof cfg.onClick === 'function') {
+        btn.addEventListener('click', cfg.onClick);
+      }
+      return btn;
+    }
+
+    global.MukesraIcons = Object.freeze({
+      createIcon: createIcon,
+      createIconButton: createIconButton
+    });
   })(typeof window !== 'undefined' ? window : this);
 </script>

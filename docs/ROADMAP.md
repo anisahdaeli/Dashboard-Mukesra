@@ -131,24 +131,24 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **8.4** | Analisis lintas periode **`[COMPLETED]`** | `Period_Analytics.gs`, tab `Riwayat Periode` Detail 360°, `docs/BUKU_SAKU_PERIODE.md` | Bedakan *Posisi Akhir*, *Pegawai Unik*, & *Aktivitas Verifikasi*; filter `Semua`/`Bulan`/`T1–T4`/`S1–S2`/`Tahun`/`Rentang Kustom` lintas tahun; endpoint publik agregat non-PII; Buku Saku pengguna (`PASS`) |
 
 ### Fase 9 — Dashboard & Reporting (5 Modul)
-**Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Status**: **`IMPLEMENTED` (`5/5`, 30 Des 2026; `283/283` mock `PASS`, flatten `89` file; menunggu uji manual DEV & `clasp push`)**. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* tetap nonaktif menunggu `OPEN-05-SLA`.
+**Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Status**: **`COMPLETED` (`5/5`, 30 Des 2026; `283/283` mock `PASS`, commit `089455d`, pushed GitHub & GAS DEV `89` file)**. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* tetap nonaktif menunggu `OPEN-05-SLA`.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **9.1** | KPI & perhitungan statistik **`[IMPLEMENTED]`** | `Dashboard_Metrics.gs`, `Dashboard_Aggregation.gs`, cache terversi `DB_Repository.gs` | Agregasi terpadu (basis baris layanan/pegawai), invalidasi otomatis via `data_version`, SLA feature-flagged `OPEN-05-SLA` (`PASS` mock) |
-| **9.2** | Dashboard utama **`[IMPLEMENTED]`** | `Dashboard_Service.gs`, `Page_Dashboard.html`, `Styles_Dashboard.html`, `Script_App.html` | Tata letak kompak 3 baris (KPI 5 kolom sejajar, grafik 2 kolom 65%/35% collapsible, tab + aksi 1 baris) (`PASS` mock) |
-| **9.3** | Grafik progres & analisis tim **`[IMPLEMENTED]`** | `Script_Dashboard.html` | Stacked bar 6 tim (4 status aktual + `Perlu Perbaikan`), perbandingan 3 layanan, tren bulanan, & tabel peringkat tim (`PASS` mock) |
-| **9.4** | Filter periode & drill-down **`[IMPLEMENTED]`** | `Component_Navbar.html`, `Component_Table.html`, `Script_App.html`, `App_Router.gs` | `<optgroup>` + dialog `Rentang Kustom...` 1 baris Navbar, drill-down lintas 3 tab + badge & auto-switch, reset `Bersihkan Filter` (`PASS` mock) |
-| **9.5** | Export & laporan **`[IMPLEMENTED]`** | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | CSV UTF-8 BOM anti formula injection + cetak/PDF ber-kop + redaksi kolom RBAC Verifikator + `AUDIT_LOG` `EXPORT` (`PASS` mock) |
+| **9.1** | KPI & perhitungan statistik **`[COMPLETED]`** | `Dashboard_Metrics.gs`, `Dashboard_Aggregation.gs`, cache terversi `DB_Repository.gs` | Agregasi terpadu (basis baris layanan/pegawai), invalidasi otomatis via `data_version`, SLA feature-flagged `OPEN-05-SLA` (`PASS`) |
+| **9.2** | Dashboard utama **`[COMPLETED]`** | `Dashboard_Service.gs`, `Page_Dashboard.html`, `Styles_Dashboard.html`, `Script_App.html` | Tata letak kompak 3 baris (KPI 5 kolom sejajar, grafik 2 kolom 65%/35% collapsible, tab + aksi 1 baris) (`PASS`) |
+| **9.3** | Grafik progres & analisis tim **`[COMPLETED]`** | `Script_Dashboard.html` | Stacked bar 6 tim (4 status aktual + `Perlu Perbaikan`), perbandingan 3 layanan, tren bulanan, & tabel peringkat tim (`PASS`) |
+| **9.4** | Filter periode & drill-down **`[COMPLETED]`** | `Component_Navbar.html`, `Component_Table.html`, `Script_App.html`, `App_Router.gs` | `<optgroup>` + dialog `Rentang Kustom...` 1 baris Navbar, drill-down lintas 3 tab + badge & auto-switch, reset `Bersihkan Filter` (`PASS`) |
+| **9.5** | Export & laporan **`[COMPLETED]`** | `Report_Service.gs`, `Report_Generator.gs`, `Export_Service.gs`, `Page_Reports.html`, `Script_Reports.html` | CSV UTF-8 BOM anti formula injection + cetak/PDF ber-kop + redaksi kolom RBAC Verifikator + `AUDIT_LOG` `EXPORT` (`PASS`) |
 
 ### Fase 10 — Notification & Audit (3 Modul)
-**Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status Blocker**: Bebas blocker.
+**Tujuan**: Pemantauan aktivitas menyeluruh dan pemberitahuan internal in-app (`OPEN-08` email bersifat opsional lanjutan). **Agent Utama**: `13`, `14`. **Status**: **`IMPLEMENTED` (`3/3`, 30 Des 2026; `287/287` mock `PASS`, flatten `98` file; menunggu uji manual DEV & `clasp push`)**.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **10.1** | Notifikasi internal | `Notification_Service.gs`, `Page_Notifications.html`, `Script_Notifications.html` | Event data baru, permintaan verifikasi, perbaikan, finalisasi, tutup periode + mark read |
-| **10.2** | Audit log & riwayat perubahan | `Audit_Service.gs`, `Audit_Logger.gs`, `Page_Audit.html`, `Script_Audit.html` | Log append-only tampil, terfilter, tidak dapat diubah pengguna |
-| **10.3** | Pengingat & monitoring aktivitas | `Notification_Trigger.gs` | Trigger berkala dokumen belum lengkap (email opsional `[OPEN-08]`) |
+| **10.1** | Notifikasi internal **`[IMPLEMENTED]`** | `Notification_Service.gs`, `Page_Notifications.html`, `Script_Notifications.html`, `Styles_Notifications.html` | Event revisi/verifikasi/dokumen/kunci/periode/import/keamanan, anti-duplikasi, isolasi 6 tim, badge unread Navbar, mark read/all, deep-link (`PASS` mock) |
+| **10.2** | Audit log & riwayat perubahan **`[IMPLEMENTED]`** | `Audit_Service.gs`, `Audit_Logger.gs`, `Page_Audit.html`, `Script_Audit.html` | Log append-only terfilter, redaksi sensitif/URL Drive, modal diff `Nilai Lama → Nilai Baru`, export CSV UTF-8 BOM khusus Admin tercatat `EXPORT_AUDIT_LOG`, sinkron `Detail 360°` (`PASS` mock) |
+| **10.3** | Pengingat & monitoring aktivitas **`[IMPLEMENTED]`** | `Notification_Trigger.gs` + sub-tab `Pengingat & Monitoring` | Pengingat faktual (*Single Source of Truth* KPI), `OPEN-05-SLA` nonaktif, monitoring hari ini/7 hari, digest opsional idempotent tanpa email/auto-trigger (`PASS` mock) |
 
 ### Fase 11 — Testing & Deployment (8 Modul)
 **Tujuan**: Memvalidasi kualitas menyeluruh dan merilis ke produksi. **Agent Utama**: `15`, `16`, `17`.

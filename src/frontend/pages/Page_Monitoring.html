@@ -1,0 +1,104 @@
+<!--
+  Page_Monitoring.html — Halaman Pusat Monitoring Kinerja (khusus Tim Verifikator, Poin 5 & 7).
+  Berisi:
+  1. 3 Kartu Ringkasan (Perlu Perbaikan, Status Periode Aktif, Aktivitas Hari Ini / 7 Hari Tim Anda)
+  2. Riwayat Log Kinerja Tim (pencarian, filter, pagination, Bersihkan Filter)
+  Zero hex literals, zero .innerHTML.
+-->
+<section id="monitoring-page-root" class="notif-page" aria-label="Pusat Monitoring Kinerja" hidden>
+  <div id="monitoring-header-card" class="ui-card">
+    <div class="ui-card__body notif-header-card">
+      <div>
+        <h3 class="ui-card__title" style="margin: 0 0 0.25rem 0;">Pusat Monitoring Kinerja</h3>
+        <p id="monitoring-header-subtitle" class="ui-card__subtitle" style="margin: 0;">
+          Ringkasan kinerja dan riwayat aktivitas khusus tim Anda.
+        </p>
+      </div>
+      <div class="notif-header-actions">
+        <button type="button" id="monitoring-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" data-tooltip-align="right" title="Muat Ulang Data">↻</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="monitoring-sla-banner" class="ui-banner ui-banner--info">
+    Status SLA (OPEN-05-SLA): Belum dikonfigurasi (menunggu keputusan OPEN-05-SLA).
+  </div>
+
+  <div id="monitoring-summary-status"></div>
+
+  <!-- 3 Kartu Ringkasan Kinerja -->
+  <div id="monitoring-summary-grid" class="monitor-kpi-row"></div>
+
+  <!-- Riwayat Log Kinerja Tim (Poin 5) -->
+  <div id="monitoring-log-card" class="ui-card">
+    <div class="ui-card__header">
+      <div>
+        <h4 class="ui-card__title" style="margin: 0;">Riwayat Log Kinerja Tim</h4>
+        <p class="ui-card__subtitle" style="margin: 0;">
+          Jejak data yang diubah, waktu (WIB), pelaku verifikasi, dan ringkasan perubahan status tim Anda.
+        </p>
+      </div>
+    </div>
+    <div class="ui-card__body">
+      <div class="audit-filter-bar" style="margin-bottom: 0.75rem;">
+        <div class="ui-field">
+          <label class="ui-label" for="mon-log-search">Cari Cepat</label>
+          <input type="search" id="mon-log-search" class="ui-input" placeholder="Nama, NIP, ID, aktor, catatan...">
+        </div>
+        <div class="ui-field">
+          <label class="ui-label" for="mon-log-process">Jenis Layanan</label>
+          <select id="mon-log-process" class="ui-select">
+            <option value="ALL">Semua Layanan</option>
+            <option value="PENSIUN">Master Pensiun</option>
+            <option value="MUTASI">Master Mutasi</option>
+            <option value="KP">Master KP</option>
+          </select>
+        </div>
+        <div class="ui-field">
+          <label class="ui-label" for="mon-log-action">Aktivitas</label>
+          <select id="mon-log-action" class="ui-select">
+            <option value="ALL">Semua Aktivitas</option>
+            <option value="VERIFY_UPDATE">Simpan Verifikasi</option>
+            <option value="REQUEST_REVISION">Minta Perbaikan</option>
+            <option value="RESUBMIT_VERIFICATION">Ajukan Ulang</option>
+            <option value="UPLOAD_DOCUMENT">Unggah Dokumen</option>
+            <option value="REGISTER_DOCUMENT_LINK">Tautkan Dokumen</option>
+            <option value="REPLACE_DOCUMENT">Ganti Dokumen</option>
+            <option value="FINALIZE_RECORD">Kunci Data (Final)</option>
+            <option value="REOPEN_RECORD">Buka Kunci Data</option>
+          </select>
+        </div>
+        <div class="ui-field">
+          <label class="ui-label" for="mon-log-date-from">Dari Tanggal</label>
+          <input type="date" id="mon-log-date-from" class="ui-input">
+        </div>
+        <div class="ui-field">
+          <label class="ui-label" for="mon-log-date-to">Sampai Tanggal</label>
+          <input type="date" id="mon-log-date-to" class="ui-input">
+        </div>
+        <div class="audit-filter-actions">
+          <button type="button" id="mon-log-btn-apply" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+          <button type="button" id="mon-log-btn-clear" class="ui-btn ui-btn--ghost ui-btn--sm" disabled>Bersihkan Filter</button>
+        </div>
+      </div>
+
+      <div id="mon-log-status-host"></div>
+      <div class="audit-table-wrap">
+        <table class="audit-table" aria-label="Riwayat Log Kinerja Tim">
+          <thead>
+            <tr>
+              <th>Waktu (WIB)</th>
+              <th>Data Pegawai &amp; Layanan</th>
+              <th>Oleh Siapa</th>
+              <th>Aktivitas</th>
+              <th>Perubahan &amp; Catatan</th>
+            </tr>
+          </thead>
+          <tbody id="mon-log-tbody"></tbody>
+        </table>
+      </div>
+      <p id="mon-log-footer" class="audit-append-only-note">Menampilkan 0 entri log kinerja tim.</p>
+      <div id="mon-log-pagination-host" class="audit-pagination-wrap"></div>
+    </div>
+  </div>
+</section>

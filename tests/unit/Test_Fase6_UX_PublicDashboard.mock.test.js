@@ -327,10 +327,10 @@ const flush = () => new Promise((r) => setTimeout(r, 15));
 
 test('T1: Compact freeze columns (NIP & NAMA), ellipsis/tooltip, and freeze toggle work', () => {
   const css = read('src/frontend/styles/Styles_Table.html');
-  assert.match(css, /\.ui-table__col--sticky-no[\s\S]*width:\s*2\.65rem/);
-  assert.match(css, /\.ui-table__col--sticky-nip[\s\S]*width:\s*9\.75rem/);
+  assert.match(css, /\.ui-table__col--sticky-no[\s\S]*width:\s*3rem/);
+  assert.match(css, /\.ui-table__col--sticky-nip[\s\S]*width:\s*11\.5rem/);
   assert.match(css, /\.ui-table__col--sticky-nip[\s\S]*text-overflow:\s*ellipsis/);
-  assert.match(css, /\.ui-table__col--sticky-nama[\s\S]*width:\s*9\.5rem/);
+  assert.match(css, /\.ui-table__col--sticky-nama[\s\S]*width:\s*11rem/);
   assert.match(css, /\.ui-table--unfrozen/);
   assert.match(css, /\.ui-table--public-no-nip/);
   assert.equal(findHexTokens(css).length, 0);

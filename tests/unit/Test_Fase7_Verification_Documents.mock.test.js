@@ -825,9 +825,9 @@ test('7.15: Table sync partial merge, 4 status labels & dynamic descriptions, no
   // 2. Uniform fixed width for all 6 team columns
   const cssHtml = read('src/frontend/styles/Styles_Verification.html');
   assert.match(cssHtml, /\.ui-table\s+th\.ui-table__col--team,\s*\.ui-table\s+td\.ui-table__col--team/);
-  assert.match(cssHtml, /width:\s*152px/);
-  assert.match(cssHtml, /min-width:\s*152px/);
-  assert.match(cssHtml, /max-width:\s*152px/);
+  assert.match(cssHtml, /width:\s*168px/);
+  assert.match(cssHtml, /min-width:\s*168px/);
+  assert.match(cssHtml, /max-width:\s*168px/);
 
   // 3. Script_App uses sortBy: 'record_id' so onSaved never flips page 1 sort order to 'nip'
   const appHtml = read('src/frontend/scripts/Script_App.html');
@@ -1190,7 +1190,7 @@ test('7.18: Soft team highlight CSS, Bersihkan Filter across tables, & Import co
   assert.match(verifCss, /\.ui-table th\.ui-table__col--team-active[\s\S]*?var\(--color-border-strong\)/);
   assert.match(verifCss, /\.ui-team-th__you[\s\S]*?var\(--color-surface-hover\)/);
   assert.match(verifCss, /\.ui-team-th__you[\s\S]*?var\(--color-neutral-text\)/);
-  assert.match(verifCss, /width:\s*152px/);
+  assert.match(verifCss, /width:\s*168px/);
 
   // 2. Bersihkan Filter exists in Page_Verification, Page_Pegawai, and Page_Import
   assert.match(read('src/frontend/pages/Page_Verification.html'), /id="verif-queue-btn-clear-filter"[^>]*>Bersihkan Filter<\/button>/);

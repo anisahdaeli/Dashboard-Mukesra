@@ -81,6 +81,26 @@ function finalizeProcessRecord_(payload, session) {
       'Finalisasi & penguncian data (' + progress.completedCount + '/' + progress.totalTeams + ' tim selesai).'
     );
 
+    var lockOpts = { eventType: 'RECORD_LOCKED', periodId: rec.period_id || '' };
+    createVerificationNotificationBestEffort_(
+      'TIM_MUKESRA',
+      '',
+      'Data Dikunci (FINAL): ' + rec.record_id,
+      'Record ' + rec.record_id + ' (' + (rec.nama || '-') + ') telah difinalisasi oleh ' + actorUsername + '.',
+      rec.record_id,
+      parentInfo.processType,
+      lockOpts
+    );
+    createVerificationNotificationBestEffort_(
+      'ADMIN',
+      '',
+      'Data Dikunci (FINAL): ' + rec.record_id,
+      'Record ' + rec.record_id + ' (' + (rec.nama || '-') + ') telah difinalisasi oleh ' + actorUsername + '.',
+      rec.record_id,
+      parentInfo.processType,
+      lockOpts
+    );
+
     return { record: updated, recordProgress: progress };
   });
 }
@@ -123,7 +143,8 @@ function requestReopenProcessRecord_(payload, session) {
     'Permintaan Buka Kunci Record ' + parentInfo.record.record_id,
     'Alasan: ' + reason,
     parentInfo.record.record_id,
-    parentInfo.processType
+    parentInfo.processType,
+    { eventType: 'RECORD_REOPENED', periodId: parentInfo.record.period_id || '' }
   );
 
   return { notificationCreated: notified, recordId: parentInfo.record.record_id };
@@ -190,6 +211,16 @@ function reopenProcessRecord_(payload, session) {
       { record_status: updated.record_status, reopen_reason: reason },
       session,
       reason
+    );
+
+    createVerificationNotificationBestEffort_(
+      'TIM_MUKESRA',
+      '',
+      'Kunci Dibuka Kembali: ' + rec.record_id,
+      'Record ' + rec.record_id + ' dibuka kembali oleh ' + actorUsername + '. Alasan: ' + reason,
+      rec.record_id,
+      parentInfo.processType,
+      { eventType: 'RECORD_REOPENED', periodId: rec.period_id || '' }
     );
 
     return { record: updated };

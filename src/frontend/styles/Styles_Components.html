@@ -596,4 +596,180 @@
     font-weight: var(--font-weight-medium);
     color: var(--color-secondary);
   }
+
+  /* =========================================================================
+   * Sistem Tombol Ikon Seragam & Tooltip Hover CSS (Poin 2)
+   * Zero hex literals — seluruh warna dari Styles_Theme.html
+   * ========================================================================= */
+  .ui-icon-svg {
+    display: inline-block;
+    flex-shrink: 0;
+    vertical-align: middle;
+    pointer-events: none;
+  }
+
+  .ui-icon-fallback {
+    display: inline-block;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .ui-btn-icon-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .ui-icon-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    min-width: 2rem;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  .ui-icon-btn--sm {
+    width: 1.85rem;
+    height: 1.85rem;
+    min-width: 1.85rem;
+  }
+
+  .ui-icon-btn:hover:not(:disabled) {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-border-strong);
+    color: var(--color-primary);
+  }
+
+  .ui-icon-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .ui-icon-btn:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .ui-icon-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .ui-icon-btn--primary {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--primary:hover:not(:disabled) {
+    background-color: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--secondary {
+    background-color: var(--color-secondary-subtle);
+    border-color: var(--color-secondary);
+    color: var(--color-secondary);
+  }
+
+  .ui-icon-btn--secondary:hover:not(:disabled) {
+    background-color: var(--color-secondary);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--success {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
+  }
+
+  .ui-icon-btn--success:hover:not(:disabled) {
+    background-color: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--warning {
+    background-color: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
+  }
+
+  .ui-icon-btn--warning:hover:not(:disabled) {
+    background-color: var(--color-warning);
+    border-color: var(--color-warning);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--danger {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger-text);
+  }
+
+  .ui-icon-btn--danger:hover:not(:disabled) {
+    background-color: var(--color-danger);
+    border-color: var(--color-danger);
+    color: var(--color-text-inverse);
+  }
+
+  .ui-icon-btn--ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--color-text-muted);
+  }
+
+  .ui-icon-btn--ghost:hover:not(:disabled) {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-border-subtle);
+    color: var(--color-primary);
+  }
+
+  /* Tooltip instan saat hover / focus */
+  [data-tooltip] {
+    position: relative;
+  }
+
+  [data-tooltip]:hover::after,
+  [data-tooltip]:focus-visible::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-primary);
+    color: var(--color-text-inverse);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.25;
+    white-space: nowrap;
+    box-shadow: var(--shadow-md);
+    pointer-events: none;
+    z-index: var(--z-toast);
+  }
+
+  [data-tooltip][data-tooltip-pos="bottom"]:hover::after,
+  [data-tooltip][data-tooltip-pos="bottom"]:focus-visible::after {
+    bottom: auto;
+    top: calc(100% + 6px);
+  }
+
+  [data-tooltip][data-tooltip-align="right"]:hover::after,
+  [data-tooltip][data-tooltip-align="right"]:focus-visible::after {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
 </style>

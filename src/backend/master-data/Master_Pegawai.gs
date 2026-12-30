@@ -565,7 +565,68 @@ function handleGetPegawaiDetail_(context) {
   var kpList = joinHelper(kpRows, APP_PROCESS_TYPES.KP);
 
   var roleCode = (context.session && context.session.roleCode) || '';
+  var actorTeam = String((context.session && context.session.teamCode) || (typeof getTeamCodeForRole === 'function' ? getTeamCodeForRole(roleCode) : '') || '').toUpperCase();
+  var isVerifier = typeof isVerifierRole === 'function' ? isVerifierRole(roleCode) : (String(roleCode).toUpperCase().indexOf('VERIFIKATOR_') === 0);
   var canManageMaster = evaluateRoleAccess(roleCode, 'MASTER_PEGAWAI', 'UPDATE').allowed;
+
+  // Sinkronisasi riwayat perubahan Detail Pegawai 360° dengan AUDIT_LOG (ter-sanitasi & hormati isolasi tim).
+  var auditHistory = [];
+  try {
+    var recIdSet = {};
+    pensiunRows.concat(mutasiRows, kpRows).forEach(function (r) {
+      if (r && r.record_id) recIdSet[String(r.record_id)] = true;
+    });
+    var verRowsForPeg = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: false });
+    var verIdToTeam = {};
+    for (var vi = 0; vi < verRowsForPeg.length; vi++) {
+      var vr = verRowsForPeg[vi];
+      if (vr && vr.record_id && recIdSet[String(vr.record_id)]) {
+        verIdToTeam[String(vr.verification_id)] = String(vr.team_code || '').toUpperCase();
+      }
+    }
+    var rawLogs = dbFindAll(APP_SHEET_NAMES.AUDIT_LOG, { useCache: false });
+    for (var li = 0; li < rawLogs.length; li++) {
+      var lr = rawLogs[li];
+      if (!lr) continue;
+      var lNip = String(lr.nip || '').trim();
+      var lEid = String(lr.entity_id || '').trim();
+      var matchesPeg = (targetNip && lNip === targetNip)
+        || (pegawai && lEid === String(pegawai.pegawai_id))
+        || Object.prototype.hasOwnProperty.call(recIdSet, lEid)
+        || Object.prototype.hasOwnProperty.call(verIdToTeam, lEid);
+      if (!matchesPeg) continue;
+      var lTeam = verIdToTeam[lEid] || String(lr.field_name || '').toUpperCase();
+      var diffList = (typeof buildAuditDiffItems_ === 'function')
+        ? buildAuditDiffItems_(lr.old_value, lr.new_value, lr.field_name)
+        : [];
+      var hideInternalNote = isVerifier && actorTeam && lTeam
+        && ['BMNP', 'INSPEKTORAT', 'BPK', 'PUSDATIN', 'BKPUK', 'BAGIAN_GAJI'].indexOf(lTeam) !== -1
+        && lTeam !== actorTeam;
+      auditHistory.push({
+        auditId: String(lr.audit_id || ''),
+        timestamp: String(lr.timestamp || ''),
+        actorUsername: String(lr.actor_username || '-'),
+        actorRole: String(lr.actor_role || ''),
+        actionType: String(lr.action_type || ''),
+        actionLabel: (typeof getAuditActionLabel_ === 'function') ? getAuditActionLabel_(lr.action_type) : String(lr.action_type || ''),
+        processType: String(lr.process_type || ''),
+        periodId: String(lr.period_id || ''),
+        teamCode: ['BMNP', 'INSPEKTORAT', 'BPK', 'PUSDATIN', 'BKPUK', 'BAGIAN_GAJI'].indexOf(lTeam) !== -1 ? lTeam : '',
+        summaryChange: hideInternalNote
+          ? 'Perubahan status verifikasi tim lain (catatan internal disembunyikan).'
+          : ((typeof buildAuditSummaryLine_ === 'function') ? buildAuditSummaryLine_(diffList, lr.reason) : String(lr.reason || '—')),
+        reason: hideInternalNote ? '' : ((typeof redactSensitiveAuditString_ === 'function') ? redactSensitiveAuditString_(lr.reason || '') : String(lr.reason || ''))
+      });
+    }
+    auditHistory.sort(function (a, b) {
+      return String(b.timestamp || '').localeCompare(String(a.timestamp || ''));
+    });
+    if (auditHistory.length > 30) {
+      auditHistory = auditHistory.slice(0, 30);
+    }
+  } catch (audErr) {
+    auditHistory = [];
+  }
 
   return createApiSuccessResponse(
     {
@@ -585,6 +646,7 @@ function handleGetPegawaiDetail_(context) {
       periodMatrix: (typeof buildEmployeePeriodHistoryMatrix_ === 'function' && targetNip)
         ? buildEmployeePeriodHistoryMatrix_(targetNip)
         : [],
+      auditHistory: auditHistory,
       provisional: {
         kp: { isProvisional: true, openDecision: 'OPEN-02' }
       },

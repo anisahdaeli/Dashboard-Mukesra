@@ -114,6 +114,7 @@
     var PERIOD_SWITCHER_VISIBLE_PAGES = Object.freeze({
       dashboard: true,
       reports: true,
+      'team-monitoring': true,
       pensiun: true,
       mutasi: true,
       kp: true
@@ -274,6 +275,10 @@
             page: q.page,
             pageSize: q.pageSize
           } : null, true, { silent: true }).then(function () {
+            if (global.MukesraNotifications && typeof global.MukesraNotifications.refreshUnreadBadge === 'function'
+              && global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated()) {
+              global.MukesraNotifications.refreshUnreadBadge();
+            }
             showSyncStatusBadge_('Data diperbarui');
             return { updated: true, dataVersion: serverVer };
           });
@@ -1205,12 +1210,40 @@
       });
       tabsRight.appendChild(periodAnBtn);
 
+      var fsDashBtn = d.createElement('button');
+      fsDashBtn.type = 'button';
+      fsDashBtn.id = 'dash-btn-fullscreen';
+      fsDashBtn.className = 'ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline';
+      fsDashBtn.setAttribute('data-fullscreen-toggle', 'true');
+      fsDashBtn.setAttribute('aria-label', 'Perbesar Area Kerja');
+      fsDashBtn.setAttribute('data-tooltip', 'Perbesar Area Kerja');
+      fsDashBtn.setAttribute('data-tooltip-pos', 'bottom');
+      fsDashBtn.setAttribute('data-tooltip-align', 'right');
+      fsDashBtn.title = 'Perbesar Area Kerja';
+      if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+        var fDashIc = global.MukesraIcons.createIcon('fullscreen', 15);
+        if (fDashIc) fsDashBtn.appendChild(fDashIc);
+      } else {
+        fsDashBtn.textContent = '\u26F6';
+      }
+      fsDashBtn.addEventListener('click', function () { toggleWorkspaceFullscreen(); });
+      tabsRight.appendChild(fsDashBtn);
+
       var refreshBtn = d.createElement('button');
       refreshBtn.type = 'button';
       refreshBtn.id = 'dash-btn-refresh-tab';
-      refreshBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
-      refreshBtn.textContent = '\u21BB Muat Ulang Data';
+      refreshBtn.className = 'ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline';
+      refreshBtn.setAttribute('aria-label', 'Muat Ulang Data');
+      refreshBtn.setAttribute('data-tooltip', 'Muat Ulang Data');
+      refreshBtn.setAttribute('data-tooltip-pos', 'bottom');
+      refreshBtn.setAttribute('data-tooltip-align', 'right');
       refreshBtn.title = 'Muat ulang data terbaru langsung dari database';
+      if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+        var rDashIc = global.MukesraIcons.createIcon('refresh', 15);
+        if (rDashIc) refreshBtn.appendChild(rDashIc);
+      } else {
+        refreshBtn.textContent = '\u21BB';
+      }
       refreshBtn.addEventListener('click', function () {
         var doRefresh_ = function () {
           state.tabLoaded = {};
@@ -1221,7 +1254,7 @@
           });
         };
         if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
-          global.MukesraForm.withButtonLoading(refreshBtn, 'Memuat...', doRefresh_).catch(function () {});
+          global.MukesraForm.withButtonLoading(refreshBtn, '...', doRefresh_).catch(function () {});
         } else {
           doRefresh_();
         }
@@ -1426,6 +1459,19 @@
       if (global.MukesraReports && typeof global.MukesraReports.resetSessionState === 'function') {
         global.MukesraReports.resetSessionState();
       }
+      if (global.MukesraNotifications && typeof global.MukesraNotifications.resetSessionState === 'function') {
+        global.MukesraNotifications.resetSessionState();
+      }
+      if (global.MukesraMonitoring && typeof global.MukesraMonitoring.resetSessionState === 'function') {
+        global.MukesraMonitoring.resetSessionState();
+      }
+      if (global.MukesraAudit && typeof global.MukesraAudit.resetSessionState === 'function') {
+        global.MukesraAudit.resetSessionState();
+      }
+      toggleWorkspaceFullscreen(false);
+      if (global.MukesraNavbar && typeof global.MukesraNavbar.setUnreadNotifications === 'function') {
+        global.MukesraNavbar.setUnreadNotifications(0);
+      }
       state.activeDrillDown = null;
       state.tabCounts = {};
       state.lastDashboardSummary = null;
@@ -1459,6 +1505,9 @@
       }
       if (global.MukesraReports && typeof global.MukesraReports.onPeriodChanged === 'function') {
         global.MukesraReports.onPeriodChanged(state.selectedPeriodId);
+      }
+      if (global.MukesraMonitoring && typeof global.MukesraMonitoring.onPeriodChanged === 'function') {
+        global.MukesraMonitoring.onPeriodChanged(state.selectedPeriodId);
       }
       var pStatus = obj ? String(obj.periodStatus || '').toUpperCase() : 'AKTIF';
       var isLocked = pStatus === 'DITUTUP' || pStatus === 'ARSIP' || pStatus === 'DRAFT' || pStatus === 'TERDETEKSI';
@@ -1663,6 +1712,9 @@
       if (global.MukesraPeriod && typeof global.MukesraPeriod.loadPeriods === 'function') {
         global.MukesraPeriod.loadPeriods({ silent: true });
       }
+      if (global.MukesraNotifications && typeof global.MukesraNotifications.refreshUnreadBadge === 'function') {
+        global.MukesraNotifications.refreshUnreadBadge();
+      }
 
       var targetPage = state.bootstrap.initialPage || 'dashboard';
       if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
@@ -1674,6 +1726,48 @@
       }
       switchDashboardTab(state.activeDashTab, sessionChanged);
       startRealtimeSync_();
+    }
+
+    function isWorkspaceFullscreen() {
+      var shell = byId('app-shell');
+      return Boolean(shell && shell.classList && shell.classList.contains('app-shell--workspace-fullscreen'));
+    }
+
+    function toggleWorkspaceFullscreen(forceState) {
+      var shell = byId('app-shell');
+      var exitBtn = byId('workspace-exit-fullscreen-btn');
+      if (!shell) return false;
+      var cur = isWorkspaceFullscreen();
+      var next = typeof forceState === 'boolean' ? forceState : !cur;
+      if (shell.classList) {
+        if (next) shell.classList.add('app-shell--workspace-fullscreen');
+        else shell.classList.remove('app-shell--workspace-fullscreen');
+      } else {
+        var cls = String(shell.className || '').replace(/\bapp-shell--workspace-fullscreen\b/g, '').trim();
+        shell.className = next ? (cls ? (cls + ' app-shell--workspace-fullscreen') : 'app-shell--workspace-fullscreen') : cls;
+      }
+      if (exitBtn) exitBtn.hidden = !next;
+      var d = doc_();
+      if (d && typeof d.querySelectorAll === 'function') {
+        var toggles = d.querySelectorAll('[data-fullscreen-toggle="true"]');
+        var label = next ? 'Kembalikan Layar' : 'Perbesar Area Kerja';
+        var tip = next ? 'Kembalikan Layar (Esc)' : 'Perbesar Area Kerja';
+        for (var i = 0; i < toggles.length; i++) {
+          var tBtn = toggles[i];
+          tBtn.setAttribute('aria-label', label);
+          tBtn.setAttribute('data-tooltip', tip);
+          tBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+          tBtn.title = tip;
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+            while (tBtn.firstChild) tBtn.removeChild(tBtn.firstChild);
+            var ic = global.MukesraIcons.createIcon(next ? 'exit-fullscreen' : 'fullscreen', 15);
+            if (ic) tBtn.appendChild(ic);
+          } else {
+            tBtn.textContent = next ? '\u2921' : '\u26F6';
+          }
+        }
+      }
+      return next;
     }
 
     function init(bootstrapConfig) {
@@ -1696,6 +1790,25 @@
       if (global.MukesraVerification && typeof global.MukesraVerification.init === 'function') global.MukesraVerification.init();
       if (global.MukesraPeriod && typeof global.MukesraPeriod.init === 'function') global.MukesraPeriod.init();
       if (global.MukesraReports && typeof global.MukesraReports.init === 'function') global.MukesraReports.init();
+      if (global.MukesraNotifications && typeof global.MukesraNotifications.init === 'function') global.MukesraNotifications.init();
+      if (global.MukesraMonitoring && typeof global.MukesraMonitoring.init === 'function') global.MukesraMonitoring.init();
+      if (global.MukesraAudit && typeof global.MukesraAudit.init === 'function') global.MukesraAudit.init();
+
+      var exitFsBtn = byId('workspace-exit-fullscreen-btn');
+      if (exitFsBtn) {
+        exitFsBtn.addEventListener('click', function () { toggleWorkspaceFullscreen(false); });
+      }
+      var dFs = doc_();
+      if (dFs && typeof dFs.addEventListener === 'function') {
+        dFs.addEventListener('keydown', function (e) {
+          if (!e || e.key !== 'Escape' || !isWorkspaceFullscreen()) return;
+          var notifOpen = global.MukesraNotifications && typeof global.MukesraNotifications.isPopoverOpen === 'function' && global.MukesraNotifications.isPopoverOpen();
+          var verifOpen = byId('verif-modal-backdrop') && !byId('verif-modal-backdrop').hidden;
+          var pegOpen = byId('page-pegawai-detail-section') && !byId('page-pegawai-detail-section').hidden;
+          if (notifOpen || verifOpen || pegOpen) return;
+          toggleWorkspaceFullscreen(false);
+        });
+      }
 
       var cancelLoginBtn = byId('auth-cancel-login');
       if (cancelLoginBtn) cancelLoginBtn.addEventListener('click', closeLoginOverlay_);
@@ -1756,6 +1869,31 @@
       applySelectedPeriodContext: applySelectedPeriodContext_,
       applyDashboardDrillDown: applyDashboardDrillDown,
       clearAllDashDrillDownFilters: clearAllDashDrillDownFilters_,
+      toggleWorkspaceFullscreen: toggleWorkspaceFullscreen,
+      isWorkspaceFullscreen: isWorkspaceFullscreen,
+      openNotificationTarget: function (deepLink) {
+        var dl = (deepLink && typeof deepLink === 'object') ? deepLink : {};
+        var targetPage = String(dl.page || 'dashboard').toLowerCase();
+        if (targetPage === 'dashboard') {
+          if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
+            global.MukesraRouter.navigate('dashboard');
+          }
+          var proc = String(dl.processType || '').toUpperCase();
+          var tabKey = proc === 'MUTASI' ? 'mutasi' : (proc === 'KP' ? 'kp' : (proc === 'PENSIUN' ? 'pensiun' : state.activeDashTab));
+          if (dl.drillDown) {
+            return applyDashboardDrillDown(dl.drillDown);
+          }
+          switchDashboardTab(tabKey, false);
+          if (dl.recordId && state.dashTables[tabKey] && typeof state.dashTables[tabKey].setSearch === 'function') {
+            state.dashTables[tabKey].setSearch(String(dl.recordId));
+          }
+          return null;
+        }
+        if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
+          global.MukesraRouter.navigate(targetPage);
+        }
+        return null;
+      },
       getSelectedPeriodId: function () { return state.selectedPeriodId; },
       getDataVersion: function () { return state.displayedDataVersion; },
       openLoginOverlay: openLoginOverlay_,

@@ -807,6 +807,34 @@
         renderProcessHistoryCards_('pegawai-detail-mutasi-list', 'pegawai-detail-mutasi-count', hist.mutasi || [], 'Mutasi');
         renderProcessHistoryCards_('pegawai-detail-kp-list', 'pegawai-detail-kp-count', hist.kp || [], 'KP');
         renderEmployeePeriodMatrix_(detail.periodMatrix || []);
+        (function (auditItems) {
+          var host = byId('pegawai-detail-audit-history');
+          if (!host) return;
+          clearEl_(host);
+          if (!auditItems || auditItems.length === 0) {
+            var emptyAud = d.createElement('p');
+            emptyAud.className = 'period-inline-meta';
+            emptyAud.textContent = 'Belum ada riwayat perubahan Audit Log untuk pegawai ini.';
+            host.appendChild(emptyAud);
+            return;
+          }
+          var ul = d.createElement('ul');
+          ul.style.margin = '0';
+          ul.style.paddingLeft = '1.1rem';
+          auditItems.slice(0, 15).forEach(function (ev) {
+            var li = d.createElement('li');
+            li.style.marginBottom = '0.35rem';
+            var strong = d.createElement('strong');
+            strong.textContent = (ev.timestamp || '-') + ' · ' + (ev.actionLabel || ev.actionType || '-') + ' (' + (ev.actorUsername || '-') + ')';
+            var txt = d.createElement('div');
+            txt.className = 'period-inline-meta';
+            txt.textContent = ev.summaryChange || ev.reason || '—';
+            li.appendChild(strong);
+            li.appendChild(txt);
+            ul.appendChild(li);
+          });
+          host.appendChild(ul);
+        })(detail.auditHistory || []);
         return detail;
       }).catch(function (err) {
         if (content) content.hidden = true;

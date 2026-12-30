@@ -298,3 +298,18 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
   - `Report_Service.gs` — registrasi route `generateReport` dan `exportFilteredData` (keduanya wajib autentikasi).
 - **Cache Metrik Terversi (`DB_Repository.gs`)**: `dbReadVersionedMetricsCache()` dan `dbWriteVersionedMetricsCache()` mengikat kunci cache pada `getGlobalDataVersion_()` sehingga otomatis terinvalidasi O(1) setiap kali ada mutasi data atau perubahan `Periode Kerja Aktif`.
 - **Isolasi Runtime**: Seluruh file `src/backend/dashboard/*.gs` dan `src/backend/reports/*.gs` **100% bebas** akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, dan `LockService`.
+
+---
+
+## Arsitektur Fase 10 — Notification Center, Append-Only Audit, & Factual Monitoring (`IMPLEMENTED`, 2026-12-30)
+
+- **Lapisan Notifikasi (`src/backend/notifications/`)**:
+  - `Notification_Service.gs` — pusat notifikasi in-app (`createSystemNotification_`, `dispatchRoleNotifications_`), anti-duplikasi jendela waktu WIB (10 menit default), isolasi RBAC lintas 6 tim verifikator (`isNotificationVisibleToSession_`), deep-link builder, serta perlindungan IDOR pada `markNotificationRead`.
+  - `Notification_Trigger.gs` — pengingat faktual & monitoring aktivitas (`computeFactualRemindersAndActivityMonitoring_`) yang menggunakan kembali `computeUnifiedDashboardMetrics_()` (*Single Source of Truth* dengan Dashboard Utama), `OPEN-05-SLA` nonaktif default, serta fungsi opsional idempotent `runDailyReminderDigestOptional()` tanpa mengirim email atau memasang trigger otomatis.
+  - Pemicu best-effort dipasang di `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, `Period_Service.gs`, `Import_Service.gs`, dan `Auth_Service.gs` (`SECURITY_ALERT` saat akun `LOCKED`).
+- **Lapisan Audit (`src/backend/audit/`)**:
+  - `Audit_Logger.gs` — helper append-only `writeSystemAuditLog_()`, redaksi otomatis field sensitif & URL Google Drive mentah, kamus label Bahasa Indonesia, dan `buildAuditDiffItems_()` untuk tampilan `Nilai Lama → Nilai Baru`.
+  - `Audit_Service.gs` — route read-only `getAuditLogs`, `getAuditLogDetail`, serta `exportAuditLogs` (CSV UTF-8 BOM anti formula injection khusus `SUPER_ADMIN`/`ADMIN`, otomatis mencatat `EXPORT_AUDIT_LOG` ke `AUDIT_LOG`). Tidak ada route edit/hapus `AUDIT_LOG`.
+- **Sinkronisasi Detail Pegawai 360°**: `Master_Pegawai.gs` mengembalikan `auditHistory[]` yang tersinkron langsung dengan `AUDIT_LOG` sambil menyembunyikan catatan internal tim lain dari `VERIFIKATOR_*`.
+- **Pola Mount SPA Aman**: `Script_Notifications.html` & `Script_Audit.html` menggunakan pola `mountInto_` / `restoreToHome_` di dalam `#router-module-view` dengan listener `MukesraRouter.onRouteChange` agar DOM tidak bocor antar halaman.
+- **Isolasi Runtime**: Seluruh file `src/backend/notifications/*.gs` dan `src/backend/audit/*.gs` **100% bebas** akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, `LockService`, `MailApp`, `GmailApp`, dan `ScriptApp`.

@@ -368,17 +368,32 @@ function getAllowedMenusForRole(roleCode, options) {
     }
 
     if (matchedScope !== null) {
-      allowedMenus.push({
-        menuId: menu.menuId,
-        page: menu.page,
-        group: menu.group,
-        label: menu.label,
-        scope: matchedScope,
-        readOnly: matchedScope === RBAC_SCOPES.READ_ONLY,
-        sortOrder: menu.sortOrder,
-        isProvisional: menu.isProvisional,
-        openDecision: menu.openDecision
-      });
+      var isVerifRole = isVerifierRole(roleCode);
+      if (isVerifRole && menu.menuId === 'verification') {
+        allowedMenus.push({
+          menuId: 'team-monitoring',
+          page: 'team-monitoring',
+          group: 'VERIFIKASI',
+          label: 'Pusat Monitoring Kinerja',
+          scope: matchedScope,
+          readOnly: false,
+          sortOrder: menu.sortOrder,
+          isProvisional: false,
+          openDecision: null
+        });
+      } else {
+        allowedMenus.push({
+          menuId: menu.menuId,
+          page: menu.page,
+          group: menu.group,
+          label: menu.label,
+          scope: matchedScope,
+          readOnly: matchedScope === RBAC_SCOPES.READ_ONLY,
+          sortOrder: menu.sortOrder,
+          isProvisional: menu.isProvisional,
+          openDecision: menu.openDecision
+        });
+      }
     }
   }
 

@@ -156,14 +156,74 @@
     overflow: hidden;
   }
 
-  /* Lebar kolom seragam untuk seluruh 6 tim verifikator */
+  /* Lebar kolom seragam untuk seluruh 6 tim verifikator (muat badge + ikon pensil tanpa terpotong) */
   .ui-table th.ui-table__col--team,
   .ui-table td.ui-table__col--team {
-    width: 152px;
-    min-width: 152px;
-    max-width: 152px;
+    width: 168px;
+    min-width: 168px;
+    max-width: 168px;
     box-sizing: border-box;
     overflow: hidden;
+  }
+
+  .verif-cell-edit-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--color-text-subtle);
+    opacity: 0.72;
+    font-size: var(--font-size-xs);
+    line-height: 1;
+    transition: color var(--transition-fast), opacity var(--transition-fast);
+  }
+
+  .verif-cell-btn:hover .verif-cell-edit-icon,
+  .verif-cell-btn:focus-visible .verif-cell-edit-icon {
+    color: var(--color-primary);
+    opacity: 1;
+  }
+
+  .verif-cell-btn--readonly .verif-cell-edit-icon {
+    opacity: 0.35;
+  }
+
+  /* Lebar kolom eksplisit antrean Verifikasi Dokumen agar tidak tumpang tindih saat scroll */
+  .verif-queue-table th:nth-child(4),
+  .verif-queue-table td:nth-child(4) {
+    min-width: 6rem;
+    white-space: nowrap;
+  }
+
+  .verif-queue-table th:nth-child(5),
+  .verif-queue-table td:nth-child(5) {
+    min-width: 14rem;
+  }
+
+  .verif-queue-table th:nth-child(6),
+  .verif-queue-table td:nth-child(6) {
+    min-width: 7rem;
+    white-space: nowrap;
+  }
+
+  .verif-queue-table th:nth-child(7),
+  .verif-queue-table td:nth-child(7) {
+    min-width: 8.5rem;
+    white-space: nowrap;
+  }
+
+  .verif-queue-table th:nth-child(8),
+  .verif-queue-table td:nth-child(8) {
+    min-width: 7.5rem;
+    white-space: nowrap;
+  }
+
+  .verif-queue-table th:nth-child(9),
+  .verif-queue-table td:nth-child(9) {
+    min-width: 4.5rem;
+    text-align: center;
+    white-space: nowrap;
   }
 
   /* Compact 2-baris sel tim di tabel utama (klik seluruh sel untuk buka modal) */

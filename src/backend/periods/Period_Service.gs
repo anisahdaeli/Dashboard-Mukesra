@@ -1716,6 +1716,17 @@ function handleUpdatePeriod_(context) {
     context.requestId
   );
 
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Rentang Periode Diperbarui',
+      message: 'Periode ' + periodId + ' diubah dari "' + result.before.label + '" menjadi "' + result.period.label + '".',
+      entityType: 'PERIODS',
+      entityId: periodId,
+      periodId: periodId
+    });
+  }
+
   return createApiSuccessResponse(
     { period: result.period, overlappingPeriodIds: result.overlappingPeriodIds },
     'Periode ' + periodId + ' berhasil diperbarui menjadi ' + result.period.label + '.',
@@ -1839,6 +1850,17 @@ function handleDeletePeriod_(context) {
     reason || ('Hapus wadah konfigurasi periode kerja ' + result.before.label + ' (data pegawai tidak dihapus).'),
     context.requestId
   );
+
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Periode Kerja Dihapus',
+      message: 'Konfigurasi periode "' + result.before.label + '" (' + periodId + ') dihapus. Data master pegawai tetap utuh.',
+      entityType: 'PERIODS',
+      entityId: periodId,
+      periodId: periodId
+    });
+  }
 
   return createApiSuccessResponse(
     { deletedPeriodId: periodId, forceDelete: result.forceDelete },
@@ -2010,6 +2032,17 @@ function handleActivateWorkPeriod_(context) {
     context.requestId
   );
 
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA', 'ALL_AUTHENTICATED'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Periode Kerja Aktif: ' + result.period.label,
+      message: 'Periode kerja aktif sekarang ditetapkan ke "' + result.period.label + '" oleh ' + actor + '.',
+      entityType: 'PERIODS',
+      entityId: result.period.periodId,
+      periodId: result.period.periodId
+    });
+  }
+
   return createApiSuccessResponse(
     { period: result.period, deactivatedPeriodIds: result.deactivatedPeriodIds },
     'Periode kerja ' + result.period.label + ' sekarang aktif.',
@@ -2072,6 +2105,17 @@ function handleActivatePeriod_(context) {
     'Aktifkan periode operasional ' + result.period.label,
     context.requestId
   );
+
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['ALL_AUTHENTICATED'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Periode Aktif: ' + result.period.label,
+      message: 'Periode operasional "' + result.period.label + '" diaktifkan oleh ' + actor + '.',
+      entityType: 'PERIODS',
+      entityId: periodId,
+      periodId: periodId
+    });
+  }
 
   return createApiSuccessResponse(
     { period: result.period, deactivatedPeriodIds: result.deactivatedPeriodIds },
@@ -2152,6 +2196,17 @@ function handleClosePeriod_(context) {
     notes || ('Tutup & kunci periode ' + result.period.label + ' beserta snapshot.'),
     context.requestId
   );
+
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA', 'ALL_AUTHENTICATED'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Periode Ditutup: ' + result.period.label,
+      message: 'Periode "' + result.period.label + '" telah dikunci (read-only) dan snapshot disimpan oleh ' + actor + '.',
+      entityType: 'PERIODS',
+      entityId: periodId,
+      periodId: periodId
+    });
+  }
 
   return createApiSuccessResponse(
     { period: result.period, snapshot: result.snapshot },
@@ -2287,6 +2342,17 @@ function handleReopenPeriod_(context) {
     reason,
     context.requestId
   );
+
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'], {
+      eventType: 'PERIOD_CHANGED',
+      title: 'Periode Dibuka Kembali: ' + result.period.label,
+      message: 'Periode "' + result.period.label + '" dibuka kembali oleh ' + actor + '. Alasan: ' + reason,
+      entityType: 'PERIODS',
+      entityId: periodId,
+      periodId: periodId
+    });
+  }
 
   return createApiSuccessResponse(
     { period: result.period },

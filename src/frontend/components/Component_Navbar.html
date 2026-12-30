@@ -23,13 +23,42 @@
   </div>
 
   <div class="navbar-right">
-    <button type="button"
-            id="navbar-notif-btn"
-            class="navbar-notif-btn"
-            aria-label="Notifikasi">
-      <span aria-hidden="true">Notifikasi</span>
-      <span id="navbar-notif-badge" class="navbar-notif-badge" hidden>0</span>
-    </button>
+    <div class="navbar-notif-wrap">
+      <button type="button"
+              id="navbar-notif-btn"
+              class="navbar-notif-btn"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="navbar-notif-popover"
+              aria-label="Notifikasi"
+              title="Notifikasi"
+              data-tooltip="Notifikasi"
+              data-tooltip-pos="bottom"
+              data-tooltip-align="right">
+        <svg class="ui-icon-svg navbar-notif-bell" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        <span class="sr-only">Notifikasi</span>
+        <span id="navbar-notif-badge" class="navbar-notif-badge" hidden>0</span>
+      </button>
+
+      <div id="navbar-notif-popover" class="navbar-notif-popover" role="dialog" aria-label="Notifikasi Terbaru" hidden>
+        <div class="navbar-notif-popover__header">
+          <h4 class="navbar-notif-popover__title">Notifikasi</h4>
+          <div class="navbar-notif-popover__actions">
+            <button type="button" id="navbar-notif-mark-all-btn" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="Tandai semua dibaca" data-tooltip="Tandai Semua Dibaca" data-tooltip-pos="bottom" data-tooltip-align="right" title="Tandai Semua Dibaca">✓✓</button>
+            <button type="button" id="navbar-notif-refresh-btn" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="Muat ulang notifikasi" data-tooltip="Muat Ulang" data-tooltip-pos="bottom" data-tooltip-align="right" title="Muat Ulang">↻</button>
+            <button type="button" id="navbar-notif-close-btn" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--ghost" aria-label="Tutup notifikasi" data-tooltip="Tutup (Esc)" data-tooltip-pos="bottom" data-tooltip-align="right" title="Tutup">×</button>
+          </div>
+        </div>
+        <div class="navbar-notif-popover__filters">
+          <button type="button" id="navbar-notif-tab-all" class="notif-subtab notif-subtab--active">Semua</button>
+          <button type="button" id="navbar-notif-tab-unread" class="notif-subtab">Belum Dibaca</button>
+        </div>
+        <div id="navbar-notif-popover-list" class="navbar-notif-popover__list"></div>
+      </div>
+    </div>
 
     <div class="navbar-user">
       <span id="navbar-user-name" class="navbar-user__name">-</span>
@@ -610,6 +639,8 @@
         notifBtn.addEventListener('click', function () {
           if (typeof state.onNotificationClick === 'function') {
             state.onNotificationClick();
+          } else if (global.MukesraNotifications && typeof global.MukesraNotifications.togglePopover === 'function') {
+            global.MukesraNotifications.togglePopover();
           } else if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
             global.MukesraRouter.navigate('notifications');
           }

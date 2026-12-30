@@ -1489,6 +1489,7 @@ function handleImportCommit_(context) {
       stage = 'SAVE_ROLLBACK_LOG';
       saveImportRollbackBundle_(importId, {
         importId: importId,
+        periodId: (staged && staged.periodId) ? String(staged.periodId) : '',
         processType: entity.processType,
         targetSheet: entity.targetSheet,
         importMode: importMode,
@@ -1547,6 +1548,7 @@ function handleImportCommit_(context) {
 
       return {
         importId: importId,
+        periodId: (staged && staged.periodId) ? String(staged.periodId) : '',
         processType: entity.processType,
         targetSheet: entity.targetSheet,
         importMode: importMode,
@@ -1600,6 +1602,16 @@ function handleImportCommit_(context) {
       } catch (logErr) {
         // Jangan menutupi error utama.
       }
+      if (typeof dispatchRoleNotifications_ === 'function') {
+        dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'], {
+          eventType: 'IMPORT_ERROR',
+          title: 'Peringatan Import Gagal (' + entity.processType + ')',
+          message: 'Batch ' + importId + ' berstatus ' + failStatus + ' pada tahap ' + stage + '.',
+          entityType: 'IMPORT_LOG',
+          entityId: importId,
+          periodId: (staged && staged.periodId) ? String(staged.periodId) : ''
+        });
+      }
       throw writeErr;
     }
   });
@@ -1621,6 +1633,17 @@ function handleImportCommit_(context) {
       },
       reason: confirmNotes || 'Commit import disetujui pengguna',
       requestId: context.requestId
+    });
+  }
+
+  if (typeof dispatchRoleNotifications_ === 'function') {
+    dispatchRoleNotifications_(['ADMIN', 'TIM_MUKESRA'], {
+      eventType: 'IMPORT_COMPLETED',
+      title: 'Import Selesai: ' + commitResult.processType,
+      message: 'Batch ' + importId + ': ' + commitResult.inserted + ' ditambah, ' + commitResult.updated + ' diperbarui, ' + commitResult.skipped + ' dilewati.',
+      entityType: 'IMPORT_LOG',
+      entityId: importId,
+      periodId: (commitResult && commitResult.periodId) ? String(commitResult.periodId) : ''
     });
   }
 

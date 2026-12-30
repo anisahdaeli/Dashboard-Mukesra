@@ -1,0 +1,440 @@
+<script>
+  /**
+   * Modul Frontend Pusat Monitoring Kinerja (Poin 5 & 7 — khusus Tim Verifikator).
+   * Menampilkan:
+   * - 3 kartu ringkasan (Perlu Perbaikan, Status Periode Aktif, Aktivitas Hari Ini / 7 Hari Tim Anda)
+   * - Riwayat Log Kinerja Tim dengan filter, pencarian, pagination, dan Bersihkan Filter
+   * Zero .innerHTML: seluruh DOM dibangun aman memakai document.createElement & textContent.
+   */
+  (function (global) {
+    'use strict';
+
+    var TEAM_LABELS = Object.freeze({
+      BMNP: { label: 'BMNP', doc: 'Surat Bebas BMN' },
+      INSPEKTORAT: { label: 'Inspektorat', doc: 'Surat Bebas Temuan' },
+      BPK: { label: 'BPK', doc: 'Surat Bebas TGR' },
+      PUSDATIN: { label: 'Pusdatin', doc: 'Surat Bebas Laptop Sewa' },
+      BKPUK: { label: 'BKPUK', doc: 'Surat Bebas Sewa Kendaraan' },
+      BAGIAN_GAJI: { label: 'Bagian Gaji', doc: 'SKPP' }
+    });
+
+    var state = {
+      initialized: false,
+      homeParent: null,
+      homeNext: null,
+      periodId: '',
+      logPage: 1,
+      logPageSize: 15,
+      logFilters: {
+        search: '',
+        processType: 'ALL',
+        actionType: 'ALL',
+        dateFrom: '',
+        dateTo: ''
+      }
+    };
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function getCurrentSessionInfo_() {
+      var auth = global.MukesraAuth;
+      if (!auth || !auth.isAuthenticated || !auth.isAuthenticated()) {
+        return { authenticated: false, roleCode: '', teamCode: '' };
+      }
+      var user = auth.getCurrentUser ? auth.getCurrentUser() : null;
+      var role = auth.getCurrentRole ? auth.getCurrentRole() : null;
+      var roleCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
+      var teamCode = String((user && user.teamCode) || '').toUpperCase();
+      return { authenticated: true, roleCode: roleCode, teamCode: teamCode };
+    }
+
+    function canAccessMonitoring_() {
+      var info = getCurrentSessionInfo_();
+      if (!info.authenticated) return false;
+      return info.roleCode.indexOf('VERIFIKATOR_') === 0
+        || info.roleCode === 'SUPER_ADMIN'
+        || info.roleCode === 'ADMIN';
+    }
+
+    function makeSummaryCard_(label, value, meta, variant, btnLabel, onAction) {
+      var d = doc_();
+      var card = d.createElement('div');
+      card.className = 'monitor-stat-card' + (variant ? (' monitor-stat-card--' + variant) : '');
+      var lbl = d.createElement('div');
+      lbl.className = 'monitor-stat-card__label';
+      lbl.textContent = label;
+      var val = d.createElement('div');
+      val.className = 'monitor-stat-card__value';
+      val.textContent = String(value);
+      var m = d.createElement('div');
+      m.className = 'monitor-stat-card__meta';
+      m.textContent = meta || '';
+      card.appendChild(lbl);
+      card.appendChild(val);
+      card.appendChild(m);
+      if (btnLabel && typeof onAction === 'function') {
+        var b = d.createElement('button');
+        b.type = 'button';
+        b.className = 'ui-btn ui-btn--outline ui-btn--sm';
+        b.textContent = btnLabel;
+        b.addEventListener('click', onAction);
+        card.appendChild(b);
+      }
+      return card;
+    }
+
+    function renderSummaryCards_(data) {
+      var d = doc_();
+      var grid = byId('monitoring-summary-grid');
+      if (!d || !grid) return;
+      clearEl_(grid);
+
+      var slaBanner = byId('monitoring-sla-banner');
+      if (slaBanner && data.slaConfig) {
+        slaBanner.textContent = 'Status SLA (OPEN-05-SLA): ' + data.slaConfig.statusLabel;
+        slaBanner.className = data.slaConfig.enabled ? 'ui-banner ui-banner--warning' : 'ui-banner ui-banner--info';
+      }
+
+      var rem = data.reminders || {};
+      var rev = rem.revisionReminder || { count: 0 };
+      var per = rem.periodReminder || {};
+      var act = data.activityMonitoring || {};
+      var revCount = (data.scope === 'OWN_TEAM' && typeof rem.ownTeamRevisionCount === 'number')
+        ? rem.ownTeamRevisionCount
+        : (Number(rev.count) || 0);
+
+      grid.appendChild(makeSummaryCard_(
+        'Perlu Perbaikan (Periode Aktif)',
+        rev.count || 0,
+        data.scope === 'OWN_TEAM'
+          ? ('Total Dashboard: ' + (rev.count || 0) + ' · Khusus tim Anda: ' + revCount)
+          : 'Cocok 100% dengan Dashboard Utama',
+        'warning',
+        'Lihat di Dashboard',
+        function () {
+          if (global.MukesraRouter) global.MukesraRouter.navigate('dashboard');
+          if (global.MukesraApp && typeof global.MukesraApp.applyDashboardDrillDown === 'function') {
+            global.MukesraApp.applyDashboardDrillDown({
+              kind: 'derived_status',
+              derivedStatus: 'PERLU_PERBAIKAN',
+              label: 'Perlu Perbaikan'
+            });
+          }
+        }
+      ));
+
+      grid.appendChild(makeSummaryCard_(
+        'Status Periode Aktif',
+        per.periodLabel || 'Semua Periode',
+        per.message || 'Belum ada periode aktif ditetapkan.',
+        'primary',
+        'Lihat Periode',
+        function () {
+          if (global.MukesraRouter) global.MukesraRouter.navigate('periods');
+        }
+      ));
+
+      grid.appendChild(makeSummaryCard_(
+        'Aktivitas (Hari Ini / 7 Hari)',
+        (act.todayCount || 0) + ' / ' + (act.last7DaysCount || 0),
+        data.scope === 'OWN_TEAM' ? 'Cakupan: Tim Anda saja' : 'Seluruh aktivitas tim',
+        'info',
+        null,
+        null
+      ));
+    }
+
+    function loadSummary() {
+      if (!canAccessMonitoring_() || !global.MukesraAPI) return Promise.resolve(null);
+      var statusEl = byId('monitoring-summary-status');
+      if (statusEl) {
+        clearEl_(statusEl);
+        if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusEl, { rows: 1 });
+      }
+      return global.MukesraAPI.request('getActivityMonitoring', {
+        periodId: state.periodId || ''
+      }).then(function (res) {
+        if (statusEl) clearEl_(statusEl);
+        var data = (res && res.data) || {};
+        renderSummaryCards_(data);
+        return data;
+      }).catch(function (err) {
+        if (statusEl && global.MukesraLoading) {
+          global.MukesraLoading.renderErrorState(statusEl, {
+            title: 'Gagal Memuat Ringkasan Kinerja',
+            message: (err && err.message) ? err.message : 'Terjadi kesalahan.'
+          });
+        }
+        return null;
+      });
+    }
+
+    function updateHeaderSubtitle_() {
+      var subtitleEl = byId('monitoring-header-subtitle');
+      if (!subtitleEl) return;
+      var info = getCurrentSessionInfo_();
+      var tc = info.teamCode || '';
+      var tMeta = tc ? (TEAM_LABELS[tc] || { label: tc, doc: '' }) : null;
+      if (tMeta) {
+        subtitleEl.textContent = 'Ringkasan kinerja dan riwayat aktivitas Tim ' + tMeta.label + (tMeta.doc ? (' — ' + tMeta.doc) : '') + '.';
+      } else {
+        subtitleEl.textContent = 'Ringkasan kinerja dan riwayat aktivitas tim.';
+      }
+    }
+
+    function updateLogClearBtnState_() {
+      var btn = byId('mon-log-btn-clear');
+      if (!btn) return;
+      var f = state.logFilters;
+      var dirty = Boolean(f.search || f.dateFrom || f.dateTo || f.processType !== 'ALL' || f.actionType !== 'ALL');
+      btn.disabled = !dirty;
+    }
+
+    function renderLogTable_(items, pagination) {
+      var d = doc_();
+      var tbody = byId('mon-log-tbody');
+      var footer = byId('mon-log-footer');
+      if (!d || !tbody) return;
+      clearEl_(tbody);
+
+      if (!items || items.length === 0) {
+        var trE = d.createElement('tr');
+        var tdE = d.createElement('td');
+        tdE.colSpan = 5;
+        tdE.className = 'text-muted';
+        tdE.textContent = 'Belum ada riwayat log kinerja yang sesuai dengan filter.';
+        trE.appendChild(tdE);
+        tbody.appendChild(trE);
+      } else {
+        items.forEach(function (ev) {
+          var tr = d.createElement('tr');
+
+          var tdTime = d.createElement('td');
+          tdTime.className = 'audit-mono';
+          tdTime.textContent = ev.timestamp || '-';
+          tr.appendChild(tdTime);
+
+          var tdData = d.createElement('td');
+          var nmEl = d.createElement('div');
+          nmEl.style.fontWeight = '600';
+          nmEl.textContent = (ev.pegawaiNama || '-') + (ev.processType ? (' · ' + ev.processType) : '');
+          var subEl = d.createElement('div');
+          subEl.className = 'audit-mono';
+          subEl.textContent = (ev.recordId || '-') + (ev.nip ? (' | NIP ' + ev.nip) : '');
+          tdData.appendChild(nmEl);
+          tdData.appendChild(subEl);
+          tr.appendChild(tdData);
+
+          var tdActor = d.createElement('td');
+          var actName = d.createElement('div');
+          actName.style.fontWeight = '600';
+          actName.textContent = ev.actorUsername || '-';
+          var actTeam = d.createElement('div');
+          actTeam.className = 'audit-mono';
+          actTeam.textContent = ev.teamLabel || ev.actorRole || '-';
+          tdActor.appendChild(actName);
+          tdActor.appendChild(actTeam);
+          tr.appendChild(tdActor);
+
+          var tdAct = d.createElement('td');
+          var badge = d.createElement('span');
+          badge.className = 'notif-cat-chip notif-cat-chip--info';
+          badge.textContent = ev.actionLabel || ev.actionType || '-';
+          tdAct.appendChild(badge);
+          tr.appendChild(tdAct);
+
+          var tdChange = d.createElement('td');
+          tdChange.className = 'audit-summary-cell';
+          tdChange.textContent = ev.summaryChange || ev.reason || '—';
+          tr.appendChild(tdChange);
+
+          tbody.appendChild(tr);
+        });
+      }
+
+      if (footer && pagination) {
+        footer.textContent = 'Menampilkan ' + (items ? items.length : 0) + ' dari ' + pagination.totalItems
+          + ' entri log kinerja (Halaman ' + pagination.page + '/' + pagination.totalPages + ').';
+      }
+
+      var pagHost = byId('mon-log-pagination-host');
+      if (pagHost) {
+        clearEl_(pagHost);
+        if (pagination && pagination.totalPages > 1 && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+          global.MukesraTable.renderPaginationControls(pagHost, {
+            page: pagination.page,
+            totalPages: pagination.totalPages,
+            totalItems: pagination.totalItems,
+            onPageChange: function (nextPage) { loadPerformanceLogs(nextPage); }
+          });
+        }
+      }
+    }
+
+    function loadPerformanceLogs(page) {
+      if (!canAccessMonitoring_() || !global.MukesraAPI) return Promise.resolve(null);
+      state.logPage = Math.max(1, Number(page) || 1);
+      updateLogClearBtnState_();
+      var statusHost = byId('mon-log-status-host');
+      if (statusHost) {
+        clearEl_(statusHost);
+        if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 2 });
+      }
+      return global.MukesraAPI.request('getTeamPerformanceLogs', {
+        periodId: state.periodId || '',
+        search: state.logFilters.search,
+        processType: state.logFilters.processType,
+        actionType: state.logFilters.actionType,
+        dateFrom: state.logFilters.dateFrom,
+        dateTo: state.logFilters.dateTo,
+        page: state.logPage,
+        pageSize: state.logPageSize
+      }).then(function (res) {
+        if (statusHost) clearEl_(statusHost);
+        var data = (res && res.data) || {};
+        renderLogTable_(data.items || [], data.pagination || { page: 1, totalPages: 1, totalItems: 0 });
+        return data;
+      }).catch(function (err) {
+        if (statusHost && global.MukesraLoading) {
+          global.MukesraLoading.renderErrorState(statusHost, {
+            title: 'Gagal Memuat Riwayat Log Kinerja',
+            message: (err && err.message) ? err.message : 'Terjadi kesalahan.',
+            onRetry: function () { loadPerformanceLogs(state.logPage); }
+          });
+        }
+        return null;
+      });
+    }
+
+    function clearLogFilters() {
+      state.logFilters = { search: '', processType: 'ALL', actionType: 'ALL', dateFrom: '', dateTo: '' };
+      if (byId('mon-log-search')) byId('mon-log-search').value = '';
+      if (byId('mon-log-process')) byId('mon-log-process').value = 'ALL';
+      if (byId('mon-log-action')) byId('mon-log-action').value = 'ALL';
+      if (byId('mon-log-date-from')) byId('mon-log-date-from').value = '';
+      if (byId('mon-log-date-to')) byId('mon-log-date-to').value = '';
+      updateLogClearBtnState_();
+      return loadPerformanceLogs(1);
+    }
+
+    function onPeriodChanged(periodId) {
+      state.periodId = periodId || '';
+      var root = byId('monitoring-page-root');
+      if (root && !root.hidden) {
+        loadSummary();
+        loadPerformanceLogs(1);
+      }
+    }
+
+    function restoreToHome_() {
+      var root = byId('monitoring-page-root');
+      if (!root) return;
+      root.hidden = true;
+      if (state.homeParent && root.parentNode !== state.homeParent) {
+        try {
+          state.homeParent.insertBefore(root, state.homeNext);
+        } catch (e) {
+          state.homeParent.appendChild(root);
+        }
+      }
+    }
+
+    function mountInto_(container) {
+      var root = byId('monitoring-page-root');
+      if (!root || !container) return;
+      if (!state.homeParent) {
+        state.homeParent = root.parentNode;
+        state.homeNext = root.nextSibling;
+      }
+      clearEl_(container);
+      container.hidden = false;
+      container.appendChild(root);
+      root.hidden = false;
+    }
+
+    function bindEvents_() {
+      var refBtn = byId('monitoring-btn-refresh');
+      if (refBtn) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(refBtn);
+          var rIc = global.MukesraIcons.createIcon('refresh', 15);
+          if (rIc) refBtn.appendChild(rIc);
+        }
+        refBtn.addEventListener('click', function () {
+          loadSummary();
+          loadPerformanceLogs(state.logPage);
+        });
+      }
+
+      var applyBtn = byId('mon-log-btn-apply');
+      if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+          state.logFilters.search = byId('mon-log-search') ? String(byId('mon-log-search').value || '').trim() : '';
+          state.logFilters.processType = byId('mon-log-process') ? byId('mon-log-process').value : 'ALL';
+          state.logFilters.actionType = byId('mon-log-action') ? byId('mon-log-action').value : 'ALL';
+          state.logFilters.dateFrom = byId('mon-log-date-from') ? String(byId('mon-log-date-from').value || '').trim() : '';
+          state.logFilters.dateTo = byId('mon-log-date-to') ? String(byId('mon-log-date-to').value || '').trim() : '';
+          loadPerformanceLogs(1);
+        });
+      }
+      var clearBtn = byId('mon-log-btn-clear');
+      if (clearBtn) clearBtn.addEventListener('click', clearLogFilters);
+      var sInp = byId('mon-log-search');
+      if (sInp) {
+        sInp.addEventListener('keydown', function (e) {
+          if (e && e.key === 'Enter' && applyBtn) applyBtn.click();
+        });
+      }
+    }
+
+    function resetSessionState() {
+      state.periodId = '';
+      state.logPage = 1;
+      state.logFilters = { search: '', processType: 'ALL', actionType: 'ALL', dateFrom: '', dateTo: '' };
+      restoreToHome_();
+      var tbody = byId('mon-log-tbody');
+      if (tbody) clearEl_(tbody);
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      bindEvents_();
+
+      if (global.MukesraRouter && typeof global.MukesraRouter.onRouteChange === 'function') {
+        global.MukesraRouter.onRouteChange(function (pageId) {
+          if (pageId !== 'team-monitoring') restoreToHome_();
+        });
+      }
+
+      if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
+        global.MukesraRouter.registerRoute('team-monitoring', {
+          title: 'Pusat Monitoring Kinerja',
+          groupLabel: 'Verifikasi',
+          phaseLabel: 'Fase 10 · Monitoring Tim',
+          canAccess: canAccessMonitoring_,
+          render: function (container) {
+            mountInto_(container);
+            updateHeaderSubtitle_();
+            state.periodId = (global.MukesraApp && typeof global.MukesraApp.getSelectedPeriodId === 'function')
+              ? global.MukesraApp.getSelectedPeriodId()
+              : '';
+            loadSummary();
+            loadPerformanceLogs(1);
+          }
+        });
+      }
+    }
+
+    global.MukesraMonitoring = Object.freeze({
+      init: init,
+      loadSummary: loadSummary,
+      loadPerformanceLogs: loadPerformanceLogs,
+      onPeriodChanged: onPeriodChanged,
+      clearLogFilters: clearLogFilters,
+      resetSessionState: resetSessionState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

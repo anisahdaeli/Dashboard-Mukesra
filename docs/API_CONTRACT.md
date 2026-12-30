@@ -200,14 +200,19 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 | `generateReport` | `{ reportType, periodFilter, filters }` | `{ reportSummary, rows[] }` | Semua terautentikasi *(read-only)* |
 | `exportFilteredData` | `{ processType, format: 'CSV\|XLSX_SHEET', periodFilter, filters }` | `{ filename, mimeType, contentOrUrl }` | **Semua terautentikasi** *(read-only export)* |
 
-### 3.10 Notifications & Audit Log (Agent 13 & 14 — `OPEN-08`)
+### 3.10 Notifications, Activity Monitoring, & Audit Log (Agent 13 & 14 — `OPEN-08`, `IMPLEMENTED` 2026-12-30)
 | Action | Input Utama | Output `data` | Role Diizinkan |
 | --- | --- | --- | --- |
-| `getNotifications` | `{ unreadOnly?, page, pageSize }` | `{ items[], unreadCount }` | Semua terautentikasi |
-| `markNotificationRead` / `markAllNotificationsRead` | `{ notificationId? }` | `{ notification / updatedCount }` | Penerima |
-| `getAuditLogs` | `{ dateFrom, dateTo, actionType?, actorUsername?, nip?, entityId?, page, pageSize }` | `{ items[] }` + pagination | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `getNotifications` | `{ status?: 'ALL\|UNREAD\|READ', eventType?, search?, page?, pageSize? }` | `{ items[], pagination, unreadCount, totalVisible, eventTypes[] }` *(isolasi lintas 6 tim + `deepLink` + badge `periodId`)* | Semua terautentikasi *(publik ditolak `AUTH_UNAUTHENTICATED`)* |
+| `getNotificationUnreadCount` | `{}` | `{ unreadCount, totalVisible }` | Semua terautentikasi |
+| `markNotificationRead` | `{ notificationId }` | `{ notification, unreadCount }` *(anti-IDOR: tolak `RBAC_FORBIDDEN` bila bukan penerima)* | Penerima |
+| `markAllNotificationsRead` | `{}` | `{ updatedCount, unreadCount: 0 }` | Semua terautentikasi *(hanya item terlihat oleh sesi)* |
+| `getActivityMonitoring` | `{ periodId? }` | `{ unitLabel, scope, activePeriod, periodLabel, slaConfig (OPEN-05-SLA nonaktif default), reminders { revisionReminder, belumAdaReminder, teamQueueReminders[], periodReminder }, activityMonitoring { todayCount, last7DaysCount, byActor[], byTeam[], inactiveTeams[], recentActivities[] } }` | Semua terautentikasi *(`VERIFIKATOR_*` dibatasi `OWN_TEAM`)* |
+| `getAuditLogs` | `{ search?, dateFrom?, dateTo?, actionType?, actorUsername?, processType?, periodId?, page?, pageSize? }` | `{ items[], pagination, filtersMeta, canExportCsv, appendOnly: true }` *(redaksi sensitif & Drive URL otomatis)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` *(Verifikator ditolak `RBAC_FORBIDDEN`)* |
+| `getAuditLogDetail` | `{ auditId }` | `{ item { ..., diffItems[], oldSanitized, newSanitized }, appendOnly: true }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `exportAuditLogs` | `{ search?, dateFrom?, dateTo?, actionType?, actorUsername?, processType?, periodId? }` | `{ filename, mimeType: 'text/csv;charset=utf-8', content (UTF-8 BOM + anti formula injection), rowCount, totalMatched, truncated, generatedAt }` *(wajib tercatat `EXPORT_AUDIT_LOG` di `AUDIT_LOG`)* | **`SUPER_ADMIN`, `ADMIN`** *(`TIM_MUKESRA` & Verifikator ditolak `RBAC_FORBIDDEN`)* |
 
-*(Tidak ada endpoint edit atau delete untuk `AUDIT_LOG`.)*
+*(Tidak ada endpoint edit atau delete untuk `AUDIT_LOG`. Pada `getPegawaiDetail`, ditambahkan array `auditHistory[]` yang tersinkron dengan `AUDIT_LOG` dan menyembunyikan catatan internal tim lain bagi role `VERIFIKATOR_*`.)*
 
 
 ---

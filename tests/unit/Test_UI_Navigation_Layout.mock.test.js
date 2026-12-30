@@ -182,7 +182,11 @@ function allowedMenusForRole(roleCode) {
   const perms = JSON.parse(JSON.stringify(ctx.getCanonicalRolePermissionsData()));
   const catalog = JSON.parse(JSON.stringify(ctx.getRbacMenuCatalog()));
   const granted = new Set(perms.filter((p) => p.role_code === roleCode && p.is_allowed).map((p) => `${p.resource}:${p.action}`));
-  return catalog.filter((m) => m.requirements.some((req) => granted.has(`${req.resource}:${req.action}`)));
+  return catalog
+    .filter((m) => m.requirements.some((req) => granted.has(`${req.resource}:${req.action}`)))
+    .map((m) => (roleCode.startsWith('VERIFIKATOR_') && m.menuId === 'verification'
+      ? { ...m, menuId: 'team-monitoring', page: 'team-monitoring', label: 'Pusat Monitoring Kinerja' }
+      : m));
 }
 
 function createHarness(roleCode) {
@@ -238,12 +242,12 @@ test('4.2-A1: Styles_Layout.html has balanced braces, zero hex literals, and val
   checkStyleIntegrity(read('src/frontend/styles/Styles_Layout.html'), 'styles-layout');
 });
 
-test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (simplified without duplicate Pensiun/Mutasi/KP/Periode)', () => {
+test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (Notifikasi dipindah ke popover Navbar; Verifikator melihat Pusat Monitoring Kinerja)', () => {
   const cases = [
-    ['SUPER_ADMIN', 12, true, true, true],
-    ['ADMIN', 11, true, false, true],
-    ['TIM_MUKESRA', 10, false, false, true],
-    ['VERIFIKATOR_BMNP', 5, false, false, false]
+    ['SUPER_ADMIN', 11, true, true, true],
+    ['ADMIN', 10, true, false, true],
+    ['TIM_MUKESRA', 9, false, false, true],
+    ['VERIFIKATOR_BMNP', 4, false, false, false]
   ];
 
   for (const [role, expectedCount, canUsers, canRbac, canData] of cases) {
@@ -252,6 +256,13 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
     const buttons = dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link');
     assert.equal(buttons.length, expectedCount, `${role} menu count mismatch`);
     const ids = buttons.map((b) => b.getAttribute('data-menu-id'));
+    assert.equal(ids.includes('notifications'), false, `${role} menu Notifikasi harus hilang dari sidebar`);
+    if (role === 'VERIFIKATOR_BMNP') {
+      assert.equal(ids.includes('team-monitoring'), true, 'VERIFIKATOR_BMNP wajib melihat Pusat Monitoring Kinerja');
+      assert.equal(ids.includes('verification'), false, 'VERIFIKATOR_BMNP tidak boleh melihat Verifikasi Dokumen');
+    } else {
+      assert.equal(ids.includes('verification'), true, `${role} wajib melihat Verifikasi Dokumen`);
+    }
     assert.equal(ids.includes('settings-users'), canUsers, `${role} settings-users visibility`);
     assert.equal(ids.includes('settings-rbac'), canRbac, `${role} settings-rbac visibility`);
     assert.equal(ids.includes('pegawai'), canData, `${role} pegawai visibility`);

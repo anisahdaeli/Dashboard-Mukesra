@@ -375,3 +375,18 @@ Berdasarkan keputusan resmi pengguna (`OPEN-04`), **`SIMPEG 26112026` BUKAN sumb
   - Pointer dokumen aktif (`DOCUMENT_RECORDS.is_current === true`) dikloning metadatanya ke `document_id` baru milik record tujuan (merujuk `drive_file_id` & `document_url` yang sama) agar penggantian/*soft-archive* dokumen di periode tujuan tidak pernah memodifikasi dokumen periode asal.
 - **Snapshot Akhir Periode (`PERIOD_SNAPSHOTS.summary_json`)**: Menyimpan agregat non-PII (`totalRecords`, `uniqueNipCount`, `overall`, `byProcess`, dan capaian 6 tim `byTeam`: `diunggah`, `dalamProses`, `belumAda`, `tidakDiterbitkan`, `perluPerbaikan`, `completionPercent`).
 - **Sinkronisasi Data Eksisting Fase 6/7**: `syncPeriodsFromData` mendaftarkan otomatis setiap `period_id` valid dari tabel proses yang belum ada di `PERIODS` tanpa mengubah baris master/verifikasi.
+
+---
+
+## Pembaruan Fase 10 — Operasional `NOTIFICATIONS`, `AUDIT_LOG` Append-Only, & Kunci Digest `CONFIG` (`IMPLEMENTED`, 2026-12-30)
+
+- **Zero Schema Migration**: Tetap menggunakan **17 sheet kanonik `DB_MUKESRA`** tanpa penambahan atau penghapusan kolom.
+- **`NOTIFICATIONS`**:
+  - Mendukung kategori `REVISION_REQUESTED`, `VERIFICATION_UPDATED`, `DOCUMENT_UPLOADED`, `RECORD_LOCKED`, `RECORD_REOPENED`, `PERIOD_CHANGED`, `IMPORT_COMPLETED`, `IMPORT_ERROR`, `SECURITY_ALERT`, `SYSTEM_REMINDER`.
+  - Anti-duplikasi retry berbasis jendela waktu default **10 menit** (menggunakan perbandingan timestamp WIB terhadap `(recipient_username, recipient_role, event_type, entity_id, period_id, title)`).
+  - Isolasi lintas 6 tim verifikator ditegakkan di backend (`isNotificationVisibleToSession_`): `VERIFIKATOR_*` tidak dapat melihat tag tim lain (`[INSPEKTORAT]`, dll.) maupun `SECURITY_ALERT`/`IMPORT_ERROR` yang bukan ditujukan ke dirinya.
+- **`AUDIT_LOG` (Append-Only & Redaksi Sensitif)**:
+  - Tetap menolak seluruh operasi update/soft-delete di `DB_Repository.gs`.
+  - `Verification_Workflow.gs` diselaraskan ke kolom kanonik `AUDIT_LOG` (menghapus kolom non-skema `actor_user_id`).
+  - `Audit_Logger.gs` menyamarkan otomatis field `password/salt/secret/token/cookie/authorization/api_key/base64/drive_file_id/credential` menjadi `'[TERSAMARKAN]'` dan URL Google Drive mentah menjadi `'[Tautan Drive Privat Tersamarkan]'`.
+- **`CONFIG`**: Kunci baru opsional **`LAST_DAILY_REMINDER_DIGEST_DATE`** (`YYYY-MM-DD` WIB) untuk memastikan fungsi opsional `runDailyReminderDigestOptional()` bersifat idempotent (1×/hari tanpa mengirim email keluar).

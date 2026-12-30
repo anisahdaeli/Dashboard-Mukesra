@@ -13,10 +13,11 @@ function registerVerificationRoutes() {
     requiresAuth: true,
     resource: 'VERIFICATION',
     permissionAction: 'VIEW',
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
     skipPeriodCheck: true,
     skipRecordLockCheck: true,
     override: true,
-    description: 'Mengambil antrean verifikasi lintas Pensiun, Mutasi, dan KP dengan filter tim & 5 status standar.',
+    description: 'Mengambil antrean verifikasi lintas Pensiun, Mutasi, dan KP (khusus Admin, Super Admin, & Tim Mukesra).',
     handler: handleGetVerificationQueue_
   });
 
@@ -91,6 +92,14 @@ function registerVerificationRoutes() {
 }
 
 function handleGetVerificationQueue_(context) {
+  var actorRole = String((context.session && context.session.roleCode) || '').trim().toUpperCase();
+  if (typeof isVerifierRole === 'function' ? isVerifierRole(actorRole) : (actorRole.indexOf('VERIFIKATOR_') === 0)) {
+    throw createApiException(
+      API_ERROR_CODES.RBAC_FORBIDDEN,
+      'Tim Verifikator tidak memiliki akses ke halaman Verifikasi Dokumen. Gunakan Pusat Monitoring Kinerja.',
+      'roleCode'
+    );
+  }
   var p = (context && context.payload) || {};
   var procFilter = String(p.processType || p.process_type || '').trim().toUpperCase();
   var teamFilter = String(p.teamCode || p.team_code || '').trim().toUpperCase();

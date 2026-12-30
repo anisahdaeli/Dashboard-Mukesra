@@ -1,0 +1,599 @@
+<script>
+  /**
+   * Modul Frontend Audit Log & Riwayat Perubahan (Fase 10 · Modul 10.2).
+   * Zero .innerHTML: seluruh tabel & modal diff Nilai Lama → Nilai Baru dibangun aman.
+   */
+  (function (global) {
+    'use strict';
+
+    var ALLOWED_VIEW_ROLES = ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'];
+
+    var state = {
+      initialized: false,
+      homeParent: null,
+      homeNext: null,
+      page: 1,
+      pageSize: 20,
+      canExportCsv: false,
+      metaPopulated: false,
+      filters: {
+        search: '',
+        dateFrom: '',
+        dateTo: '',
+        actionType: 'ALL',
+        actorUsername: '',
+        processType: 'ALL'
+      }
+    };
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function canViewAudit_() {
+      if (!global.MukesraAuth || !global.MukesraAuth.isAuthenticated || !global.MukesraAuth.isAuthenticated()) {
+        return false;
+      }
+      var role = global.MukesraAuth.getCurrentRole ? global.MukesraAuth.getCurrentRole() : null;
+      var code = String((role && role.roleCode) || '').toUpperCase();
+      return ALLOWED_VIEW_ROLES.indexOf(code) !== -1;
+    }
+
+    function updateClearBtnState_() {
+      var btn = byId('audit-btn-clear');
+      if (!btn) return;
+      var f = state.filters;
+      var dirty = Boolean(f.search || f.dateFrom || f.dateTo || f.actorUsername || f.actionType !== 'ALL' || f.processType !== 'ALL');
+      btn.disabled = !dirty;
+    }
+
+    function populateFilterOptions_(filtersMeta) {
+      var d = doc_();
+      if (!d || !filtersMeta) return;
+
+      var actSel = byId('audit-filter-action');
+      if (actSel) {
+        var curAct = state.filters.actionType || 'ALL';
+        clearEl_(actSel);
+        var cats = Array.isArray(filtersMeta.actionCategories) ? filtersMeta.actionCategories : [];
+        if (cats.length > 0) {
+          var grpCat = d.createElement('optgroup');
+          grpCat.label = 'Berdasarkan Kategori';
+          cats.forEach(function (c) {
+            var opt = d.createElement('option');
+            opt.value = c.code;
+            opt.textContent = c.label;
+            grpCat.appendChild(opt);
+          });
+          actSel.appendChild(grpCat);
+        }
+        var types = Array.isArray(filtersMeta.actionTypes) ? filtersMeta.actionTypes : [];
+        if (types.length > 0) {
+          var grpTyp = d.createElement('optgroup');
+          grpTyp.label = 'Berdasarkan Aksi Spesifik';
+          types.forEach(function (t) {
+            var opt = d.createElement('option');
+            opt.value = t.code;
+            opt.textContent = t.label + ' (' + t.code + ')';
+            grpTyp.appendChild(opt);
+          });
+          actSel.appendChild(grpTyp);
+        }
+        actSel.value = curAct;
+      }
+
+      var actorSel = byId('audit-filter-actor');
+      if (actorSel) {
+        var curActor = state.filters.actorUsername || '';
+        clearEl_(actorSel);
+        var allOpt = d.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = 'Semua Aktor';
+        actorSel.appendChild(allOpt);
+        (filtersMeta.actors || []).forEach(function (a) {
+          var opt = d.createElement('option');
+          opt.value = a;
+          opt.textContent = a;
+          actorSel.appendChild(opt);
+        });
+        actorSel.value = curActor;
+      }
+      state.metaPopulated = true;
+    }
+
+    function categoryBadgeClass_(cat) {
+      if (cat === 'AUTH') return 'notif-cat-chip notif-cat-chip--warning';
+      if (cat === 'LOCK_REOPEN' || cat === 'EXPORT') return 'notif-cat-chip notif-cat-chip--info';
+      if (cat === 'VERIFICATION' || cat === 'IMPORT') return 'notif-cat-chip notif-cat-chip--success';
+      if (cat === 'PERIOD') return 'notif-period-chip';
+      return 'notif-cat-chip';
+    }
+
+    function renderAuditTable_(items, pagination) {
+      var d = doc_();
+      var tbody = byId('audit-table-tbody');
+      var footer = byId('audit-meta-footer');
+      if (!d || !tbody) return;
+      clearEl_(tbody);
+
+      if (!items || items.length === 0) {
+        var trEmpty = d.createElement('tr');
+        var tdEmpty = d.createElement('td');
+        tdEmpty.colSpan = 6;
+        tdEmpty.className = 'text-muted';
+        tdEmpty.textContent = 'Tidak ada entri Audit Log yang sesuai dengan filter.';
+        trEmpty.appendChild(tdEmpty);
+        tbody.appendChild(trEmpty);
+      } else {
+        items.forEach(function (row) {
+          var tr = d.createElement('tr');
+
+          var tdTime = d.createElement('td');
+          tdTime.className = 'audit-mono';
+          tdTime.textContent = row.timestamp || '-';
+          tr.appendChild(tdTime);
+
+          var tdActor = d.createElement('td');
+          var actorStrong = d.createElement('div');
+          actorStrong.style.fontWeight = '600';
+          actorStrong.textContent = row.actorUsername || '-';
+          var roleSub = d.createElement('div');
+          roleSub.className = 'audit-mono';
+          roleSub.textContent = row.actorRole || '-';
+          tdActor.appendChild(actorStrong);
+          tdActor.appendChild(roleSub);
+          tr.appendChild(tdActor);
+
+          var tdAct = d.createElement('td');
+          var badge = d.createElement('span');
+          badge.className = categoryBadgeClass_(row.actionCategory);
+          badge.textContent = row.actionLabel || row.actionType || '-';
+          var catLine = d.createElement('div');
+          catLine.style.fontSize = 'var(--font-size-xs)';
+          catLine.style.color = 'var(--color-text-subtle)';
+          catLine.textContent = row.actionCategoryLabel || row.actionCategory || '';
+          tdAct.appendChild(badge);
+          tdAct.appendChild(catLine);
+          tr.appendChild(tdAct);
+
+          var tdMod = d.createElement('td');
+          var modLine = d.createElement('div');
+          modLine.textContent = (row.moduleKey || '-') + (row.periodId ? (' · ' + row.periodId) : '');
+          var entLine = d.createElement('div');
+          entLine.className = 'audit-mono';
+          entLine.textContent = (row.entityId || row.entityType || '-') + (row.nip ? (' | NIP ' + row.nip) : '');
+          tdMod.appendChild(modLine);
+          tdMod.appendChild(entLine);
+          tr.appendChild(tdMod);
+
+          var tdSum = d.createElement('td');
+          tdSum.className = 'audit-summary-cell';
+          tdSum.textContent = row.summaryChange || row.reason || '—';
+          tr.appendChild(tdSum);
+
+          var tdBtn = d.createElement('td');
+          if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+            tdBtn.appendChild(global.MukesraIcons.createIconButton({
+              icon: 'detail',
+              label: 'Detail',
+              tooltip: 'Lihat Perbandingan Nilai Lama → Baru',
+              variant: 'outline',
+              className: 'ui-icon-btn--sm',
+              onClick: function () { openDetailModal(row.auditId); }
+            }));
+          } else {
+            var detailBtn = d.createElement('button');
+            detailBtn.type = 'button';
+            detailBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+            detailBtn.textContent = 'Detail';
+            detailBtn.addEventListener('click', function () { openDetailModal(row.auditId); });
+            tdBtn.appendChild(detailBtn);
+          }
+          tr.appendChild(tdBtn);
+
+          tbody.appendChild(tr);
+        });
+      }
+
+      if (footer && pagination) {
+        footer.textContent = 'Menampilkan ' + (items ? items.length : 0) + ' dari ' + pagination.totalItems
+          + ' entri (Halaman ' + pagination.page + '/' + pagination.totalPages + '). Seluruh log bersifat append-only.';
+      }
+
+      var pagHost = byId('audit-pagination-host');
+      if (pagHost) {
+        clearEl_(pagHost);
+        if (pagination && pagination.totalPages > 1 && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
+          global.MukesraTable.renderPaginationControls(pagHost, {
+            page: pagination.page,
+            totalPages: pagination.totalPages,
+            totalItems: pagination.totalItems,
+            onPageChange: function (nextPage) { loadAuditLogs(nextPage); }
+          });
+        }
+      }
+    }
+
+    function openDetailModal(auditId) {
+      if (!canViewAudit_() || !global.MukesraAPI || !auditId) return Promise.resolve(null);
+      return global.MukesraAPI.request('getAuditLogDetail', { auditId: auditId })
+        .then(function (res) {
+          var item = (res && res.data && res.data.item) || null;
+          if (!item || !global.MukesraModal) return null;
+          var d = doc_();
+          var body = d.createElement('div');
+
+          var meta = d.createElement('div');
+          meta.className = 'audit-meta-grid';
+          [
+            ['Audit ID', item.auditId || '-'],
+            ['Waktu (WIB)', item.timestamp || '-'],
+            ['Aktor', (item.actorUsername || '-') + (item.actorRole ? (' (' + item.actorRole + ')') : '')],
+            ['Aksi', (item.actionLabel || item.actionType) + ' · ' + (item.actionCategoryLabel || '')],
+            ['Modul / Entitas', (item.moduleKey || '-') + ' / ' + (item.entityType || '-')],
+            ['ID Entitas', item.entityId || '-'],
+            ['NIP / Pegawai', item.nip ? (item.nip + (item.pegawaiNama ? (' — ' + item.pegawaiNama) : '')) : '—'],
+            ['Periode', item.periodId || '—'],
+            ['Alasan / Catatan', item.reason || '—']
+          ].forEach(function (pair) {
+            var cell = d.createElement('div');
+            var lbl = d.createElement('span');
+            lbl.className = 'audit-meta-label';
+            lbl.textContent = pair[0];
+            var val = d.createElement('span');
+            val.textContent = pair[1];
+            cell.appendChild(lbl);
+            cell.appendChild(val);
+            meta.appendChild(cell);
+          });
+          body.appendChild(meta);
+
+          var heading = d.createElement('h4');
+          heading.style.margin = '0 0 0.5rem 0';
+          heading.textContent = 'Perbandingan Perubahan (Nilai Lama → Nilai Baru)';
+          body.appendChild(heading);
+
+          var diffs = Array.isArray(item.diffItems) ? item.diffItems : [];
+          if (diffs.length === 0) {
+            var empty = d.createElement('p');
+            empty.className = 'text-muted';
+            empty.textContent = 'Tidak ada rincian perubahan kolom pada entri ini.';
+            body.appendChild(empty);
+          } else {
+            var wrap = d.createElement('div');
+            wrap.className = 'audit-table-wrap';
+            var tbl = d.createElement('table');
+            tbl.className = 'audit-diff-table';
+            var thead = d.createElement('thead');
+            var thr = d.createElement('tr');
+            ['Kolom / Atribut', 'Nilai Lama', 'Nilai Baru'].forEach(function (h) {
+              var th = d.createElement('th');
+              th.textContent = h;
+              thr.appendChild(th);
+            });
+            thead.appendChild(thr);
+            tbl.appendChild(thead);
+
+            var tb = d.createElement('tbody');
+            diffs.forEach(function (df) {
+              var tr = d.createElement('tr');
+              if (df.changed) tr.className = 'audit-diff-row--changed';
+              var tdCol = d.createElement('td');
+              tdCol.textContent = df.label || df.field;
+              var tdOld = d.createElement('td');
+              tdOld.textContent = df.oldDisplay || '—';
+              var tdNew = d.createElement('td');
+              tdNew.textContent = df.newDisplay || '—';
+              tr.appendChild(tdCol);
+              tr.appendChild(tdOld);
+              tr.appendChild(tdNew);
+              tb.appendChild(tr);
+            });
+            tbl.appendChild(tb);
+            wrap.appendChild(tbl);
+            body.appendChild(wrap);
+          }
+
+          var note = d.createElement('p');
+          note.className = 'audit-append-only-note';
+          note.textContent = 'Catatan keamanan: token, kredensial, dan tautan Google Drive privat disamarkan otomatis. Entri ini bersifat append-only.';
+          body.appendChild(note);
+
+          var closeBtn = d.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+          closeBtn.textContent = 'Tutup';
+          closeBtn.addEventListener('click', function () {
+            if (global.MukesraModal) global.MukesraModal.close();
+          });
+
+          global.MukesraModal.open({
+            title: 'Detail Audit Log · ' + item.auditId,
+            size: 'lg',
+            body: body,
+            footer: [closeBtn]
+          });
+          return item;
+        })
+        .catch(function (err) {
+          if (global.MukesraToast) {
+            global.MukesraToast.error((err && err.message) ? err.message : 'Gagal memuat detail Audit Log.');
+          }
+          return null;
+        });
+    }
+
+    function loadAuditLogs(page) {
+      if (!canViewAudit_() || !global.MukesraAPI) return Promise.resolve(null);
+      state.page = Math.max(1, Number(page) || 1);
+      updateClearBtnState_();
+
+      var statusHost = byId('audit-status-host');
+      var tbody = byId('audit-table-tbody');
+      if (statusHost) {
+        clearEl_(statusHost);
+        if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 3 });
+      }
+      if (tbody) clearEl_(tbody);
+
+      return global.MukesraAPI.request('getAuditLogs', {
+        search: state.filters.search,
+        dateFrom: state.filters.dateFrom,
+        dateTo: state.filters.dateTo,
+        actionType: state.filters.actionType,
+        actorUsername: state.filters.actorUsername,
+        processType: state.filters.processType,
+        page: state.page,
+        pageSize: state.pageSize
+      }).then(function (res) {
+        if (statusHost) clearEl_(statusHost);
+        var data = (res && res.data) || {};
+        state.canExportCsv = data.canExportCsv === true;
+        var expBtn = byId('audit-btn-export-csv');
+        if (expBtn) expBtn.hidden = !state.canExportCsv;
+        populateFilterOptions_(data.filtersMeta || null);
+        renderAuditTable_(data.items || [], data.pagination || { page: 1, totalPages: 1, totalItems: 0 });
+        return data;
+      }).catch(function (err) {
+        if (statusHost && global.MukesraLoading) {
+          global.MukesraLoading.renderErrorState(statusHost, {
+            title: 'Akses Ditolak / Gagal Memuat Audit Log',
+            message: (err && err.message) ? err.message : 'Terjadi kesalahan saat membaca Audit Log.',
+            onRetry: function () { loadAuditLogs(state.page); }
+          });
+        }
+        return null;
+      });
+    }
+
+    function triggerDownloadCsv_(filename, content, mimeType) {
+      var d = doc_();
+      if (!d || typeof Blob === 'undefined' || !global.URL || typeof global.URL.createObjectURL !== 'function') {
+        return false;
+      }
+      var blob = new Blob([content], { type: mimeType || 'text/csv;charset=utf-8' });
+      var url = global.URL.createObjectURL(blob);
+      var a = d.createElement('a');
+      a.href = url;
+      a.download = filename || 'audit_log.csv';
+      a.style.display = 'none';
+      d.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        try { global.URL.revokeObjectURL(url); } catch (e) {}
+      }, 200);
+      return true;
+    }
+
+    function exportCsv() {
+      if (!state.canExportCsv || !global.MukesraAPI) return Promise.resolve(null);
+      return global.MukesraAPI.request('exportAuditLogs', {
+        search: state.filters.search,
+        dateFrom: state.filters.dateFrom,
+        dateTo: state.filters.dateTo,
+        actionType: state.filters.actionType,
+        actorUsername: state.filters.actorUsername,
+        processType: state.filters.processType
+      }).then(function (res) {
+        var data = (res && res.data) || {};
+        triggerDownloadCsv_(data.filename, data.content || '', data.mimeType);
+        if (global.MukesraToast) {
+          global.MukesraToast.success('Ekspor CSV Audit Log berhasil (' + (data.rowCount || 0) + ' baris) dan tercatat di Audit Log.');
+        }
+        return loadAuditLogs(1).then(function () { return data; });
+      }).catch(function (err) {
+        if (global.MukesraToast) {
+          global.MukesraToast.error((err && err.message) ? err.message : 'Gagal mengekspor Audit Log.');
+        }
+        return null;
+      });
+    }
+
+    function clearFilters() {
+      state.filters = {
+        search: '',
+        dateFrom: '',
+        dateTo: '',
+        actionType: 'ALL',
+        actorUsername: '',
+        processType: 'ALL'
+      };
+      var ids = {
+        'audit-filter-search': '',
+        'audit-filter-date-from': '',
+        'audit-filter-date-to': '',
+        'audit-filter-action': 'ALL',
+        'audit-filter-actor': '',
+        'audit-filter-module': 'ALL'
+      };
+      Object.keys(ids).forEach(function (id) {
+        var el = byId(id);
+        if (el) el.value = ids[id];
+      });
+      updateClearBtnState_();
+      return loadAuditLogs(1);
+    }
+
+    function readFiltersFromUi_() {
+      var s = byId('audit-filter-search');
+      var df = byId('audit-filter-date-from');
+      var dt = byId('audit-filter-date-to');
+      var ac = byId('audit-filter-action');
+      var ar = byId('audit-filter-actor');
+      var md = byId('audit-filter-module');
+      state.filters.search = s ? String(s.value || '').trim() : '';
+      state.filters.dateFrom = df ? String(df.value || '').trim() : '';
+      state.filters.dateTo = dt ? String(dt.value || '').trim() : '';
+      state.filters.actionType = ac ? ac.value : 'ALL';
+      state.filters.actorUsername = ar ? ar.value : '';
+      state.filters.processType = md ? md.value : 'ALL';
+    }
+
+    function restoreToHome_() {
+      var root = byId('audit-page-root');
+      if (!root) return;
+      root.hidden = true;
+      if (state.homeParent && root.parentNode !== state.homeParent) {
+        try {
+          state.homeParent.insertBefore(root, state.homeNext);
+        } catch (e) {
+          state.homeParent.appendChild(root);
+        }
+      }
+    }
+
+    function mountInto_(container) {
+      var root = byId('audit-page-root');
+      if (!root || !container) return;
+      if (!state.homeParent) {
+        state.homeParent = root.parentNode;
+        state.homeNext = root.nextSibling;
+      }
+      clearEl_(container);
+      container.hidden = false;
+      container.appendChild(root);
+      root.hidden = false;
+    }
+
+    function bindEvents_() {
+      var applyBtn = byId('audit-btn-apply');
+      if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+          readFiltersFromUi_();
+          loadAuditLogs(1);
+        });
+      }
+      var clearBtn = byId('audit-btn-clear');
+      if (clearBtn) clearBtn.addEventListener('click', clearFilters);
+
+      var fsBtn = byId('audit-btn-fullscreen');
+      if (fsBtn) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(fsBtn);
+          var afIc = global.MukesraIcons.createIcon('fullscreen', 15);
+          if (afIc) fsBtn.appendChild(afIc);
+        }
+        fsBtn.addEventListener('click', function () {
+          if (global.MukesraApp && typeof global.MukesraApp.toggleWorkspaceFullscreen === 'function') {
+            global.MukesraApp.toggleWorkspaceFullscreen();
+          }
+        });
+      }
+      var refreshBtn = byId('audit-btn-refresh');
+      if (refreshBtn) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(refreshBtn);
+          var arIc = global.MukesraIcons.createIcon('refresh', 15);
+          if (arIc) refreshBtn.appendChild(arIc);
+        }
+        refreshBtn.addEventListener('click', function () {
+          if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+            global.MukesraForm.withButtonLoading(refreshBtn, '...', function () { return loadAuditLogs(state.page); }).catch(function () {});
+          } else {
+            loadAuditLogs(state.page);
+          }
+        });
+      }
+
+      var expBtn = byId('audit-btn-export-csv');
+      if (expBtn) {
+        if (global.MukesraIcons && typeof global.MukesraIcons.createIcon === 'function') {
+          clearEl_(expBtn);
+          var aeIc = global.MukesraIcons.createIcon('download', 15);
+          if (aeIc) expBtn.appendChild(aeIc);
+        }
+        expBtn.addEventListener('click', function () {
+          if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+            global.MukesraForm.withButtonLoading(expBtn, '...', exportCsv).catch(function () {});
+          } else {
+            exportCsv();
+          }
+        });
+      }
+
+      var searchInp = byId('audit-filter-search');
+      if (searchInp) {
+        searchInp.addEventListener('keydown', function (e) {
+          if (e && e.key === 'Enter') {
+            readFiltersFromUi_();
+            loadAuditLogs(1);
+          }
+        });
+      }
+    }
+
+    function resetSessionState() {
+      state.page = 1;
+      state.canExportCsv = false;
+      state.metaPopulated = false;
+      state.filters = {
+        search: '',
+        dateFrom: '',
+        dateTo: '',
+        actionType: 'ALL',
+        actorUsername: '',
+        processType: 'ALL'
+      };
+      var expBtn = byId('audit-btn-export-csv');
+      if (expBtn) expBtn.hidden = true;
+      restoreToHome_();
+      var tbody = byId('audit-table-tbody');
+      if (tbody) clearEl_(tbody);
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      bindEvents_();
+
+      if (global.MukesraRouter && typeof global.MukesraRouter.onRouteChange === 'function') {
+        global.MukesraRouter.onRouteChange(function (pageId) {
+          if (pageId !== 'settings-audit') restoreToHome_();
+        });
+      }
+
+      if (global.MukesraRouter && typeof global.MukesraRouter.registerRoute === 'function') {
+        global.MukesraRouter.registerRoute('settings-audit', {
+          title: 'Audit Log',
+          groupLabel: 'Pengaturan',
+          phaseLabel: 'Fase 10 · Modul 10.2',
+          canAccess: canViewAudit_,
+          render: function (container) {
+            mountInto_(container);
+            loadAuditLogs(1);
+          }
+        });
+      }
+    }
+
+    global.MukesraAudit = Object.freeze({
+      init: init,
+      loadAuditLogs: loadAuditLogs,
+      openDetailModal: openDetailModal,
+      exportCsv: exportCsv,
+      clearFilters: clearFilters,
+      resetSessionState: resetSessionState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

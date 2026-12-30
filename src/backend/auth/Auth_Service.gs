@@ -74,6 +74,15 @@ function handleLoginUser_(context) {
       reason: 'LOCKED',
       requestId: requestId
     });
+    if (typeof dispatchRoleNotifications_ === 'function') {
+      dispatchRoleNotifications_(['SUPER_ADMIN', 'ADMIN'], {
+        eventType: 'SECURITY_ALERT',
+        title: 'Peringatan Keamanan: Akun Terkunci Sementara',
+        message: 'Percobaan login gagal berulang pada username "' + attempted + '" sehingga dikunci sementara 15 menit.',
+        entityType: 'USERS',
+        entityId: attempted
+      });
+    }
     throw createApiException(API_ERROR_CODES.AUTH_INVALID_CREDENTIALS, AUTH_LOCKED_MESSAGE_, null);
   }
 
