@@ -545,6 +545,7 @@
         hideExport: Boolean(opts.hideExport),
         hideDetailAction: Boolean(opts.hideDetailAction),
         hideModeToggle: Boolean(opts.hideModeToggle),
+        hideTitle: Boolean(opts.hideTitle),
         showFullscreenBtn: Boolean(opts.showFullscreenBtn),
         readOnlyPublic: Boolean(opts.readOnlyPublic),
         compactTeamCells: Boolean(opts.compactTeamCells),
@@ -1353,11 +1354,12 @@
         }
 
         // Header + Export + Toggle Mode (Fitur #9 & #10)
+        var compactHeader = Boolean(state.hideTitle && !state.subtitle && state.hideModeToggle);
         var hdr = d.createElement('div');
         hdr.className = 'ui-table-header';
         var titleWrap = d.createElement('div');
         var h3 = d.createElement('h3');
-        h3.className = 'ui-table-title';
+        h3.className = state.hideTitle ? 'ui-table-title sr-only' : 'ui-table-title';
         h3.textContent = state.title;
         titleWrap.appendChild(h3);
         if (state.subtitle) {
@@ -1450,8 +1452,12 @@
           });
           actions.appendChild(modeBtn);
         }
-        hdr.appendChild(actions);
-        shell.appendChild(hdr);
+        if (compactHeader && !state.loading && !state.errorMessage && state.viewMode !== 'detail') {
+          shell.appendChild(h3);
+        } else {
+          hdr.appendChild(actions);
+          shell.appendChild(hdr);
+        }
 
         // Bar Indikator Unsaved Changes (Fitur #11 & #12) — slot persisten agar update in-place tidak me-reset scroll
         dirtySlotEl = d.createElement('div');
@@ -1669,6 +1675,11 @@
           clearFilters_();
         });
         toolbar.appendChild(clearFilterBtn);
+
+        if (compactHeader) {
+          actions.style.marginLeft = 'auto';
+          toolbar.appendChild(actions);
+        }
 
         shell.appendChild(toolbar);
 

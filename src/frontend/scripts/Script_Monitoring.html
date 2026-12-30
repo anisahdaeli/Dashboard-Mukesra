@@ -177,10 +177,12 @@
       var info = getCurrentSessionInfo_();
       var tc = info.teamCode || '';
       var tMeta = tc ? (TEAM_LABELS[tc] || { label: tc, doc: '' }) : null;
-      if (tMeta) {
-        subtitleEl.textContent = 'Ringkasan kinerja dan riwayat aktivitas Tim ' + tMeta.label + (tMeta.doc ? (' — ' + tMeta.doc) : '') + '.';
+      if (tMeta && tMeta.doc) {
+        subtitleEl.textContent = 'Cakupan berkas: ' + tMeta.doc;
+        subtitleEl.hidden = false;
       } else {
-        subtitleEl.textContent = 'Ringkasan kinerja dan riwayat aktivitas tim.';
+        subtitleEl.textContent = '';
+        subtitleEl.hidden = true;
       }
     }
 

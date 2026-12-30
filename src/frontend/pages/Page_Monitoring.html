@@ -6,17 +6,13 @@
   Zero hex literals, zero .innerHTML.
 -->
 <section id="monitoring-page-root" class="notif-page" aria-label="Pusat Monitoring Kinerja" hidden>
-  <div id="monitoring-header-card" class="ui-card">
-    <div class="ui-card__body notif-header-card">
-      <div>
-        <h3 class="ui-card__title" style="margin: 0 0 0.25rem 0;">Pusat Monitoring Kinerja</h3>
-        <p id="monitoring-header-subtitle" class="ui-card__subtitle" style="margin: 0;">
-          Ringkasan kinerja dan riwayat aktivitas khusus tim Anda.
-        </p>
-      </div>
-      <div class="notif-header-actions">
-        <button type="button" id="monitoring-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" data-tooltip-align="right" title="Muat Ulang Data">↻</button>
-      </div>
+  <div id="monitoring-header-card" class="notif-header-card">
+    <div>
+      <h3 class="sr-only">Pusat Monitoring Kinerja</h3>
+      <p id="monitoring-header-subtitle" class="ui-card__subtitle" style="margin: 0;" hidden></p>
+    </div>
+    <div class="notif-header-actions">
+      <button type="button" id="monitoring-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" data-tooltip-align="right" title="Muat Ulang Data">↻</button>
     </div>
   </div>
 
@@ -34,9 +30,6 @@
     <div class="ui-card__header">
       <div>
         <h4 class="ui-card__title" style="margin: 0;">Riwayat Log Kinerja Tim</h4>
-        <p class="ui-card__subtitle" style="margin: 0;">
-          Jejak data yang diubah, waktu (WIB), pelaku verifikasi, dan ringkasan perubahan status tim Anda.
-        </p>
       </div>
     </div>
     <div class="ui-card__body">

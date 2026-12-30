@@ -219,12 +219,28 @@
       min-width: var(--sidebar-width);
     }
 
+    #app-sidebar.app-sidebar--collapsed .sidebar-brand {
+      flex-direction: row;
+      justify-content: space-between;
+      padding: var(--space-3) var(--space-4);
+    }
+
     #app-sidebar.app-sidebar--collapsed .sidebar-brand__identity,
+    #app-sidebar.app-sidebar--collapsed .sidebar-brand__text,
     #app-sidebar.app-sidebar--collapsed .sidebar-group__label,
     #app-sidebar.app-sidebar--collapsed .sidebar-link__label,
     #app-sidebar.app-sidebar--collapsed .sidebar-link__pill,
     #app-sidebar.app-sidebar--collapsed .sidebar-footer__version {
       display: initial;
+    }
+
+    #app-sidebar.app-sidebar--collapsed .sidebar-brand__text {
+      display: flex;
+    }
+
+    #app-sidebar.app-sidebar--collapsed .sidebar-footer {
+      align-items: flex-start;
+      text-align: left;
     }
 
     #app-sidebar.app-sidebar--collapsed .sidebar-link {

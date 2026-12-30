@@ -1,23 +1,18 @@
 <section id="page-import-section" class="ui-card" aria-labelledby="import-page-heading" hidden>
   <div class="ui-card__header">
-    <div>
-      <h3 id="import-page-heading" class="ui-card__title">Import &amp; Rekonsiliasi Excel</h3>
-      <p class="ui-card__subtitle">Integrasi beberapa file Excel berbasis NIP teks (OPEN-04) dengan pratinjau konflik, pencegahan duplikat, dan riwayat import.</p>
-    </div>
+    <h3 id="import-page-heading" class="sr-only">Import &amp; Rekonsiliasi Excel</h3>
     <div class="ui-table-actions">
       <button type="button" id="import-tab-wizard" class="import-tab import-tab--active">Panduan Import</button>
       <button type="button" id="import-tab-history" class="import-tab">Riwayat Import</button>
     </div>
+    <button type="button" id="import-btn-reset-wizard" class="ui-btn ui-btn--outline ui-btn--sm">Mulai Ulang Import / Ubah Target Data</button>
   </div>
 
   <div class="ui-card__body">
     <div id="import-rbac-banner" class="ui-banner ui-banner--info" hidden></div>
 
     <div id="import-wizard-panel">
-      <div id="import-wizard-toolbar" class="import-wizard-toolbar">
-        <span class="text-muted">Tahapan Import Data Excel</span>
-        <button type="button" id="import-btn-reset-wizard" class="ui-btn ui-btn--outline ui-btn--sm">Mulai Ulang Import / Ubah Target Data</button>
-      </div>
+      <div id="import-wizard-toolbar" class="import-wizard-toolbar" hidden></div>
       <div class="import-stepper" role="list" aria-label="Tahapan Import">
         <div id="import-stepper-1" class="import-step-pill import-step-pill--active" role="listitem">
           <span class="import-step-num">1</span>
@@ -63,14 +58,14 @@
         <div id="import-sync-existing-wrap" class="import-sync-box" hidden>
           <label>
             <input id="import-sync-existing-only" type="checkbox">
-            <strong>Sinkronkan ke data NIP yang di database</strong> — Update parsial: hanya memperbarui baris yang NIP-nya ada di file DAN di database, serta hanya menimpa kolom yang dicentang tanpa mengubah kolom lain.
+            <strong>Sinkronkan ke NIP yang sudah ada</strong> — hanya perbarui kolom tercentang untuk NIP yang cocok.
           </label>
         </div>
 
         <div id="import-db-lookup-wrap" class="import-db-lookup-box" hidden>
           <label>
             <input id="import-use-db-pegawai-lookup" type="checkbox" checked>
-            <strong>Ambil referensi kolom kosong dari Database Master Pegawai</strong> — Otomatis melengkapi nama, No. HP, jabatan, golongan lama, unit kerja, instansi asal, dan LKSDM secara read-only berdasarkan NIP (prioritas: 1. File PRIMARY &rarr; 2. File PENDUKUNG &rarr; 3. DB Master Pegawai).
+            <strong>Lengkapi kolom kosong dari Master Pegawai</strong> (prioritas: PRIMARY &rarr; PENDUKUNG &rarr; DB).
           </label>
         </div>
 
@@ -85,7 +80,7 @@
         <div id="import-step1-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
 
         <div class="import-step-actions">
-          <span class="text-muted">Tidak ada perubahan database pada tahap unggah &amp; baca file.</span>
+          <span></span>
           <button type="button" id="import-btn-to-step2" class="ui-btn ui-btn--primary ui-btn--sm" disabled>Lanjut ke Pemetaan Kolom</button>
         </div>
       </div>

@@ -422,12 +422,13 @@ test('T5: Dashboard Utama tabs integrate + Tambah Pensiun, + Input Mutasi, + Inp
   const sidebarSrc = read('src/frontend/components/Component_Sidebar.html');
   assert.ok(sidebarSrc.includes('SIDEBAR_HIDDEN_MENU_IDS'));
   assert.ok(sidebarSrc.includes('Master Pegawai'));
-  assert.ok(sidebarSrc.includes('Riwayat Import Log'));
+  assert.equal(sidebarSrc.includes('Riwayat Import Log'), false);
   assert.ok(sidebarSrc.includes('Import & Rekonsiliasi'));
 
   const routerSrc = read('src/frontend/scripts/Script_Router.html');
-  assert.ok(routerSrc.includes("'import-log'"));
-  assert.ok(routerSrc.includes("switchMainTab('history')"));
+  assert.ok(routerSrc.includes("target === 'import-log'"));
+  assert.ok(routerSrc.includes("navigate('import'"));
+  assert.ok(routerSrc.includes("tab: 'history'"));
   assert.ok(routerSrc.includes('pegawai:'));
 });
 

@@ -1231,6 +1231,35 @@ function applyDynamicImportPolicy_(item) {
     }
   }
 
+  // Kompatibilitas mundur sheet ROLE_PERMISSIONS yang sudah ter-seed:
+  // ADMIN & TIM_MUKESRA berwenang memeriksa/memverifikasi/minta revisi dari menu Verifikasi Dokumen;
+  // DOCUMENTS:UPLOAD tetap least-privilege (SUPER_ADMIN & tim pemilik saja; SK lewat SK_DOCUMENTS).
+  var isCoordinator = item.roleCode === APP_ROLES.ADMIN || item.roleCode === APP_ROLES.TIM_MUKESRA;
+  if (isCoordinator) {
+    if (item.resource === RBAC_RESOURCES.VERIFICATION && item.action === RBAC_ACTIONS.VERIFY) {
+      return {
+        permissionId: item.permissionId,
+        roleCode: item.roleCode,
+        resource: item.resource,
+        action: item.action,
+        scope: RBAC_SCOPES.ALL,
+        allowedFields: RBAC_VERIFIER_EDITABLE_FIELDS.slice(),
+        isAllowed: true
+      };
+    }
+    if (item.resource === RBAC_RESOURCES.VERIFICATION && item.action === RBAC_ACTIONS.REQUEST_REVISION) {
+      return {
+        permissionId: item.permissionId,
+        roleCode: item.roleCode,
+        resource: item.resource,
+        action: item.action,
+        scope: RBAC_SCOPES.ALL,
+        allowedFields: ['needs_revision', 'verification_notes'],
+        isAllowed: true
+      };
+    }
+  }
+
   return {
     permissionId: item.permissionId,
     roleCode: item.roleCode,

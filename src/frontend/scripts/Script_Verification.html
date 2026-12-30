@@ -49,6 +49,9 @@
 
     var state = {
       initialized: false,
+      homeParent: null,
+      homeNext: null,
+      periodId: '',
       activeRecord: null,
       activeTeamCode: '',
       activeVer: null,
@@ -264,6 +267,18 @@
       var user = auth.getCurrentUser();
       var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
       var uTeam = String((user && user.teamCode) || '').toUpperCase();
+      if (rCode === 'SUPER_ADMIN' || rCode === 'ADMIN' || rCode === 'TIM_MUKESRA') return true;
+      return rCode.indexOf('VERIFIKATOR_') === 0 && uTeam === String(teamCode || '').toUpperCase();
+    }
+
+    function canCurrentRoleUploadTeamDoc_(teamCode, recordStatus) {
+      var auth = global.MukesraAuth;
+      if (!auth || !auth.isAuthenticated || !auth.isAuthenticated()) return false;
+      if (String(recordStatus || '').toUpperCase() === 'FINAL') return false;
+      var role = auth.getCurrentRole();
+      var user = auth.getCurrentUser();
+      var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
+      var uTeam = String((user && user.teamCode) || '').toUpperCase();
       if (rCode === 'SUPER_ADMIN') return true;
       return rCode.indexOf('VERIFIKATOR_') === 0 && uTeam === String(teamCode || '').toUpperCase();
     }
@@ -276,7 +291,7 @@
       var user = auth.getCurrentUser();
       var rCode = String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase();
       var uTeam = String((user && user.teamCode) || '').toUpperCase();
-      if (rCode === 'SUPER_ADMIN' || rCode === 'TIM_MUKESRA') return true;
+      if (rCode === 'SUPER_ADMIN' || rCode === 'ADMIN' || rCode === 'TIM_MUKESRA') return true;
       return rCode.indexOf('VERIFIKATOR_') === 0 && uTeam === String(teamCode || '').toUpperCase();
     }
 
@@ -416,6 +431,15 @@
         } else {
           if (saveBtn) { saveBtn.hidden = false; saveBtn.disabled = false; }
         }
+        // Admin, Super Admin, & Tim Mukesra dapat sekaligus memeriksa/simpan maupun meminta perbaikan.
+        var auth = global.MukesraAuth;
+        var r = auth && auth.getCurrentRole ? auth.getCurrentRole() : null;
+        var rCode = String((r && r.roleCode) || '').toUpperCase();
+        var isCoord = rCode === 'SUPER_ADMIN' || rCode === 'ADMIN' || rCode === 'TIM_MUKESRA';
+        if (isCoord && canRev && revBtn) {
+          revBtn.hidden = false;
+          revBtn.disabled = false;
+        }
         return;
       }
 
@@ -518,10 +542,13 @@
         }
       }
 
-      ['verif-input-method', 'verif-input-url', 'verif-input-file', 'verif-input-simpeg-confirmed', 'verif-input-simpeg-ref', 'verif-input-status'].forEach(function (id) {
+      ['verif-input-method', 'verif-input-url', 'verif-input-simpeg-confirmed', 'verif-input-simpeg-ref', 'verif-input-status'].forEach(function (id) {
         var el = byId(id);
         if (el) el.disabled = !state.canEdit;
       });
+      var canUploadDoc = isPeriodLockedModal ? false : canCurrentRoleUploadTeamDoc_(tc, rec.record_status);
+      var fileInpEl = byId('verif-input-file');
+      if (fileInpEl) fileInpEl.disabled = !canUploadDoc;
       var notesEl = byId('verif-input-notes');
       if (notesEl) notesEl.disabled = !(state.canEdit || canRev);
 
@@ -818,18 +845,63 @@
       return Promise.resolve(null);
     }
 
-    function loadQueue(requestedPage) {
+    function restoreToHome_() {
+      var sec = byId('page-verification-section');
+      if (!sec) return;
+      sec.hidden = true;
+      if (state.homeParent && sec.parentNode !== state.homeParent) {
+        try {
+          state.homeParent.insertBefore(sec, state.homeNext);
+        } catch (e) {
+          state.homeParent.appendChild(sec);
+        }
+      }
+    }
+
+    function mountInto_(container) {
+      var sec = byId('page-verification-section');
+      if (!sec || !container) return;
+      if (!state.homeParent) {
+        state.homeParent = sec.parentNode;
+        state.homeNext = sec.nextSibling;
+      }
+      clearEl_(container);
+      container.hidden = false;
+      container.appendChild(sec);
+      sec.hidden = false;
+    }
+
+    function onPeriodChanged(periodId) {
+      state.periodId = periodId || '';
+      var sec = byId('page-verification-section');
+      if (sec && !sec.hidden) {
+        loadQueue(1).catch(function () {});
+      }
+    }
+
+    function loadQueue(requestedPage, opts) {
       if (!global.MukesraAPI) return Promise.resolve(null);
+      var o = opts || {};
       var page = (typeof requestedPage === 'number' && requestedPage >= 1) ? requestedPage : state.queuePage;
       var payload = {
+        periodId: state.periodId || '',
         search: byId('verif-queue-search') ? byId('verif-queue-search').value.trim() : '',
         processType: byId('verif-queue-process') ? byId('verif-queue-process').value : '',
         teamCode: byId('verif-queue-team') ? byId('verif-queue-team').value : '',
         derivedStatus: byId('verif-queue-status') ? byId('verif-queue-status').value : '',
         page: page,
-        pageSize: 25
+        pageSize: 25,
+        forceRefresh: o.forceRefresh === true
       };
+      var stateEl = byId('verif-queue-state');
+      if (stateEl) {
+        clearEl_(stateEl);
+        if (global.MukesraLoading && typeof global.MukesraLoading.renderSkeleton === 'function') {
+          global.MukesraLoading.renderSkeleton(stateEl, { rows: 3 });
+        }
+      }
       return global.MukesraAPI.request('getVerificationQueue', payload).then(function (res) {
+        if (stateEl) clearEl_(stateEl);
         var d = doc_();
         var pag = (res.meta && res.meta.pagination) || {};
         state.queueItems = (res.data && Array.isArray(res.data.items)) ? res.data.items : [];
@@ -839,46 +911,130 @@
         var tbody = byId('verif-queue-tbody');
         if (tbody && d) {
           clearEl_(tbody);
-          state.queueItems.forEach(function (it, idx) {
-            var tr = d.createElement('tr');
-            var tdNo = d.createElement('td'); tdNo.className = 'ui-table__col--sticky-no'; tdNo.textContent = String((state.queuePage - 1) * 25 + idx + 1); tr.appendChild(tdNo);
-            var tdNip = d.createElement('td'); tdNip.className = 'ui-table__col--sticky-nip font-mono'; tdNip.textContent = it.nip; tr.appendChild(tdNip);
-            var tdNm = d.createElement('td'); tdNm.className = 'ui-table__col--sticky-nama'; tdNm.textContent = it.nama; tr.appendChild(tdNm);
-            var tdProc = d.createElement('td'); tdProc.textContent = it.process_type; tr.appendChild(tdProc);
-            var tdTm = d.createElement('td'); tdTm.textContent = (TEAM_DOCS[it.teamCode] ? TEAM_DOCS[it.teamCode].label : it.teamCode) + ' — ' + (it.documentLabel || ''); tr.appendChild(tdTm);
-            var tdMet = d.createElement('td'); tdMet.textContent = formatMethodLabel_(it.fulfillmentMethod); tr.appendChild(tdMet);
-            var tdSt = d.createElement('td'); var b = d.createElement('span'); b.className = statusBadgeClass_(it.derivedStatus); b.textContent = STATUS_LABELS[it.derivedStatus] || it.derivedStatus; tdSt.appendChild(b); tr.appendChild(tdSt);
-            var tdRs = d.createElement('td');
-            var rsMap = { AKTIF: 'Aktif', SIAP_FINAL: 'Siap Final', FINAL: 'Final / Terkunci', REOPENED: 'Dibuka Kembali' };
-            tdRs.textContent = rsMap[String(it.record_status || '').toUpperCase()] || it.record_status || '-';
-            tr.appendChild(tdRs);
-            var tdAc = d.createElement('td');
-            var openVerif_ = function () {
-              openModal({
-                record: { record_id: it.record_id, process_type: it.process_type, nip: it.nip, nama: it.nama, record_status: it.record_status, version: it.recordVersion, verifications: {} },
-                teamCode: it.teamCode,
-                verification: it,
-                onSaved: function () { loadQueue(state.queuePage); }
-              });
-            };
-            if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
-              tdAc.appendChild(global.MukesraIcons.createIconButton({
-                icon: 'verify',
-                label: 'Verifikasi',
-                tooltip: 'Periksa / Verifikasi Dokumen',
-                variant: 'outline',
-                className: 'ui-icon-btn--sm',
-                onClick: openVerif_
-              }));
-            } else {
-              var btn = d.createElement('button');
-              btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--sm'; btn.textContent = 'Verifikasi';
-              btn.addEventListener('click', openVerif_);
-              tdAc.appendChild(btn);
-            }
-            tr.appendChild(tdAc);
-            tbody.appendChild(tr);
-          });
+          if (state.queueItems.length === 0) {
+            var emptyTr = d.createElement('tr');
+            var emptyTd = d.createElement('td');
+            emptyTd.colSpan = 10;
+            emptyTd.className = 'text-muted';
+            emptyTd.textContent = 'Belum ada data verifikasi dokumen yang sesuai dengan filter atau periode yang dipilih.';
+            emptyTr.appendChild(emptyTd);
+            tbody.appendChild(emptyTr);
+          } else {
+            state.queueItems.forEach(function (it, idx) {
+              var tr = d.createElement('tr');
+              var tdNo = d.createElement('td'); tdNo.className = 'ui-table__col--sticky-no'; tdNo.textContent = String((state.queuePage - 1) * 25 + idx + 1); tr.appendChild(tdNo);
+              var tdNip = d.createElement('td'); tdNip.className = 'ui-table__col--sticky-nip font-mono'; tdNip.textContent = it.nip || '-'; tr.appendChild(tdNip);
+              var tdNm = d.createElement('td'); tdNm.className = 'ui-table__col--sticky-nama'; tdNm.textContent = it.nama || '-'; tdNm.title = it.nama || ''; tr.appendChild(tdNm);
+
+              var tdProc = d.createElement('td');
+              var procLine = d.createElement('div');
+              procLine.textContent = it.process_type || '-';
+              var perLine = d.createElement('div');
+              perLine.className = 'font-mono text-muted';
+              perLine.textContent = it.period_id || '-';
+              tdProc.appendChild(procLine);
+              tdProc.appendChild(perLine);
+              tr.appendChild(tdProc);
+
+              var tdTm = d.createElement('td');
+              tdTm.textContent = (TEAM_DOCS[it.teamCode] ? TEAM_DOCS[it.teamCode].label : it.teamCode) + ' — ' + (it.documentLabel || '');
+              tr.appendChild(tdTm);
+
+              var tdEv = d.createElement('td');
+              var dsUpper = String(it.derivedStatus || 'BELUM_DIVERIFIKASI').toUpperCase();
+              if (dsUpper === 'TERVERIFIKASI') {
+                var evLbl = formatMethodLabel_(it.fulfillmentMethod);
+                var evText = evLbl !== '-' ? (evLbl + (it.activeFilename ? (' · ' + it.activeFilename) : '')) : (it.activeFilename || 'Tersedia');
+                var evSpan = d.createElement('div');
+                evSpan.textContent = evText;
+                tdEv.appendChild(evSpan);
+                var href = safeExternalHref_(it.documentUrl);
+                if (href) {
+                  var linkEl = d.createElement('a');
+                  linkEl.href = href;
+                  linkEl.target = '_blank';
+                  linkEl.rel = 'noopener noreferrer';
+                  linkEl.textContent = 'Buka Berkas';
+                  tdEv.appendChild(linkEl);
+                }
+              } else if (dsUpper === 'DALAM_PROSES') {
+                tdEv.className = 'text-muted';
+                tdEv.textContent = 'Diproses unit';
+              } else if (dsUpper === 'TIDAK_BERLAKU') {
+                tdEv.className = 'text-muted';
+                tdEv.textContent = 'Tidak diterbitkan';
+              } else if (dsUpper === 'PERLU_PERBAIKAN') {
+                tdEv.textContent = it.notes ? ('Revisi: ' + it.notes) : 'Menunggu perbaikan';
+              } else {
+                tdEv.className = 'text-muted';
+                tdEv.textContent = 'Belum ada bukti';
+              }
+              tr.appendChild(tdEv);
+
+              var tdSt = d.createElement('td');
+              var b = d.createElement('span');
+              b.className = statusBadgeClass_(dsUpper);
+              b.textContent = STATUS_LABELS[dsUpper] || dsUpper;
+              tdSt.appendChild(b);
+              tr.appendChild(tdSt);
+
+              var tdAgg = d.createElement('td');
+              var aggCode = String(it.aggregateStatus || dsUpper).toUpperCase();
+              var aggBadge = d.createElement('span');
+              aggBadge.className = statusBadgeClass_(aggCode);
+              aggBadge.textContent = it.aggregateStatusLabel || STATUS_LABELS[aggCode] || aggCode;
+              tdAgg.appendChild(aggBadge);
+              if (it.verificationProgress) {
+                var progEl = d.createElement('div');
+                progEl.className = 'font-mono text-muted';
+                progEl.textContent = it.verificationProgress + ' selesai';
+                tdAgg.appendChild(progEl);
+              }
+              tr.appendChild(tdAgg);
+
+              var tdRs = d.createElement('td');
+              var rsMap = { AKTIF: 'Aktif', SIAP_FINAL: 'Siap Final', FINAL: 'Final / Terkunci', REOPENED: 'Dibuka Kembali' };
+              tdRs.textContent = rsMap[String(it.record_status || '').toUpperCase()] || it.record_status || '-';
+              tr.appendChild(tdRs);
+
+              var tdAc = d.createElement('td');
+              var openVerif_ = function () {
+                openModal({
+                  record: {
+                    record_id: it.record_id,
+                    process_type: it.process_type,
+                    period_id: it.period_id,
+                    nip: it.nip,
+                    nama: it.nama,
+                    record_status: it.record_status,
+                    version: it.recordVersion,
+                    verifications: {}
+                  },
+                  teamCode: it.teamCode,
+                  verification: it,
+                  onSaved: function () { loadQueue(state.queuePage, { forceRefresh: true }); }
+                });
+              };
+              if (global.MukesraIcons && typeof global.MukesraIcons.createIconButton === 'function') {
+                tdAc.appendChild(global.MukesraIcons.createIconButton({
+                  icon: 'verify',
+                  label: 'Verifikasi',
+                  tooltip: 'Periksa / Verifikasi Dokumen',
+                  tooltipAlign: 'right',
+                  variant: 'outline',
+                  className: 'ui-icon-btn--sm',
+                  onClick: openVerif_
+                }));
+              } else {
+                var btn = d.createElement('button');
+                btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--sm'; btn.textContent = 'Verifikasi';
+                btn.addEventListener('click', openVerif_);
+                tdAc.appendChild(btn);
+              }
+              tr.appendChild(tdAc);
+              tbody.appendChild(tr);
+            });
+          }
         }
         var ctrl = byId('verif-queue-page-controls');
         if (ctrl && global.MukesraTable && typeof global.MukesraTable.renderPaginationControls === 'function') {
@@ -889,19 +1045,33 @@
           });
         }
         return res;
+      }).catch(function (err) {
+        if (stateEl) {
+          clearEl_(stateEl);
+          if (global.MukesraLoading && typeof global.MukesraLoading.renderErrorState === 'function') {
+            global.MukesraLoading.renderErrorState(stateEl, {
+              title: 'Gagal Memuat Antrean Verifikasi',
+              message: (err && err.message) ? err.message : 'Terjadi kesalahan saat memuat data dari server.',
+              onRetry: function () { loadQueue(page, { forceRefresh: true }); }
+            });
+          }
+        }
+        var tbody = byId('verif-queue-tbody');
+        if (tbody) clearEl_(tbody);
+        return null;
       });
     }
 
     function resetSessionState() {
       closeModal();
+      state.periodId = '';
       state.activeRecord = null;
       state.activeVer = null;
       state.activeTeamCode = '';
       state.onSaved = null;
       state.queueItems = [];
       clearEl_(byId('verif-queue-tbody'));
-      var sec = byId('page-verification-section');
-      if (sec) sec.hidden = true;
+      restoreToHome_();
     }
 
     function init() {
@@ -997,7 +1167,7 @@
           if (rIc) qRef.appendChild(rIc);
         }
         qRef.addEventListener('click', function () {
-          runWithBtnLoading_(qRef, '...', function () { return loadQueue(state.queuePage); }).catch(function () {});
+          runWithBtnLoading_(qRef, '...', function () { return loadQueue(state.queuePage, { forceRefresh: true }); }).catch(function () {});
         });
       }
 
@@ -1014,19 +1184,17 @@
             return ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'].indexOf(code) !== -1;
           },
           render: function (container) {
-            var sec = byId('page-verification-section');
-            if (sec) {
-              if (container && sec.parentNode !== container) container.appendChild(sec);
-              sec.hidden = false;
-            }
+            mountInto_(container);
+            state.periodId = (global.MukesraApp && typeof global.MukesraApp.getSelectedPeriodId === 'function')
+              ? global.MukesraApp.getSelectedPeriodId()
+              : '';
             loadQueue(1).catch(function () {});
           }
         });
         if (typeof global.MukesraRouter.onRouteChange === 'function') {
           global.MukesraRouter.onRouteChange(function (pageId) {
             if (pageId !== 'verification') {
-              var sec = byId('page-verification-section');
-              if (sec) sec.hidden = true;
+              restoreToHome_();
             }
           });
         }
@@ -1040,6 +1208,7 @@
       openFinalizeConfirm: openFinalizeConfirm,
       openReopenModal: openReopenModal,
       loadQueue: loadQueue,
+      onPeriodChanged: onPeriodChanged,
       resetSessionState: resetSessionState,
       STATUS_LABELS: STATUS_LABELS,
       STATUS_DESCRIPTIONS: STATUS_DESCRIPTIONS

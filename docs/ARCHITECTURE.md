@@ -320,3 +320,12 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 - **Sinkronisasi Detail Pegawai 360°**: `Master_Pegawai.gs` mengembalikan `auditHistory[]` yang tersinkron langsung dengan `AUDIT_LOG` sambil menyembunyikan catatan internal tim lain dari `VERIFIKATOR_*`.
 - **Pola Mount SPA Aman**: `Script_Monitoring.html` & `Script_Audit.html` menggunakan pola `mountInto_` / `restoreToHome_` di dalam `#router-module-view` dengan listener `MukesraRouter.onRouteChange` agar DOM tidak bocor antar halaman.
 - **Isolasi Runtime**: Seluruh file `src/backend/notifications/*.gs` dan `src/backend/audit/*.gs` **100% bebas** akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, `LockService`, `MailApp`, `GmailApp`, dan `ScriptApp`.
+
+---
+
+## Ringkasan Verifikasi Arsitektur & Hardening Fase 11 (2026-12-31)
+
+- **49 file `.gs` terintegrasi penuh** tanpa kolisi nama fungsi/variabel global (`tests/integration/_Fase11_Harness.js`).
+- **Concurrency & LockService**: Seluruh jalur tulis kritikal (`submitVerification`, `uploadDocument`, `finalizeRecord`, `reopenRecord`, `importCommit`, `activateWorkPeriod`, `closePeriod`, `reopenPeriod`, serta upsert `CONFIG` digest opsional di `Notification_Trigger.gs`) dilindungi `withDbScriptLock` dan `VERSION_CONFLICT`.
+- **Caching & Skala**: Teruji pada `12.000` `MASTER_PEGAWAI` + `1.000` `MASTER_PENSIUN` + `6.000` `VERIFICATION_RECORDS`; warm cache `CacheService` menghindari baca ulang tabel besar (hanya verifikasi sesi/status akun) dan terinvalidasi seketika melalui `data_version`.
+- **Catatan Keamanan Pra-PROD**: **`217` fungsi global `.gs` tanpa akhiran `_`** terdokumentasi di [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md) untuk kajian *hardening* sebelum memperluas akses Web App di luar `MYSELF`.

@@ -442,6 +442,22 @@ function submitTeamVerification_(payload, session) {
         parentInfo.processType,
         { eventType: 'VERIFICATION_UPDATED', periodId: parentInfo.record.period_id || '' }
       );
+    } else if (!isVerifierRole(actorRole) && typeof getVerifierRoleForTeam_ === 'function') {
+      var teamRoleUpd = getVerifierRoleForTeam_(teamCode);
+      if (teamRoleUpd) {
+        var updLabel = APP_VERIFICATION_STATUS_LABELS[norm.derivedStatus] || norm.derivedStatus;
+        var updTitle = 'Pembaruan Verifikasi ' + (VERIFICATION_TEAM_DOCUMENT_LABELS[teamCode] || teamCode);
+        var updMsg = 'Record ' + parentInfo.record.record_id + ' (' + parentInfo.record.nama + ') diperbarui ke status ' + updLabel + ' oleh ' + actorUsername + '.';
+        createVerificationNotificationBestEffort_(
+          teamRoleUpd,
+          teamCode,
+          updTitle,
+          updMsg,
+          parentInfo.record.record_id,
+          parentInfo.processType,
+          { eventType: 'VERIFICATION_UPDATED', periodId: parentInfo.record.period_id || '' }
+        );
+      }
     }
 
     return {

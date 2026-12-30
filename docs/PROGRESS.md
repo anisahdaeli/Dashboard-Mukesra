@@ -5,10 +5,10 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 10 — Notification & Audit + Penyempurnaan UI/UX **`IMPLEMENTED`** (`3/3` modul `10.1`–`10.3 IMPLEMENTED`, 30 Des 2026; regresi **`289/289 PASS`** pada 77 suite mock, flatten & `clasp push --force` **`100` file** ke GAS DEV pukul `23.23.25`, commit **`942903e`** sudah di-push ke `origin/main`; uji manual browser live DEV masih `NOT RUN`) · Fase 0–9 `COMPLETED`
-- **Current Module**: **Fase 10 (`10.1`–`10.3`) & Penyempurnaan UI/UX ter-deploy di GAS DEV (`942903e`) — menunggu uji manual browser DEV**
-- **Project Status**: `IN_DEVELOPMENT` (**`49/60` modul `COMPLETED`, `3/60` `IMPLEMENTED`, `8/60` `NOT_STARTED`**; regresi lokal **`289/289 PASS`** pada 77 suite mock; **`100` file** di `dist/` & GAS DEV)
-- **Last Update**: 30 Desember 2026
+- **Current Phase**: Fase 11 — Testing & Deployment **`READY FOR UAT & APPROVAL`** (`5/8` modul uji otomatis & audit `11.1`–`11.5 PASS`, `11.6` UAT checklist & `11.7` runbook deployment/backup/rollback & `11.8` dokumentasi final selesai disusun; **`306/306 PASS`** lokal, flatten **`100` file** di `dist/`; uji visual live browser DEV `10.1`–`10.3`, pelaksanaan UAT manual, dan *deployment* **PRODUCTION** berstatus `NOT RUN` / `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`)
+- **Current Module**: **Fase 11 (`11.1`–`11.8`) selesai secara lokal — menunggu uji manual browser DEV, pelaksanaan UAT (`docs/UAT_CHECKLIST.md`), & persetujuan rilis PROD (`docs/DEPLOYMENT_PRODUCTION.md`)**
+- **Project Status**: `READY_FOR_UAT` (**`49/60` modul `COMPLETED`, `3/60` `IMPLEMENTED` [Fase 10], `8/60` Fase 11: `5/8` teruji otomatis lokal `PASS` + `3/8` paket UAT/PROD/Dokumentasi selesai disusun; regresi penuh **`306/306 PASS`**, **`100` file** di `dist/`**)
+- **Last Update**: 31 Desember 2026
 
 ---
 
@@ -38,9 +38,14 @@
 | **8** | Period & History | **4/4 `COMPLETED`** | **`COMPLETED`** | `8.1`–`8.4 COMPLETED` (30 Des 2026): deteksi otomatis bulan TMT, `Periode Rekonsiliasi` 3 tab, `activateWorkPeriod` 1-klik, `CUSTOM` lintas tahun, `Edit Rentang`/`Hapus` aman, `PERIODS.label` Plain Text `@`, fix `exactDataPeriod` anti *double-counting*, scoping `Period Switcher`, `Bersihkan Filter`, tab `Riwayat Periode` Detail 360°, mode publik zero-PII, `docs/BUKU_SAKU_PERIODE.md`; **`278/278` mock `PASS`**, flatten **`78` file**, **`clasp push --force` `78` file** (`14.51.19`) & uji manual DEV disetujui |
 | **9** | Dashboard & Reporting | **5/5 `COMPLETED`** | **`COMPLETED`** | `9.1`–`9.5 COMPLETED` (30 Des 2026): KPI *Single Source of Truth*, Dashboard kompak 3 baris + collapse grafik, stacked bar 6 tim & 3 layanan + attention chips, `Period Switcher` `<optgroup>` + `Rentang Kustom...`, drill-down lintas 3 tab + auto-switch & reset, `Laporan & Analisis`, export CSV UTF-8 BOM anti formula injection + cetak/PDF + redaksi RBAC + `AUDIT_LOG`, slot SLA non-fiktif (`OPEN-05-SLA`); **`283/283` mock `PASS`**, commit `089455d`, pushed GitHub & GAS DEV (`89` file) |
 | **10** | Notification & Audit | **3/3 `IMPLEMENTED`** | **`IMPLEMENTED`** | `10.1`–`10.3 IMPLEMENTED` + 7 poin UI/UX & audit perbaikan (30 Des 2026): Notifikasi dipisah ke popover ikon lonceng Navbar (`Component_Navbar.html`, `Script_Notifications.html`, tanpa menu sidebar), Audit Log append-only (`Audit_Logger.gs`, `Audit_Service.gs`, modal diff `Nilai Lama → Nilai Baru`, export CSV UTF-8 BOM khusus Admin), RBAC `Verifikasi Dokumen` (Admin/Mukesra) vs `Pusat Monitoring Kinerja` (Verifikator: 3 Kartu Ringkasan + `Riwayat Log Kinerja Tim`, tanpa tabel kerja redundan), ikon aksi + tooltip anti-clip, pensil sel tim, mode fullscreen fokus Master Data tunggal, & perbaikan spesifisitas kolom *sticky*; **`289/289` mock `PASS`**, **`100` file** di-push ke GAS DEV (`942903e`); menunggu uji manual browser DEV |
-| **11** | Testing & Deployment | 0/8 | `NOT_STARTED` | Sebelum rilis produksi wajib selesaikan `OPEN-03-PROD` |
+| **11** | Testing & Deployment | 8/8 (lokal/dok) | `IN_PROGRESS` *(Ready for UAT)* | `11.1`–`11.5` **`17/17 PASS`** (regresi penuh **`306/306 PASS`**, `100` file `dist/`); `11.6` [UAT_CHECKLIST.md](UAT_CHECKLIST.md) (`NOT RUN` manual); `11.7` [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md) (`BLOCKED` tunggu persetujuan & `OPEN-03-PROD`); `11.8` dokumentasi final disinkronkan |
 
 ---
+
+- **Perbaikan Pasca-Fase 11 (`Verifikasi Dokumen` Data Real & Penyederhanaan Sidebar — 31 Des 2026)**:
+  - **`Verifikasi Dokumen` (`Admin` & `Tim Mukesra`)**: terhubung 100% ke data real Spreadsheet (`getVerificationQueue` dengan `forceRefresh`, filter `periodId` & `PERLU_PERBAIKAN`, agregasi `aggregateStatus`/`verificationProgress`, Opsi 1, *empty state* tanpa dummy); `ADMIN` & `TIM_MUKESRA` dapat memeriksa pratinjau, menyetujui/memverifikasi (`VERIFY`), dan meminta revisi (`REQUEST_REVISION` + `AUDIT_LOG` + notifikasi ke tim terkait), sementara `DOCUMENTS:UPLOAD` tetap *least-privilege* untuk `SUPER_ADMIN` & tim pemilik (`#verif-input-file` disabled bagi non-pemilik).
+  - **Sidebar & Router**: item **`Riwayat Import Log`** (grup `DATA & IMPORT`) dan **`Referensi Status`** (grup `PENGATURAN`) dihapus dari sidebar/katalog menu (`RBAC_MENU_CATALOG_` kini `15` item); route lama `import-log` diarahkan otomatis ke `import` (`tab: 'history'`); deep-link notifikasi import diperbarui; **`IMPORT_LOG`, `AUDIT_LOG`, `STATUS_REFERENCE`, & seluruh enum status backend tetap utuh**.
+  - **Regresi & Build**: lihat `docs/TESTING.md` (`310/310 PASS`, flatten `100` file `dist/`). **Belum `clasp push` / `git push` (menunggu persetujuan eksplisit).**
 
 ## Completed Modules
 
@@ -122,7 +127,10 @@
 
 ## Pending Modules
 
-- **8 modul belum dimulai**: Fase 11 (`11.1` s.d. `11.8`).
+- **Uji manual & persetujuan yang masih menunggu eksekusi manusia**:
+  - Uji manual browser live DEV untuk Fase 10 (`TC-NTF-10.0-LIVE`: sticky columns, fullscreen + `Esc`, popover lonceng notifikasi, `Pusat Monitoring Kinerja` tanpa tabel kerja redundan pada `bmnp.verif1`, & `Audit Log` pada `admin.data1`).
+  - Pelaksanaan UAT operasional sesuai [UAT_CHECKLIST.md](UAT_CHECKLIST.md) (`11.6`, `NOT RUN`).
+  - Eksekusi *deployment* & backup **PRODUCTION** sesuai [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md) (`11.7`, **`BLOCKED`** menunggu persetujuan eksplisit pemilik proyek & `OPEN-03-PROD`).
 - **Keputusan mentor/instansi yang masih ditunggu**: `OPEN-02` (konfirmasi final kolom & tim wajib `MASTER_KP`), `OPEN-06-IMPORT` (izin Import Pensiun bagi `TIM_MUKESRA`), `OPEN-05-SLA`, `OPEN-03-PROD`.
 
 ---
@@ -151,7 +159,15 @@
 - **Modul 8.1–8.4**: **`COMPLETED` (30 Des 2026)** — regresi penuh 77 suite **`278/278 PASS`** (`0 fail, 0 skipped`, `5.56 s`), flatten **`78` file** (`1 manifest, 39 .gs, 38 .html`), audit statis (zero hex, zero `.innerHTML`, zero direct GAS I/O di `src/backend/periods/*.gs`, zero duplicate HTML `id`) **`PASS`**, **`clasp push --force` `78` file** ke GAS DEV (`14.51.19`), dan uji manual DEV disetujui pengguna. Lihat [TESTING.md](TESTING.md).
 - **Modul 9.1–9.5**: **`COMPLETED` (30 Des 2026, commit `089455d`)** — regresi penuh 77 suite **`283/283 PASS`** (`0 fail, 0 skipped`, `5.46 s`), flatten & push GAS DEV **`89` file** (`1 manifest, 45 .gs, 43 .html`), uji manual browser/DEV disetujui pengguna. Lihat [TESTING.md](TESTING.md).
 - **Modul 10.1–10.3 & Penyempurnaan UI/UX**: **`IMPLEMENTED` (30 Des 2026, commit `942903e`)** — regresi penuh 77 suite **`289/289 PASS`** (`0 fail, 0 skipped`, `5.59 s`), flatten **`100` file** (`1 manifest, 49 .gs, 50 .html`), **`clasp push --force` `100` file** ke GAS DEV (`23.23.25`), dan `git push origin main` (`089455d..942903e`). Uji manual browser live DEV (kolom sticky, mode fullscreen + `Esc`, lonceng notifikasi popover, `Pusat Monitoring Kinerja` tanpa tabel redundan, & `Audit Log`) berstatus **`NOT RUN`**. Lihat [TESTING.md](TESTING.md).
-- **Modul Fase 11 (`11.1`–`11.8`)**: `NOT_TESTED` (belum diimplementasikan).
+- **Modul Fase 11 (`11.1`–`11.8`)**:
+  - **`11.1` Integration Testing**: **`PASS`** (`tests/integration/Test_Fase11_Integration.mock.test.js`, `2/2 PASS`, full 49-file backend VM E2E).
+  - **`11.2` Auth & RBAC Testing**: **`PASS`** (`tests/integration/Test_Fase11_Auth_RBAC.mock.test.js`, `4/4 PASS`, 9 role + mode publik + redaksi CSV).
+  - **`11.3` Import & Database Testing**: **`PASS`** (`tests/integration/Test_Fase11_Import_DB.mock.test.js`, `4/4 PASS`, 32+31 kolom, `April`/`September`/`November` Plain Text `@`, re-import 0% *data loss*).
+  - **`11.4` Verification & Period Testing**: **`PASS`** (`tests/integration/Test_Fase11_Verification_Period.mock.test.js`, `4/4 PASS`, Opsi 1, `FINAL`/reopen, pensil & tooltip, `Periode Rekonsiliasi` penuh & lintas tahun).
+  - **`11.5` Performance, Concurrency, & UI Layout Audit**: **`PASS`** (`tests/integration/Test_Fase11_Perf_Concurrency_UI.mock.test.js`, `3/3 PASS`, skala `12.000` pegawai + `1.000` pensiun + `6.000` verifikasi, `CacheService` + `data_version`, `LockService` + hardening lock di `Notification_Trigger.gs`, & audit layout `1280px`/`1440px` + sticky columns + zero hex/innerHTML/dup ID).
+  - **`11.6` UAT Checklist**: **`NOT RUN`** (dokumen siap pakai di [UAT_CHECKLIST.md](UAT_CHECKLIST.md), menunggu jadwal uji bersama pengguna).
+  - **`11.7` Deployment Production & Backup**: **`BLOCKED`** (runbook, matriks DEV vs PROD, backup/restore, & rollback siap di [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md); menunggu persetujuan eksplisit & `OPEN-03-PROD`).
+  - **`11.8` Dokumentasi Final & Serah Terima**: **`PASS`** (seluruh dokumentasi di `docs/` disinkronkan 100%; **regresi penuh lokal: `306/306 PASS`, `0 fail, 0 skipped`, `5.52 s`; flatten `dist/`: `1 manifest, 49 .gs, 50 .html`**).
 
 ---
 
@@ -177,4 +193,7 @@
 
 ## Next Action
 
-Fase 10 (`10.1`–`10.3`), 7 penyempurnaan UI/UX + RBAC `Pusat Monitoring Kinerja`, dan audit perbaikan (`sticky columns`, *single fullscreen focus*, ikon lonceng Navbar, penghapusan tabel kerja redundan di Monitoring) telah **`IMPLEMENTED` dan ter-deploy ke GAS DEV** (`49/60 COMPLETED`, `3/60 IMPLEMENTED`, **`289/289 PASS`**, **`100` file**, commit **`942903e`** sudah di-push ke `origin/main`). Langkah berikutnya: jalankan **uji manual browser live DEV** (kolom sticky, fullscreen + `Esc`, lonceng notifikasi popover, `Pusat Monitoring Kinerja` pada `bmnp.verif1`, & `Audit Log` pada `admin.data1`), tutup **Fase 10 → `COMPLETED`**, lalu lanjut ke **Fase 11 — Testing & Deployment (`11.1`–`11.8`)**.
+Seluruh pengujian otomatis Fase 11 (`11.1`–`11.5`: **`17/17 PASS`**, regresi penuh **`306/306 PASS`**), paket UAT (`11.6`: [UAT_CHECKLIST.md](UAT_CHECKLIST.md)), panduan rilis/backup/rollback produksi (`11.7`: [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md)), dan sinkronisasi dokumentasi final (`11.8`) telah selesai **tanpa menjalankan `clasp push`, `git push`, atau perubahan lingkungan PRODUCTION**. Langkah berikutnya:
+1. Konfirmasi uji manual browser live DEV (`TC-NTF-10.0-LIVE`) untuk menutup **Fase 10 → `COMPLETED`**.
+2. Jalankan sesi UAT menggunakan [UAT_CHECKLIST.md](UAT_CHECKLIST.md) & selesaikan `OPEN-03-PROD` (+ keputusan `OPEN-02`, `OPEN-06-IMPORT`, `OPEN-05-SLA` bila ada).
+3. Setelah persetujuan eksplisit pemilik proyek, lakukan tinjauan hardening `217` fungsi global `.gs` non-underscore lalu jalankan runbook [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md) ke **PRODUCTION**.

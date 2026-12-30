@@ -4,26 +4,19 @@
   Zero hex literals, zero .innerHTML, tanpa Period Switcher di Navbar.
 -->
 <section id="audit-page-root" class="audit-page" aria-label="Audit Log dan Riwayat Perubahan" hidden>
-  <div class="ui-card">
-    <div class="ui-card__body audit-header-card">
-      <div>
-        <h3 class="ui-card__title" style="margin: 0 0 0.25rem 0;">Audit Log &amp; Riwayat Perubahan</h3>
-        <p class="ui-card__subtitle" style="margin: 0;">
-          Catatan jejak aktivitas sistem bersifat <strong>append-only</strong> (tidak dapat diubah atau dihapus) dengan penyamaran data sensitif otomatis.
-        </p>
-      </div>
-      <div class="audit-header-actions">
-        <span class="notif-cat-chip notif-cat-chip--info">Append-Only</span>
-        <button type="button" id="audit-btn-fullscreen" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Perbesar Layar" data-tooltip="Perbesar Area Kerja" data-tooltip-pos="bottom" title="Perbesar Area Kerja">⛶</button>
-        <button type="button" id="audit-btn-export-csv" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--primary" aria-label="Ekspor CSV UTF-8" data-tooltip="Ekspor CSV (UTF-8)" data-tooltip-pos="bottom" title="Ekspor CSV (UTF-8)" hidden>↓</button>
-        <button type="button" id="audit-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang" data-tooltip="Muat Ulang Log" data-tooltip-pos="bottom" title="Muat Ulang Log">↻</button>
-      </div>
-    </div>
-  </div>
+  <h3 class="sr-only">Audit Log</h3>
 
   <!-- Filter Multi-Kriteria -->
   <div class="ui-card">
     <div class="ui-card__body">
+      <div class="audit-header-card" style="margin-bottom: var(--space-3);">
+        <span class="notif-cat-chip notif-cat-chip--info">Append-Only</span>
+        <div class="audit-header-actions">
+          <button type="button" id="audit-btn-fullscreen" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Perbesar Layar" data-tooltip="Perbesar Area Kerja" data-tooltip-pos="bottom" title="Perbesar Area Kerja">⛶</button>
+          <button type="button" id="audit-btn-export-csv" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--primary" aria-label="Ekspor CSV UTF-8" data-tooltip="Ekspor CSV (UTF-8)" data-tooltip-pos="bottom" title="Ekspor CSV (UTF-8)" hidden>↓</button>
+          <button type="button" id="audit-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang" data-tooltip="Muat Ulang Log" data-tooltip-pos="bottom" title="Muat Ulang Log">↻</button>
+        </div>
+      </div>
       <div class="audit-filter-bar">
         <div class="ui-field">
           <label class="ui-label" for="audit-filter-search">Cari Cepat</label>

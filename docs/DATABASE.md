@@ -389,4 +389,12 @@ Berdasarkan keputusan resmi pengguna (`OPEN-04`), **`SIMPEG 26112026` BUKAN sumb
   - Tetap menolak seluruh operasi update/soft-delete di `DB_Repository.gs`.
   - `Verification_Workflow.gs` diselaraskan ke kolom kanonik `AUDIT_LOG` (menghapus kolom non-skema `actor_user_id`).
   - `Audit_Logger.gs` menyamarkan otomatis field `password/salt/secret/token/cookie/authorization/api_key/base64/drive_file_id/credential` menjadi `'[TERSAMARKAN]'` dan URL Google Drive mentah menjadi `'[Tautan Drive Privat Tersamarkan]'`.
-- **`CONFIG`**: Kunci baru opsional **`LAST_DAILY_REMINDER_DIGEST_DATE`** (`YYYY-MM-DD` WIB) untuk memastikan fungsi opsional `runDailyReminderDigestOptional()` bersifat idempotent (1×/hari tanpa mengirim email keluar).
+- **`CONFIG`**: Kunci baru opsional **`LAST_DAILY_REMINDER_DIGEST_DATE`** (`YYYY-MM-DD` WIB) untuk memastikan fungsi opsional `runDailyReminderDigestOptional()` bersifat idempotent (1×/hari tanpa mengirim email keluar; upsert dilindungi `withDbScriptLock` sejak Fase 11 `11.5`).
+
+---
+
+## Verifikasi Skema & Integritas Fase 11 (`11.3`–`11.5`, 2026-12-31)
+
+- **17 sheet kanonik tervalidasi**: `validateDatabaseSchema()` dan `getDatabaseHealthReport()` lulus (`healthy: true`, `securityIssueCount: 0`, tanpa kebocoran Spreadsheet ID mentah).
+- **Plain Text (`@`) terkonfirmasi**: `nip`, `no_hp`, `lksdm` di `MASTER_PEGAWAI` serta `label` di `PERIODS` (mencegah auto-parse `Date` Google Sheets pada `April`, `September`, `November`; pemulihan via `repairPeriodLabels`).
+- **Sheet kerja sementara Import**: `_IMPORT_STAGING_CHUNKS` & `_IMPORT_ROLLBACK_LOG` digunakan oleh `Import_Service.gs` secara internal (tidak mengubah 17 sheet kanonik; staging dibersihkan otomatis pasca commit/cancel).

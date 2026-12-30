@@ -162,15 +162,15 @@
           id: 'total',
           label: 'Total Berkas Aktif',
           value: kpi.totalAll || 0,
-          meta: 'Pegawai unik: ' + (kpi.uniqueNipCount || 0) + ' · Final: ' + (lock.final || 0),
+          meta: (kpi.uniqueNipCount || 0) + ' pegawai · ' + (lock.final || 0) + ' final',
           variant: 'primary',
           drill: { kind: 'total', label: 'Semua Berkas Periode Aktif' }
         },
         {
           id: 'diunggah',
-          label: 'Diunggah (Terverifikasi)',
+          label: 'Diunggah',
           value: kpi.terverifikasi || 0,
-          meta: 'Baris selesai (' + (kpi.completionPercent || 0) + '%)',
+          meta: (kpi.completionPercent || 0) + '% selesai',
           variant: 'success',
           drill: { kind: 'derived_status', derivedStatus: 'TERVERIFIKASI', label: 'Terverifikasi (Diunggah)' }
         },
@@ -178,7 +178,7 @@
           id: 'proses',
           label: 'Dalam Proses',
           value: kpi.dalamProses || 0,
-          meta: 'Sedang diproses tim',
+          meta: 'Sedang diproses',
           variant: 'info',
           drill: { kind: 'derived_status', derivedStatus: 'DALAM_PROSES', label: 'Dalam Proses' }
         },
@@ -186,7 +186,9 @@
           id: 'belum',
           label: 'Belum Ada',
           value: kpi.belumDiverifikasi || 0,
-          meta: 'Belum diverifikasi · Revisi: ' + (kpi.perluPerbaikan || 0),
+          meta: (kpi.perluPerbaikan || 0) > 0
+            ? ('Revisi: ' + kpi.perluPerbaikan + ' berkas')
+            : 'Menunggu berkas',
           variant: 'warning',
           drill: { kind: 'derived_status', derivedStatus: 'BELUM_DIVERIFIKASI', label: 'Belum Ada' }
         },
@@ -194,7 +196,7 @@
           id: 'tidak',
           label: 'Tidak Diterbitkan',
           value: kpi.tidakBerlaku || 0,
-          meta: 'Aktif/Siap Final: ' + (lock.activeTotal || 0),
+          meta: 'Terkunci: ' + (lock.final || 0) + ' baris',
           variant: 'neutral',
           drill: { kind: 'derived_status', derivedStatus: 'TIDAK_BERLAKU', label: 'Tidak Diterbitkan' }
         }
@@ -239,8 +241,8 @@
       var meta = (report && report.reportMeta) || {};
       if (scopeNote) {
         scopeNote.textContent = meta.columnScope === 'FULL_OPERATIONAL'
-          ? 'Cakupan kolom: Lengkap operasional (tanpa raw Drive File ID).'
-          : 'Cakupan kolom: Verifikator read-only (tanpa No. HP, tautan/ID Drive mentah, & catatan internal 5 tim lain).';
+          ? 'Cakupan: Operasional lengkap'
+          : 'Cakupan: Tim Verifikator (tanpa data sensitif)';
       }
 
       var rows = (report && Array.isArray(report.rows)) ? report.rows : [];
@@ -326,7 +328,7 @@
       var sub = byId('reports-period-subtitle');
       if (sub) {
         var pLabel = (summary.periodContext && summary.periodContext.label) || 'Semua Periode';
-        sub.textContent = 'Periode: ' + pLabel + ' · Satuan KPI: baris pegawai/layanan · Status: Read-only';
+        sub.textContent = 'Periode: ' + pLabel;
       }
 
       renderKpiCards_(summary);
@@ -344,7 +346,7 @@
         var teamBox = byId('reports-team-chart');
         if (teamBox) {
           global.MukesraDashboard.renderTeamStackedChart(teamBox, summary.byTeam || {}, {
-            title: 'Grafik Progres 6 Tim (4 Status Berkas Aktual)',
+            title: 'Progres 6 Tim',
             onDrillDown: triggerDrillDownToDashboard_
           });
         }
@@ -439,9 +441,55 @@
 
       var kop = d.createElement('div');
       kop.className = 'reports-print-kop';
+
+      var kopHeader = d.createElement('div');
+      kopHeader.className = 'reports-print-kop__header';
+
+      var logoWrap = d.createElement('span');
+      logoWrap.id = 'print-brand-mark';
+      logoWrap.className = 'reports-print-kop__mark';
+      var logoImg = d.createElement('img');
+      logoImg.id = 'print-brin-logo';
+      logoImg.className = 'brin-brand-logo reports-print-kop__logo';
+      logoImg.src = (global.MukesraBrand && global.MukesraBrand.LOGO_URL)
+        || 'https://upload.wikimedia.org/wikipedia/commons/f/f7/Logo_of_National_Research_and_Innovation_Agency_of_Indonesia.svg';
+      logoImg.alt = 'Logo BRIN';
+      var logoFallback = d.createElement('span');
+      logoFallback.id = 'print-brin-fallback';
+      logoFallback.className = 'brin-brand-fallback';
+      logoFallback.setAttribute('aria-hidden', 'true');
+      logoFallback.hidden = true;
+      logoFallback.textContent = 'DM';
+      if (typeof logoImg.addEventListener === 'function') {
+        logoImg.addEventListener('error', function () {
+          logoImg.hidden = true;
+          logoFallback.hidden = false;
+        });
+        logoImg.addEventListener('load', function () {
+          if (typeof logoImg.naturalWidth === 'number' && logoImg.naturalWidth === 0) {
+            logoImg.hidden = true;
+            logoFallback.hidden = false;
+          } else {
+            logoImg.hidden = false;
+            logoFallback.hidden = true;
+          }
+        });
+      }
+      logoWrap.appendChild(logoImg);
+      logoWrap.appendChild(logoFallback);
+      kopHeader.appendChild(logoWrap);
+
+      var titlesWrap = d.createElement('div');
+      titlesWrap.className = 'reports-print-kop__titles';
+      var orgLine = d.createElement('div');
+      orgLine.className = 'reports-print-kop__org';
+      orgLine.textContent = 'BADAN RISET DAN INOVASI NASIONAL';
       var h2 = d.createElement('h2');
-      h2.textContent = 'Laporan Monitoring Administrasi Kepegawaian — Mukesra BRIN (Damus)';
-      kop.appendChild(h2);
+      h2.textContent = 'Laporan Monitoring Administrasi Kepegawaian — DAMUS BRIN';
+      titlesWrap.appendChild(orgLine);
+      titlesWrap.appendChild(h2);
+      kopHeader.appendChild(titlesWrap);
+      kop.appendChild(kopHeader);
 
       var meta = d.createElement('div');
       meta.className = 'reports-print-meta';

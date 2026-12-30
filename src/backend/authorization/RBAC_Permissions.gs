@@ -190,18 +190,18 @@ var RBAC_CANONICAL_RULES_ = (function () {
     // 6. Verification Engine (6)
     buildRule(R.VERIFICATION, A.VIEW, viewAllReadVerifiers),
     buildRule(R.VERIFICATION, A.VERIFY, mergeGrants(
-      mapRoles(SUPER_ONLY, S.ALL, RBAC_VERIFIER_EDITABLE_FIELDS),
+      mapRoles(ALL_NON_VERIFIER, S.ALL, RBAC_VERIFIER_EDITABLE_FIELDS),
       mapRoles(VERIFIERS, S.OWN_TEAM, RBAC_VERIFIER_EDITABLE_FIELDS)
     )),
     buildRule(R.VERIFICATION, A.REQUEST_REVISION, mergeGrants(
-      mapRoles(['SUPER_ADMIN', 'TIM_MUKESRA'], S.ALL, REVISION_FIELDS),
+      mapRoles(ALL_NON_VERIFIER, S.ALL, REVISION_FIELDS),
       mapRoles(VERIFIERS, S.OWN_TEAM, REVISION_FIELDS)
     )),
     buildRule(R.VERIFICATION, A.FINALIZE, mapRoles(['SUPER_ADMIN', 'TIM_MUKESRA'], S.ALL, FINALIZE_FIELDS)),
     buildRule(R.VERIFICATION, A.REQUEST_REOPEN, mapRoles(ALL_NON_VERIFIER, S.ALL, REASON_FIELDS)),
     buildRule(R.VERIFICATION, A.REOPEN, mapRoles(ADMIN_ONLY, S.ALL, REOPEN_RECORD_FIELDS)),
 
-    // 7. Documents (2)
+    // 7. Documents (2) — tetap least-privilege: hanya SUPER_ADMIN & tim pemilik; SK lewat SK_DOCUMENTS
     buildRule(R.DOCUMENTS, A.VIEW, viewAllReadVerifiers),
     buildRule(R.DOCUMENTS, A.UPLOAD, mergeGrants(
       mapRoles(SUPER_ONLY, S.ALL, RBAC_VERIFIER_UPLOAD_FIELDS),
@@ -264,8 +264,7 @@ var RBAC_MENU_CATALOG_ = Object.freeze([
   Object.freeze({ menuId: 'settings-users', page: 'settings-users', group: 'PENGATURAN', label: 'Manajemen Pengguna', sortOrder: 12, requirements: Object.freeze([Object.freeze({ resource: 'USERS', action: 'VIEW' })]), isProvisional: false, openDecision: null }),
   Object.freeze({ menuId: 'settings-rbac', page: 'settings-rbac', group: 'PENGATURAN', label: 'Hak Akses', sortOrder: 13, requirements: Object.freeze([Object.freeze({ resource: 'RBAC', action: 'VIEW' })]), isProvisional: false, openDecision: null }),
   Object.freeze({ menuId: 'settings-periods', page: 'settings-periods', group: 'PENGATURAN', label: 'Periode', sortOrder: 14, requirements: Object.freeze([Object.freeze({ resource: 'PERIODS', action: 'MANAGE' })]), isProvisional: false, openDecision: null }),
-  Object.freeze({ menuId: 'settings-status', page: 'settings-status', group: 'PENGATURAN', label: 'Referensi Status', sortOrder: 15, requirements: Object.freeze([Object.freeze({ resource: 'CONFIG', action: 'VIEW' })]), isProvisional: false, openDecision: null }),
-  Object.freeze({ menuId: 'settings-audit', page: 'settings-audit', group: 'PENGATURAN', label: 'Audit Log', sortOrder: 16, requirements: Object.freeze([Object.freeze({ resource: 'AUDIT_LOG', action: 'VIEW' })]), isProvisional: false, openDecision: null })
+  Object.freeze({ menuId: 'settings-audit', page: 'settings-audit', group: 'PENGATURAN', label: 'Audit Log', sortOrder: 15, requirements: Object.freeze([Object.freeze({ resource: 'AUDIT_LOG', action: 'VIEW' })]), isProvisional: false, openDecision: null })
 ]);
 
 /**
@@ -374,7 +373,7 @@ function getCanonicalRolePermissionsData() {
 }
 
 /**
- * Mengembalikan salinan katalog 16 item menu sidebar dinamis.
+ * Mengembalikan salinan katalog 15 item menu sidebar dinamis (tanpa Referensi Status).
  *
  * @return {Array<Object>}
  */

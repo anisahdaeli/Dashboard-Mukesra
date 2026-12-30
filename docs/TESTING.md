@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1–9 (`COMPLETED`):** `1.1`–`9.5` (commit `089455d`, GAS DEV `89` file); **Fase 10 + 7 Penyempurnaan UI/UX (`IMPLEMENTED`, commit `942903e`):** `10.1`–`10.3` **`289/289` mock lokal `PASS`** (`0 fail, 0 skipped`), flatten & `clasp push --force` **`100` file** ke GAS DEV (`23.23.25`); uji manual browser live DEV `NOT RUN`; modul `11.1`–`11.8` `NOT_TESTED` |
+| **Status Pengujian Aplikasi** | **Fase 1–9 (`COMPLETED`)**; **Fase 10 (`IMPLEMENTED`, commit `942903e`, browser live `NOT RUN`)**; **Fase 11 (`11.1`–`11.5` uji otomatis & audit `PASS` [`17/17`], regresi penuh lokal `306/306 PASS` [`0 fail, 0 skipped`, `5.52 s`], flatten `100` file `dist/`; `11.6` UAT `NOT RUN`, `11.7` PROD `BLOCKED`)** |
 
 ---
 
@@ -43,24 +43,24 @@
 | `TC-DB-02` | Database | Dua request memperbarui baris sama dengan `expectedVersion` lama | Request kedua ditolak dengan `VERSION_CONFLICT` | `PASS` |
 | `TC-AUTH-01` | Auth | Login salah password atau akun dummy `bmnp.nonaktif` (`status = NONAKTIF`) | Ditolak (`AUTH_INVALID_CREDENTIALS` / `AUTH_USER_INACTIVE`), password tidak tampil | `PASS` |
 | `TC-AUTH-02` | Auth | Login dengan ke-19 akun dummy aktif lintas 9 role | Token sesi valid dibuat, menu sesuai role, password di sheet tersimpan sebagai hash+salt (bukan plaintext) | `PASS` |
-| `TC-RBAC-01` | RBAC | `VERIFIKATOR_BMNP` memanggil API `submitVerification` untuk `teamCode: "BPK"` | Ditolak backend dengan `RBAC_COLUMN_FORBIDDEN` | `NOT_TESTED` |
-| `TC-RBAC-02` | RBAC | `VERIFIKATOR_BMNP` melihat Master Data & export laporan, tetapi mencoba `finalizeRecord` / `createUser` | Baca & export diizinkan (*read-only*); aksi ubah ditolak `RBAC_FORBIDDEN` | `NOT_TESTED` |
+| `TC-RBAC-01` | RBAC | `VERIFIKATOR_BMNP` memanggil API `submitVerification` untuk `teamCode: "BPK"` | Ditolak backend dengan `RBAC_COLUMN_FORBIDDEN` | `PASS` *(integrasi 49-file `11.2`)* |
+| `TC-RBAC-02` | RBAC | `VERIFIKATOR_BMNP` melihat Master Data & export laporan, tetapi mencoba `finalizeRecord` / `createUser` | Baca & export diizinkan (*read-only*); aksi ubah ditolak `RBAC_FORBIDDEN` | `PASS` *(integrasi 49-file `11.2`)* |
 | `TC-RBAC-03` | RBAC | `ADMIN` mengelola user biasa vs mencoba menonaktifkan akun `SUPER_ADMIN` | User biasa berhasil; target `SUPER_ADMIN` ditolak backend (`RBAC_FORBIDDEN`) | `PASS` |
 | `TC-MST-01` | Master Data | Input NIP valid pada Form Mutasi | Identitas pegawai terisi otomatis dari `MASTER_PEGAWAI` | `PASS` |
 | `TC-MST-02` | Master Data | Input NIP duplikat pada periode & jenis proses yang sama | Ditolak dengan `DUPLICATE_NIP_PROCESS` | `PASS` |
-| `TC-IMP-01` | Import | Import Pensiun dari 4 file sumber dengan `TMT Pensiun` berbeda antara Nominatif vs SIMPEG | Menggunakan `TMT Pensiun` dari **Nominatif Data Pensiun** (`OPEN-04`); `No HP/Unit Kerja/LKSDM` dari SIMPEG; `Instansi Asal` dari Eks-Instansi; `No SK` dari SIASN | `NOT_TESTED` |
-| `TC-IMP-02` | Import | Import ulang periode berjalan yang sudah memiliki hasil verifikasi & upload | 0% hasil verifikasi, dokumen, catatan, dan status `FINAL` terhapus | `NOT_TESTED` |
-| `TC-VER-01` | Verifikasi | Centang checkbox `TRUE` saat metode pemenuhan kosong atau bukti belum tersedia | Ditolak backend dengan `INVALID_STATUS_COMBINATION` | `NOT_TESTED` |
-| `TC-VER-02` | Verifikasi | Finalisasi saat salah satu tim wajib masih `FALSE` atau `needs_revision = TRUE` | Ditolak backend; finalisasi gagal | `NOT_TESTED` |
-| `TC-VER-03` | Verifikasi | Edit biasa terhadap record berstatus `FINAL` | Ditolak backend dengan `RECORD_FINALIZED_LOCKED` | `NOT_TESTED` |
-| `TC-VER-04` | Verifikasi | `TIM_MUKESRA` mencoba `reopenRecord` langsung vs `ADMIN`/`SUPER_ADMIN` tanpa alasan | `TIM_MUKESRA` ditolak `RBAC_FORBIDDEN`; tanpa alasan ditolak `VALIDATION_ERROR` | `NOT_TESTED` |
-| `TC-VER-05` | Verifikasi | Membatalkan centang `TRUE → FALSE` sebelum `FINAL` | Wajib mengisi catatan alasan; bukti lama tetap tersimpan; tercatat di `AUDIT_LOG` | `NOT_TESTED` |
-| `TC-DOC-01` | Dokumen | Upload file format terlarang (misal `.exe`/`.docx`) atau ukuran `> 10 MB` | Ditolak dengan `FILE_TYPE_INVALID` / `FILE_SIZE_EXCEEDED` | `NOT_TESTED` |
-| `TC-DOC-02` | Dokumen | Penggantian dokumen lama & pemeriksaan izin file Drive | File lama berstatus `soft archive` (`is_current = false`); izin file tetap `Restricted` (non-publik) | `NOT_TESTED` |
-| `TC-PRD-01` | Periode | *Carry Forward* dari Jan 2027 ke Feb 2027 lalu ubah status di Feb | Data Jan 2027 tidak ikut berubah | `NOT_TESTED` |
-| `TC-PRD-02` | Periode | Pegawai yang sama muncul di Jan, Feb, dan Mar 2027 | Laporan tahunan menghitung `uniqueEmployees = 1` (bukan 3) | `NOT_TESTED` |
-| `TC-AUD-01` | Audit Log | Setiap perubahan master, verifikasi, finalisasi, reopen, & RBAC | Baris audit baru tercatat dengan nilai lama, nilai baru, & pelaku | `NOT_TESTED` |
-| `TC-PERF-01` | Performa | Pencarian/pagination pada 1.000 baris transaksi & lookup 12.000+ pegawai | Selesai jauh di bawah batas eksekusi 6 menit GAS | `NOT_TESTED` |
+| `TC-IMP-01` | Import | Import Pensiun dari 4 file sumber dengan `TMT Pensiun` berbeda antara Nominatif vs SIMPEG | Menggunakan `TMT Pensiun` dari **Nominatif Data Pensiun** (`OPEN-04`); `No HP/Unit Kerja/LKSDM` dari SIMPEG; `Instansi Asal` dari Eks-Instansi; `No SK` dari SIASN | `PASS` *(integrasi 49-file `11.3`)* |
+| `TC-IMP-02` | Import | Import ulang periode berjalan yang sudah memiliki hasil verifikasi & upload | 0% hasil verifikasi, dokumen, catatan, dan status `FINAL` terhapus | `PASS` *(integrasi 49-file `11.3`)* |
+| `TC-VER-01` | Verifikasi | Centang checkbox `TRUE` saat metode pemenuhan kosong atau bukti belum tersedia | Ditolak backend dengan `INVALID_STATUS_COMBINATION` | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-VER-02` | Verifikasi | Finalisasi saat salah satu tim wajib masih `FALSE` atau `needs_revision = TRUE` | Ditolak backend; finalisasi gagal | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-VER-03` | Verifikasi | Edit biasa terhadap record berstatus `FINAL` | Ditolak backend dengan `RECORD_FINALIZED_LOCKED` | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-VER-04` | Verifikasi | `TIM_MUKESRA` mencoba `reopenRecord` langsung vs `ADMIN`/`SUPER_ADMIN` tanpa alasan | `TIM_MUKESRA` ditolak `RBAC_FORBIDDEN`; tanpa alasan ditolak `VALIDATION_ERROR` | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-VER-05` | Verifikasi | Mengubah status dari `Diunggah` ke status lain sebelum `FINAL` (Opsi 1) | Pointer berkas tersimpan di *background*; KPI membaca status aktual; tercatat di `AUDIT_LOG` | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-DOC-01` | Dokumen | Upload file format terlarang (misal `.exe`/`.docx`) atau ukuran `> 10 MB` | Ditolak dengan `FILE_TYPE_INVALID` / `FILE_SIZE_EXCEEDED` | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-DOC-02` | Dokumen | Penggantian dokumen lama & pemeriksaan izin file Drive | File lama berstatus `soft archive` (`is_current = false`); izin file tetap `Restricted` (non-publik) | `PASS` *(mock `11.4`)* |
+| `TC-PRD-01` | Periode | *Carry Forward* dari Nov 2026 ke Des 2026 lalu ubah status di Des | Data Nov 2026 tidak ikut berubah | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-PRD-02` | Periode | Pegawai yang sama muncul di Jan, Feb, dan Mar 2027 | Laporan tahunan menghitung `uniqueEmployees = 1` (bukan 3) | `PASS` *(integrasi 49-file `11.4`)* |
+| `TC-AUD-01` | Audit Log | Setiap perubahan master, verifikasi, finalisasi, reopen, & RBAC | Baris audit baru tercatat dengan nilai lama, nilai baru, & pelaku | `PASS` *(integrasi 49-file `11.1`)* |
+| `TC-PERF-01` | Performa | Pencarian/pagination pada 1.000 baris transaksi & lookup 12.000+ pegawai | Selesai jauh di bawah batas eksekusi 6 menit GAS | `PASS` *(mock 49-file `11.5`; uji beban live GAS: `NOT RUN`)* |
 
 ---
 
@@ -452,3 +452,34 @@ Dijalankan pada **28 Desember 2026** menggunakan Node.js **`v26.15.1`** dan Powe
 | `TC-UIX-10.4-01` | 10.1–10.3 | 7 penyempurnaan UI/UX & audit perbaikan: RBAC `getTeamPerformanceLogs` (dipaksa `OWN_TEAM`), `getVerificationQueue` blokir Verifikator, popover lonceng Navbar + `[hidden]` badge, `Pusat Monitoring Kinerja` tanpa tabel kerja redundan, ikon aksi + `tooltipAlign: 'right'`, pensil sel tim, fullscreen fokus Dashboard tunggal, & fix spesifisitas kolom *sticky* (`th.`/`td.`) | `tests/unit/Test_Fase10_Notification_Audit.mock.test.js` | **`PASS`** |
 | `TC-REG-10.0-01` | 1.1–10.3 | Regresi penuh 77 suite mock lokal + build flatten `dist/` | **`289/289 PASS`** (`0 fail, 0 skipped`, `5.59 s`), flatten **`100` file** (`1 manifest, 49 .gs, 50 .html`) | **`PASS`** |
 | `TC-NTF-10.0-LIVE` | 10.1–10.3 | Push GAS DEV & uji manual browser live DEV (sticky columns, fullscreen + `Esc`, popover lonceng notifikasi, `Pusat Monitoring Kinerja` `bmnp.verif1`, `Audit Log` `admin.data1`, & incognito) | **`clasp push --force` `100` file `PASS`** (`23.23.25`, commit `942903e`); verifikasi visual browser live DEV menunggu pengecekan pengguna | `NOT RUN` |
+
+---
+
+## Hasil Pengujian Fase 11 — Testing & Deployment (`2026-12-31`)
+
+Dijalankan menggunakan Node.js **`v26.15.1`** dan `tests/integration/_Fase11_Harness.js` (memuat penuh seluruh **`49` file `.gs`** backend tanpa kolisi global).
+
+| ID Uji | Modul | Skenario | Hasil / Bukti | Status |
+| --- | :---: | --- | --- | :---: |
+| `TC-F11-INT-01` | 11.1 | Bootstrap 17 sheet + 20 dummy users + 342 `ROLE_PERMISSIONS`, validasi skema, & `system.health` (`93` route) | `tests/integration/Test_Fase11_Integration.mock.test.js` (`11.1-E2E-01`) | **`PASS`** |
+| `TC-F11-INT-02` | 11.1 | E2E penuh: Import Apr/Sep/Nov 2027 → Deteksi Periode Otomatis → Aktivasi → Verifikasi 6 Tim + Drive privat `PRIVATE`/`NONE` → KPI/Grafik/Drill-Down → Export CSV UTF-8 BOM → Popover Notifikasi → `AUDIT_LOG` → `Pusat Monitoring Kinerja` | `tests/integration/Test_Fase11_Integration.mock.test.js` (`11.1-E2E-02`) | **`PASS`** |
+| `TC-F11-AUTH-01` | 11.2 | Login 9 role tanpa kebocoran `password_hash`/`salt`, tolak `bmnp.nonaktif` (`AUTH_USER_INACTIVE`), isolasi `Verifikasi Dokumen` vs `Pusat Monitoring Kinerja` + anti-IDOR, cross-team `RBAC_COLUMN_FORBIDDEN`, privilege escalation `RBAC_FORBIDDEN`, Mode Publik zero-PII deep scan, & redaksi CSV/`PRINT_DATA` Verifikator | `tests/integration/Test_Fase11_Auth_RBAC.mock.test.js` (`4/4`) | **`PASS`** |
+| `TC-F11-IMP-01` | 11.3 | Import 32+31 kolom prioritas `OPEN-04` + leading-zero NIP/HP/LKSDM, UI pencarian kolom, Plain Text `@` `April`/`September`/`November` + `repairPeriodLabels`, re-import 0% *data loss*, tolak replay & file invalid, & `getDatabaseHealthReport()` (`healthy: true`, `securityIssueCount: 0`) | `tests/integration/Test_Fase11_Import_DB.mock.test.js` (`4/4`) | **`PASS`** |
+| `TC-F11-VER-01` | 11.4 | 4 `Status Berkas Tim` + Opsi 1 pointer latar belakang, tolak `.exe`/`> 10 MB`, `replaceDocument` soft-archive, `FINAL`/reopen wajib alasan, audit ikon pensil & tooltip kanan, `Periode Rekonsiliasi` (auto-detect, `Edit Rentang`, `CUSTOM` lintas tahun, `uniqueEmployees.totalUniqueNip = 1`, `PERIOD_CLOSED`, `reopenPeriod`, & *Carry Forward* idempoten) | `tests/integration/Test_Fase11_Verification_Period.mock.test.js` (`4/4`) | **`PASS`** |
+| `TC-F11-PERF-01` | 11.5 | Skala `12.000` pegawai + `1.000` pensiun + `6.000` verifikasi (`1.51 s` mock), payload paginasi ramping, `CacheService` hit + invalidasi `data_version`, `LockService` busy/graceful fail + `VERSION_CONFLICT` + hardening lock `Notification_Trigger.gs`, & audit layout (`1280px`/`1440px`, Fullscreen + `Esc`, Navbar 1 baris, `Bersihkan Filter`, sticky geometry bebas overlap, zero hex luar theme, zero `.innerHTML`, zero duplikat HTML `id`) | `tests/integration/Test_Fase11_Perf_Concurrency_UI.mock.test.js` (`3/3`) | **`PASS`** |
+| `TC-F11-REG-01` | 1.1–11.5 | Regresi penuh seluruh suite `tests/unit/*.test.js` + `tests/integration/*.test.js` + flatten build `dist/` | **`306/306 PASS`** (`0 fail, 0 skipped`, `5.52 s`), flatten **`100` file** (`1 manifest, 49 .gs, 50 .html`) | **`PASS`** |
+| `TC-F11-UAT-01` | 11.6 | Pelaksanaan UAT operasional 4 grup peran di browser DEV (`1280px`/`1440px` + Incognito) | Dokumen siap pakai di [UAT_CHECKLIST.md](UAT_CHECKLIST.md) | `NOT RUN` |
+| `TC-F11-PROD-01` | 11.7 | *Deployment* **PRODUCTION**, backup awal, & smoke test PROD | Runbook siap di [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md); menunggu persetujuan eksplisit & `OPEN-03-PROD` | `BLOCKED` |
+
+---
+
+## Log Pengujian — Perbaikan `Verifikasi Dokumen` Data Real & Penyederhanaan Sidebar (`2026-12-31`)
+
+| ID Uji | Skenario | Hasil / Bukti | Status |
+| --- | --- | --- | :---: |
+| `TC-FIX-01` | `admin.data1` & `mukesra.koord` membuka `getVerificationQueue`: 0 baris dummy saat DB kosong; data real Spreadsheet muncul saat ada data; filter `PERLU_PERBAIKAN` + `forceRefresh`; approve/verify (`VERIFY_UPDATE`) & minta revisi (`REQUEST_REVISION` + Opsi 1) tercatat di `AUDIT_LOG` & memicu notifikasi tim | `tests/integration/Test_Fase11_Fixes_Verif_Sidebar.mock.test.js` (`FIX-1A`, `FIX-1B`) | **`PASS`** |
+| `TC-FIX-02` | Sidebar seluruh role tanpa `Riwayat Import Log` (`import-log`); route lama redirect ke `import` (`tab: 'history'`); deep-link notifikasi import diperbarui; `getImportHistory` & `IMPORT_LOG` utuh | `Test_Fase11_Fixes_Verif_Sidebar.mock.test.js` (`FIX-2 & FIX-3`), `Test_UI_Navigation_Layout.mock.test.js`, `Test_Fase6_UI_Nav_AutoHeader_Realtime.mock.test.js` | **`PASS`** |
+| `TC-FIX-03` | Sidebar & `allowedMenus` seluruh 9 role tanpa `Referensi Status` (`settings-status`); `STATUS_REFERENCE` & enum status backend tetap utuh | `Test_Fase11_Fixes_Verif_Sidebar.mock.test.js`, `Test_RBAC.mock.test.js` (`15` menu katalog) | **`PASS`** |
+| `TC-FIX-04` | Regresi: `bmnp.verif1` tetap diarahkan ke `Pusat Monitoring Kinerja` (ditolak `getVerificationQueue` `RBAC_FORBIDDEN`), `DOCUMENTS:UPLOAD` tetap *least-privilege* (`Test_RBAC_Guard` utuh), & mode publik `AUTH_UNAUTHENTICATED` zero-PII | `Test_Fase11_Fixes_Verif_Sidebar.mock.test.js` (`FIX-4`), `Test_RBAC_Guard.mock.test.js` | **`PASS`** |
+| `TC-FIX-REG` | Regresi penuh lokal seluruh suite unit + integrasi + flatten `dist/` | **`310/310 PASS`** (`0 fail, 0 skipped`), flatten **`100` file** (`1 manifest, 49 .gs, 50 .html`) | **`PASS`** |
+| `TC-FIX-LIVE` | Uji manual browser DEV pasca-push (`admin.data1`, `mukesra.koord`, `bmnp.verif1`, Incognito) | Menunggu persetujuan `clasp push` ke DEV | `NOT RUN` |

@@ -2,7 +2,13 @@
 <div id="sidebar-root" class="sidebar-inner">
   <div class="sidebar-brand">
     <div class="sidebar-brand__identity">
-      <span class="sidebar-brand__mark" aria-hidden="true">DM</span>
+      <span id="sidebar-brand-mark" class="sidebar-brand__mark">
+        <img id="sidebar-brin-logo"
+             class="brin-brand-logo"
+             src="https://upload.wikimedia.org/wikipedia/commons/f/f7/Logo_of_National_Research_and_Innovation_Agency_of_Indonesia.svg"
+             alt="Logo BRIN">
+        <span id="sidebar-brin-fallback" class="brin-brand-fallback" aria-hidden="true" hidden>DM</span>
+      </span>
       <div class="sidebar-brand__text">
         <span class="sidebar-brand__title">DAMUS BRIN</span>
         <span class="sidebar-brand__subtitle">Dashboard Mukesra</span>
@@ -13,7 +19,7 @@
             class="sidebar-icon-btn"
             aria-label="Ciutkan atau bentangkan sidebar"
             aria-expanded="true"
-            title="Ciutkan sidebar">&laquo;</button>
+            title="Ciutkan sidebar"></button>
     <button type="button"
             id="sidebar-mobile-close-btn"
             class="sidebar-icon-btn sidebar-mobile-close"
@@ -25,7 +31,7 @@
   </nav>
 
   <div id="sidebar-footer" class="sidebar-footer">
-    <span id="sidebar-role-badge" class="sidebar-footer__role">Belum Masuk</span>
+    <span id="sidebar-role-badge" class="sidebar-footer__role" hidden>Belum Masuk</span>
     <span id="sidebar-version-label" class="sidebar-footer__version">Versi aplikasi</span>
   </div>
 </div>
@@ -45,7 +51,9 @@
       'mutasi-input': true,
       kp: true,
       'kp-input': true,
+      'import-log': true,
       'settings-periods': true,
+      'settings-status': true,
       notifications: true
     });
     var GROUP_ORDER = [
@@ -62,22 +70,174 @@
       ANALISIS: 'Analisis & Histori',
       PENGATURAN: 'Pengaturan'
     };
-    var MENU_CODES = {
-      dashboard: 'DB',
-      verification: 'VF',
-      'team-monitoring': 'MK',
-      pegawai: 'PG',
-      import: 'UP',
-      'import-log': 'RI',
-      reports: 'LP',
-      periods: 'PR',
-      notifications: 'NT',
-      'settings-users': 'US',
-      'settings-rbac': 'RB',
-      'settings-periods': 'SP',
-      'settings-status': 'ST',
-      'settings-audit': 'AL'
-    };
+    var BRIN_LOGO_URL = 'https://upload.wikimedia.org/wikipedia/commons/f/f7/Logo_of_National_Research_and_Innovation_Agency_of_Indonesia.svg';
+    var BRIN_LOGO_ALT = 'Logo BRIN';
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var MENU_ICON_PATHS = Object.freeze({
+      dashboard: [
+        'M3 3h7v7H3z',
+        'M14 3h7v7h-7z',
+        'M14 14h7v7h-7z',
+        'M3 14h7v7H3z'
+      ],
+      verification: [
+        'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z',
+        'M14 2v6h6',
+        'M9 15l2 2 4-4'
+      ],
+      'team-monitoring': [
+        'M22 12h-4l-3 9L9 3l-3 9H2'
+      ],
+      pegawai: [
+        'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+        'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+        'M22 21v-2a4 4 0 0 0-3-3.87',
+        'M16 3.13a4 4 0 0 1 0 7.75'
+      ],
+      import: [
+        'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
+        'M17 8l-5-5-5 5',
+        'M12 3v12'
+      ],
+      reports: [
+        'M18 20V10',
+        'M12 20V4',
+        'M6 20v-6'
+      ],
+      periods: [
+        'M8 2v4',
+        'M16 2v4',
+        'M3 10h18',
+        'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'
+      ],
+      notifications: [
+        'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9',
+        'M13.73 21a2 2 0 0 1-3.46 0'
+      ],
+      'settings-users': [
+        'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+        'M6 21v-2a4 4 0 0 1 4-4h2',
+        'M17 14v6',
+        'M14 17h6'
+      ],
+      'settings-rbac': [
+        'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+        'M9 12l2 2 4-4'
+      ],
+      'settings-periods': [
+        'M8 2v4',
+        'M16 2v4',
+        'M3 10h18',
+        'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'
+      ],
+      'settings-audit': [
+        'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z',
+        'M14 2v6h6',
+        'M16 13H8',
+        'M16 17H8',
+        'M10 9H8'
+      ],
+      'chevron-left': [
+        'M15 18l-6-6 6-6'
+      ],
+      'chevron-right': [
+        'M9 18l6-6-6-6'
+      ]
+    });
+    var DEFAULT_MENU_ICON_PATHS = ['M4 6h16', 'M4 12h16', 'M4 18h16'];
+
+    function createSvgEl_(d, tag) {
+      return typeof d.createElementNS === 'function'
+        ? d.createElementNS(SVG_NS, tag)
+        : d.createElement(tag);
+    }
+
+    function createMenuIconSvg_(iconKey, size) {
+      var d = global.document;
+      if (!d) return null;
+      var paths = MENU_ICON_PATHS[iconKey] || DEFAULT_MENU_ICON_PATHS;
+      var px = Number(size) || 18;
+      var svg = createSvgEl_(d, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', String(px));
+      svg.setAttribute('height', String(px));
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.85');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('class', 'sidebar-link__svg');
+      for (var i = 0; i < paths.length; i++) {
+        var pathEl = createSvgEl_(d, 'path');
+        pathEl.setAttribute('d', paths[i]);
+        svg.appendChild(pathEl);
+      }
+      return svg;
+    }
+
+    function setLogoFallbackState_(img, fallback, showFallback) {
+      if (img) img.hidden = Boolean(showFallback);
+      if (fallback) fallback.hidden = !showFallback;
+      var mark = img && img.parentNode ? img.parentNode : (fallback && fallback.parentNode ? fallback.parentNode : null);
+      if (mark && mark.classList) {
+        if (showFallback && typeof mark.classList.add === 'function') {
+          mark.classList.add('brin-brand-mark--fallback');
+        } else if (!showFallback && typeof mark.classList.remove === 'function') {
+          mark.classList.remove('brin-brand-mark--fallback');
+        }
+      }
+    }
+
+    function bindBrinLogoPair_(imgId, fallbackId) {
+      var img = byId(imgId);
+      var fallback = byId(fallbackId);
+      if (!img) return false;
+      if (img.getAttribute && img.getAttribute('data-brand-bound') === 'true') {
+        if (img.complete && typeof img.naturalWidth === 'number' && img.naturalWidth === 0) {
+          setLogoFallbackState_(img, fallback, true);
+        }
+        return true;
+      }
+      if (typeof img.setAttribute === 'function') {
+        img.setAttribute('data-brand-bound', 'true');
+      }
+      if (typeof img.addEventListener === 'function') {
+        img.addEventListener('error', function () {
+          setLogoFallbackState_(img, fallback, true);
+        });
+        img.addEventListener('load', function () {
+          if (typeof img.naturalWidth === 'number' && img.naturalWidth === 0) {
+            setLogoFallbackState_(img, fallback, true);
+          } else {
+            setLogoFallbackState_(img, fallback, false);
+          }
+        });
+      }
+      if (img.complete && typeof img.naturalWidth === 'number' && img.naturalWidth === 0) {
+        setLogoFallbackState_(img, fallback, true);
+      }
+      return true;
+    }
+
+    function syncKnownBrinLogos_() {
+      var pairs = [
+        ['sidebar-brin-logo', 'sidebar-brin-fallback'],
+        ['navbar-brin-logo', 'navbar-brin-fallback'],
+        ['login-brin-logo', 'login-brin-fallback'],
+        ['splash-brin-logo', 'splash-brin-fallback']
+      ];
+      for (var i = 0; i < pairs.length; i++) {
+        bindBrinLogoPair_(pairs[i][0], pairs[i][1]);
+      }
+    }
+
+    global.MukesraBrand = Object.freeze({
+      LOGO_URL: BRIN_LOGO_URL,
+      LOGO_ALT: BRIN_LOGO_ALT,
+      bindLogoPair: bindBrinLogoPair_,
+      syncAllLogos: syncKnownBrinLogos_
+    });
 
     var state = {
       initialized: false,
@@ -163,7 +323,6 @@
       var visibleMenus = [];
       var hasImport = false;
       var hasPegawai = false;
-      var hasImportLog = false;
       for (var m = 0; m < state.menus.length; m++) {
         var raw = state.menus[m];
         if (!raw || !raw.menuId || SIDEBAR_HIDDEN_MENU_IDS[raw.menuId]) {
@@ -178,7 +337,6 @@
           copy.label = 'Periode Rekonsiliasi';
         }
         if (copy.menuId === 'pegawai') hasPegawai = true;
-        if (copy.menuId === 'import-log') hasImportLog = true;
         visibleMenus.push(copy);
       }
       if (hasImport && !hasPegawai) {
@@ -188,15 +346,6 @@
           group: 'DATA',
           label: 'Master Pegawai',
           sortOrder: 7.5
-        });
-      }
-      if (hasImport && !hasImportLog) {
-        visibleMenus.push({
-          menuId: 'import-log',
-          page: 'import-log',
-          group: 'DATA',
-          label: 'Riwayat Import Log',
-          sortOrder: 8.5
         });
       }
 
@@ -248,15 +397,20 @@
             : 'sidebar-link';
           btn.setAttribute('data-menu-id', menu.menuId);
           btn.setAttribute('data-page', pageId);
-          btn.setAttribute('title', menu.label || menu.menuId);
+          var menuLabel = menu.label || menu.menuId;
+          btn.setAttribute('title', menuLabel);
+          btn.setAttribute('data-sidebar-tooltip', menuLabel);
           if (pageId === state.activePage) {
             btn.setAttribute('aria-current', 'page');
           }
 
           var codeEl = global.document.createElement('span');
-          codeEl.className = 'sidebar-link__code';
+          codeEl.className = 'sidebar-link__code sidebar-link__icon';
           codeEl.setAttribute('aria-hidden', 'true');
-          codeEl.textContent = MENU_CODES[menu.menuId] || String(menu.label || menu.menuId).slice(0, 2).toUpperCase();
+          var iconSvg = createMenuIconSvg_(menu.menuId, 18);
+          if (iconSvg) {
+            codeEl.appendChild(iconSvg);
+          }
           btn.appendChild(codeEl);
 
           var labelEl = global.document.createElement('span');
@@ -306,8 +460,16 @@
       }
       if (collapseBtn) {
         collapseBtn.setAttribute('aria-expanded', state.collapsed ? 'false' : 'true');
-        collapseBtn.setAttribute('title', state.collapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar');
-        collapseBtn.textContent = state.collapsed ? '\u00BB' : '\u00AB';
+        var collapseLabel = state.collapsed ? 'Bentangkan sidebar' : 'Ciutkan sidebar';
+        collapseBtn.setAttribute('title', collapseLabel);
+        collapseBtn.setAttribute('aria-label', collapseLabel);
+        clearChildren_(collapseBtn);
+        var chevSvg = createMenuIconSvg_(state.collapsed ? 'chevron-right' : 'chevron-left', 16);
+        if (chevSvg) {
+          collapseBtn.appendChild(chevSvg);
+        } else {
+          collapseBtn.textContent = state.collapsed ? '\u00BB' : '\u00AB';
+        }
       }
     }
 
@@ -410,6 +572,13 @@
       state.collapsed = readCollapsedPref_();
       applyCollapsedState_();
       applyMobileState_();
+      syncKnownBrinLogos_();
+
+      if (global.document && typeof global.document.addEventListener === 'function') {
+        global.document.addEventListener('DOMContentLoaded', function () {
+          syncKnownBrinLogos_();
+        });
+      }
 
       var collapseBtn = byId('sidebar-collapse-btn');
       if (collapseBtn) {

@@ -244,9 +244,9 @@ test('4.2-A1: Styles_Layout.html has balanced braces, zero hex literals, and val
 
 test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (Notifikasi dipindah ke popover Navbar; Verifikator melihat Pusat Monitoring Kinerja)', () => {
   const cases = [
-    ['SUPER_ADMIN', 11, true, true, true],
-    ['ADMIN', 10, true, false, true],
-    ['TIM_MUKESRA', 9, false, false, true],
+    ['SUPER_ADMIN', 9, true, true, true],
+    ['ADMIN', 8, true, false, true],
+    ['TIM_MUKESRA', 7, false, false, true],
     ['VERIFIKATOR_BMNP', 4, false, false, false]
   ];
 
@@ -267,7 +267,8 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
     assert.equal(ids.includes('settings-rbac'), canRbac, `${role} settings-rbac visibility`);
     assert.equal(ids.includes('pegawai'), canData, `${role} pegawai visibility`);
     assert.equal(ids.includes('import'), canData, `${role} import visibility`);
-    assert.equal(ids.includes('import-log'), canData, `${role} import-log visibility`);
+    assert.equal(ids.includes('import-log'), false, `${role} import-log must be removed from sidebar`);
+    assert.equal(ids.includes('settings-status'), false, `${role} settings-status must be removed from sidebar`);
     for (const hiddenId of ['pensiun', 'mutasi', 'mutasi-input', 'kp', 'kp-input', 'settings-periods']) {
       assert.equal(ids.includes(hiddenId), false, `${role} duplicate menu ${hiddenId} must be hidden`);
     }

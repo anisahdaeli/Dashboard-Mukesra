@@ -114,6 +114,7 @@
     var PERIOD_SWITCHER_VISIBLE_PAGES = Object.freeze({
       dashboard: true,
       reports: true,
+      verification: true,
       'team-monitoring': true,
       pensiun: true,
       mutasi: true,
@@ -433,22 +434,22 @@
       var metaTotal = byId('dash-kpi-meta-total');
       if (metaTotal) {
         metaTotal.textContent = isAuth
-          ? ('Pegawai unik: ' + (state.kpi.uniqueNipCount || 0) + ' · Final: ' + (lock.final || 0) + ' / Aktif: ' + (lock.activeTotal || 0))
-          : ('Baris layanan (P:' + (state.kpi.totalPensiun || 0) + ' M:' + (state.kpi.totalMutasi || 0) + ' KP:' + (state.kpi.totalKp || 0) + ')');
+          ? ((state.kpi.uniqueNipCount || 0) + ' pegawai · ' + (lock.final || 0) + ' final')
+          : ('P: ' + (state.kpi.totalPensiun || 0) + ' · M: ' + (state.kpi.totalMutasi || 0) + ' · KP: ' + (state.kpi.totalKp || 0));
       }
       var metaDiunggah = byId('dash-kpi-meta-diunggah');
       if (metaDiunggah) {
-        metaDiunggah.textContent = (state.kpi.completionPercent || 0) + '% selesai · baris layanan';
+        metaDiunggah.textContent = (state.kpi.completionPercent || 0) + '% selesai';
       }
       var metaBelum = byId('dash-kpi-meta-belum');
       if (metaBelum) {
         metaBelum.textContent = (state.kpi.perluPerbaikan || 0) > 0
-          ? ('Belum diverifikasi · Revisi: ' + state.kpi.perluPerbaikan)
-          : 'Baris belum diverifikasi';
+          ? ('Revisi: ' + state.kpi.perluPerbaikan + ' berkas')
+          : 'Menunggu berkas';
       }
       var metaTidak = byId('dash-kpi-meta-tidak');
       if (metaTidak) {
-        metaTidak.textContent = 'Final / Terkunci: ' + (lock.final || 0) + ' baris';
+        metaTidak.textContent = 'Terkunci: ' + (lock.final || 0) + ' baris';
       }
 
       if (global.MukesraDashboard && typeof global.MukesraDashboard.renderExecutiveVisualRow === 'function' && summaryObj) {
@@ -762,9 +763,8 @@
       var table = global.MukesraTable.create(mount, {
         tableId: 'dash-' + tabKey + (isAuth ? '-auth' : '-pub'),
         title: meta.label,
-        subtitle: isAuth
-          ? ('Pemantauan & lembar kerja ' + meta.label + ' sesuai hak akses peran Anda.')
-          : ('Progres kelengkapan berkas tim (Mode Publik — tanpa NIP, No. HP, atau No. SK).'),
+        subtitle: '',
+        hideTitle: true,
         columns: colDefs,
         rows: [],
         serverSide: true,
@@ -998,11 +998,11 @@
       var kpiGrid = d.createElement('div');
       kpiGrid.id = 'dashboard-kpi-grid';
       kpiGrid.className = 'dash-kpi-row-5';
-      kpiGrid.appendChild(buildKpiCard_('total', 'Total Berkas Aktif', '0', 'Baris layanan Pensiun + Mutasi + KP', 'primary'));
-      kpiGrid.appendChild(buildKpiCard_('diunggah', 'Diunggah', '0', 'Baris terverifikasi selesai', 'success'));
-      kpiGrid.appendChild(buildKpiCard_('proses', 'Dalam Proses', '0', 'Sedang diproses tim', 'info'));
-      kpiGrid.appendChild(buildKpiCard_('belum', 'Belum Ada', '0', 'Baris belum diverifikasi', 'warning'));
-      kpiGrid.appendChild(buildKpiCard_('tidak', 'Tidak Diterbitkan', '0', 'Tidak berlaku bagi pegawai', 'neutral'));
+      kpiGrid.appendChild(buildKpiCard_('total', 'Total Berkas Aktif', '0', '0 pegawai · 0 final', 'primary'));
+      kpiGrid.appendChild(buildKpiCard_('diunggah', 'Diunggah', '0', '0% selesai', 'success'));
+      kpiGrid.appendChild(buildKpiCard_('proses', 'Dalam Proses', '0', 'Sedang diproses', 'info'));
+      kpiGrid.appendChild(buildKpiCard_('belum', 'Belum Ada', '0', 'Menunggu berkas', 'warning'));
+      kpiGrid.appendChild(buildKpiCard_('tidak', 'Tidak Diterbitkan', '0', 'Terkunci: 0 baris', 'neutral'));
       section.appendChild(kpiGrid);
 
       // Baris 2 — Grafik Ringkas 2 Kolom (~65% kiri / ~35% kanan) + Collapse/Expand
@@ -1018,16 +1018,14 @@
       var visualTitle = d.createElement('h3');
       visualTitle.className = 'dash-visual-title';
       visualTitle.textContent = 'Ringkasan Progres 6 Tim & 3 Layanan';
+      visualTitle.title = 'KPI: baris layanan · Grafik tim: slot berkas (6 × baris)';
       visualHeadLeft.appendChild(visualTitle);
       var visualPeriodLbl = d.createElement('span');
       visualPeriodLbl.id = 'dash-visual-period-label';
       visualPeriodLbl.className = 'status-badge status-badge--belum-diverifikasi';
       visualPeriodLbl.textContent = 'Periode: Semua Periode';
+      visualPeriodLbl.hidden = true;
       visualHeadLeft.appendChild(visualPeriodLbl);
-      var unitHint = d.createElement('span');
-      unitHint.className = 'dash-unit-hint';
-      unitHint.textContent = 'KPI: baris layanan · Grafik tim: slot berkas (6 × baris)';
-      visualHeadLeft.appendChild(unitHint);
       visualHeader.appendChild(visualHeadLeft);
 
       var chartsCollapsedInit = Boolean(global.MukesraDashboard && typeof global.MukesraDashboard.isChartsCollapsed === 'function' && global.MukesraDashboard.isChartsCollapsed());
@@ -1509,6 +1507,9 @@
       if (global.MukesraMonitoring && typeof global.MukesraMonitoring.onPeriodChanged === 'function') {
         global.MukesraMonitoring.onPeriodChanged(state.selectedPeriodId);
       }
+      if (global.MukesraVerification && typeof global.MukesraVerification.onPeriodChanged === 'function') {
+        global.MukesraVerification.onPeriodChanged(state.selectedPeriodId);
+      }
       var pStatus = obj ? String(obj.periodStatus || '').toUpperCase() : 'AKTIF';
       var isLocked = pStatus === 'DITUTUP' || pStatus === 'ARSIP' || pStatus === 'DRAFT' || pStatus === 'TERDETEKSI';
       DASH_TABS.forEach(function (t) {
@@ -1638,7 +1639,7 @@
         if (isAuth) {
           global.MukesraNavbar.setActivePeriod(activePeriod);
         } else {
-          global.MukesraNavbar.setPageMeta({ title: 'Dashboard Utama', groupLabel: 'Monitoring Publik' });
+          global.MukesraNavbar.setPageMeta({ title: 'Dashboard Utama', groupLabel: '' });
         }
       }
       if (global.MukesraSidebar) {

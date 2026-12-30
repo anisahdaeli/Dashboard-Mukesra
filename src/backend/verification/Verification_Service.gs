@@ -101,10 +101,14 @@ function handleGetVerificationQueue_(context) {
     );
   }
   var p = (context && context.payload) || {};
+  var useCache = p.forceRefresh !== true;
   var procFilter = String(p.processType || p.process_type || '').trim().toUpperCase();
   var teamFilter = String(p.teamCode || p.team_code || '').trim().toUpperCase();
   var statusFilter = normalizeVerificationStatusCode(p.derivedStatus || p.derived_status || '');
-  var periodFilter = String(p.periodId || p.period_id || '').trim();
+  var periodFilterRaw = String(p.periodId || p.period_id || '').trim();
+  var periodFilter = (periodFilterRaw && periodFilterRaw.toUpperCase() !== 'ALL' && periodFilterRaw.toUpperCase() !== 'PRD-ALL')
+    ? periodFilterRaw
+    : '';
   var periodFilterSet = periodFilter
     ? (typeof resolveFilterDataPeriodIdSet_ === 'function'
       ? resolveFilterDataPeriodIdSet_(periodFilter, true)
@@ -120,7 +124,7 @@ function handleGetVerificationQueue_(context) {
   var recMap = {};
   for (var s = 0; s < sheets.length; s++) {
     if (procFilter && sheets[s].type !== procFilter) continue;
-    var rows = dbFindAll(sheets[s].sheet, { useCache: true });
+    var rows = dbFindAll(sheets[s].sheet, { useCache: useCache });
     for (var r = 0; r < rows.length; r++) {
       var rec = rows[r];
       if (!rec || String(rec.record_status || '').toUpperCase() === APP_RECORD_STATUS.VOID) continue;
@@ -138,10 +142,26 @@ function handleGetVerificationQueue_(context) {
     }
   }
 
-  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: true });
+  var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: useCache });
+  var verByRecord = {};
+  for (var gv = 0; gv < allVer.length; gv++) {
+    var vrRaw = allVer[gv];
+    if (!vrRaw || !vrRaw.record_id || !recMap[vrRaw.record_id]) continue;
+    if (!verByRecord[vrRaw.record_id]) verByRecord[vrRaw.record_id] = [];
+    verByRecord[vrRaw.record_id].push(vrRaw);
+  }
+  var aggByRecord = {};
+  var recIds = Object.keys(verByRecord);
+  for (var ai = 0; ai < recIds.length; ai++) {
+    var rid = recIds[ai];
+    if (typeof computeAggregateVerificationProgress_ === 'function') {
+      aggByRecord[rid] = computeAggregateVerificationProgress_(verByRecord[rid]);
+    }
+  }
+
   var activeDocMap = {};
   try {
-    var allDocs = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: true });
+    var allDocs = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: useCache });
     for (var di = 0; di < allDocs.length; di++) {
       var dr = allDocs[di];
       if (!dr || dr.is_current !== true) continue;
@@ -154,6 +174,15 @@ function handleGetVerificationQueue_(context) {
   } catch (eDoc) {
     activeDocMap = {};
   }
+
+  var summary = {
+    total: 0,
+    diunggah: 0,
+    dalamProses: 0,
+    perluPerbaikan: 0,
+    belumAda: 0,
+    tidakDiterbitkan: 0
+  };
   var items = [];
   for (var v = 0; v < allVer.length; v++) {
     var vr = allVer[v];
@@ -163,14 +192,28 @@ function handleGetVerificationQueue_(context) {
     var actDoc = activeDocMap[String(parent.record_id) + '|' + tc] || null;
     var ds = normalizeVerificationStatusCode(vr.derived_status) || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI;
     if (teamFilter && tc !== teamFilter) continue;
-    if (statusFilter && ds !== statusFilter) continue;
     if (search) {
       var hay = (parent.nip + ' ' + parent.nama + ' ' + parent.record_id + ' ' + parent.unit_kerja).toLowerCase();
       if (hay.indexOf(search) === -1) continue;
     }
+
+    summary.total += 1;
+    if (ds === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI) summary.diunggah += 1;
+    else if (ds === APP_DERIVED_VERIFICATION_STATUS.DALAM_PROSES) summary.dalamProses += 1;
+    else if (ds === APP_DERIVED_VERIFICATION_STATUS.PERLU_PERBAIKAN) summary.perluPerbaikan += 1;
+    else if (ds === APP_DERIVED_VERIFICATION_STATUS.TIDAK_BERLAKU) summary.tidakDiterbitkan += 1;
+    else summary.belumAda += 1;
+
+    if (statusFilter && ds !== statusFilter) continue;
+    var isUploadedStatus = ds === APP_DERIVED_VERIFICATION_STATUS.TERVERIFIKASI;
     var effectiveDocId = String(vr.active_document_id || (actDoc && actDoc.document_id) || '');
     var effectiveUrl = String(vr.document_url || (actDoc && actDoc.document_url) || '');
     var effectiveMethod = String(vr.fulfillment_method || (actDoc && actDoc.storage_type) || '');
+    var agg = aggByRecord[parent.record_id] || null;
+    var aggStatus = (agg && agg.derivedStatus) || ds;
+    var aggCompleted = agg ? Number(agg.completedCount || 0) : 0;
+    var aggTotal = agg ? Number(agg.totalTeams || 6) : 6;
+
     items.push({
       verificationId: vr.verification_id,
       record_id: parent.record_id,
@@ -185,6 +228,7 @@ function handleGetVerificationQueue_(context) {
       documentLabel: VERIFICATION_TEAM_DOCUMENT_LABELS[tc] || tc,
       documentTypeCode: vr.document_type_code || '',
       isChecked: vr.is_checked === true,
+      isUploadedStatus: isUploadedStatus,
       fulfillmentMethod: effectiveMethod,
       activeDocumentId: effectiveDocId,
       activeFilename: actDoc ? String(actDoc.original_filename || '') : '',
@@ -193,18 +237,43 @@ function handleGetVerificationQueue_(context) {
       needsRevision: vr.needs_revision === true,
       derivedStatus: ds,
       statusLabel: APP_VERIFICATION_STATUS_LABELS[ds] || ds,
+      aggregateStatus: aggStatus,
+      aggregateStatusLabel: APP_VERIFICATION_STATUS_LABELS[aggStatus] || aggStatus,
+      verificationProgress: aggCompleted + '/' + aggTotal,
       notes: vr.verification_notes || '',
       verifiedBy: vr.verified_by || '',
       verifiedAt: vr.verified_at || '',
+      updatedAt: vr.updated_at || '',
       version: Number(vr.version) || 1
     });
   }
+
+  var priorityMap = {
+    PERLU_PERBAIKAN: 1,
+    DALAM_PROSES: 2,
+    TERVERIFIKASI: 3,
+    BELUM_DIVERIFIKASI: 4,
+    TIDAK_BERLAKU: 5
+  };
+  items.sort(function (a, b) {
+    var pa = priorityMap[a.derivedStatus] || 9;
+    var pb = priorityMap[b.derivedStatus] || 9;
+    if (pa !== pb) return pa - pb;
+    var ta = String(a.updatedAt || '');
+    var tb = String(b.updatedAt || '');
+    if (ta !== tb) return tb.localeCompare(ta);
+    return String(b.record_id || '').localeCompare(String(a.record_id || ''));
+  });
 
   var pag = validatePaginationParams(p);
   var startIdx = (pag.page - 1) * pag.pageSize;
   var pageItems = items.slice(startIdx, startIdx + pag.pageSize);
   return createApiSuccessResponse(
-    { items: pageItems },
+    {
+      items: pageItems,
+      summary: summary,
+      periodId: periodFilter || 'PRD-ALL'
+    },
     'Antrean verifikasi berhasil dimuat',
     createPaginationMeta(pag.page, pag.pageSize, items.length),
     context.requestId

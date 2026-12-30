@@ -302,3 +302,11 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 
 - **Penyesuaian RBAC `getVerificationQueue`**: Dibatasi untuk `SUPER_ADMIN`, `ADMIN`, dan `TIM_MUKESRA`; akses oleh `VERIFIKATOR_*` ditolak backend dengan `RBAC_FORBIDDEN` (menu sidebar Verifikator diarahkan ke `Pusat Monitoring Kinerja` / `team-monitoring`).
 - **Sinkronisasi `getPegawaiDetail`**: Mengembalikan `auditHistory[]` yang tersinkron dengan `AUDIT_LOG` (catatan internal tim lain disembunyikan dari `VERIFIKATOR_*`).
+
+---
+
+## Verifikasi Kontrak API Fase 11 (`11.1`–`11.5`, 2026-12-31)
+
+- **Total route terdaftar**: **`93` action API** (`7` route publik *read-only*: `loginUser`, `system.ping`, `system.health`, `getDashboardDataVersion`, `getPublicDashboardSummary`, `getPublicMonitoringDashboard`, `getPublicPeriodAnalytics`; `86` route terautentikasi & fail-closed via `RBAC_Guard.gs`).
+- **Seluruh 3 route auth/self** (`logoutUser`, `getSessionContext`, `checkAccess`) membutuhkan token sesi valid (`requiresAuth: true`).
+- **Verifikasi kontrak penuh**: 5 suite integrasi 49-file backend (`tests/integration/Test_Fase11_*.mock.test.js`) memvalidasi amplop respons, RBAC 9 role, redaksi publik/verifikator, `periodId` fleksibel lintas tahun, `VERSION_CONFLICT`, `PERIOD_CLOSED`, `RECORD_FINALIZED_LOCKED`, `FILE_TYPE_INVALID`, dan `FILE_SIZE_EXCEEDED` (**`306/306 PASS`**).

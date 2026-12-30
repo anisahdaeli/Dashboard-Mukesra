@@ -1,8 +1,10 @@
 <section id="page-period-section" class="ui-card" aria-labelledby="period-page-heading" hidden>
   <div class="ui-card__header">
-    <div>
-      <h3 id="period-page-heading" class="ui-card__title">Periode Rekonsiliasi</h3>
-      <p class="ui-card__subtitle">Deteksi otomatis seluruh bulan TMT dari data pegawai. Pilih jendela kerja aktif, tinjau riwayat rekonsiliasi &amp; snapshot, atau analisis lintas periode.</p>
+    <h3 id="period-page-heading" class="sr-only">Periode Rekonsiliasi</h3>
+    <div class="period-tabs" role="tablist" aria-label="Menu Periode Rekonsiliasi" style="margin-bottom: 0; border-bottom: 0; padding-bottom: 0;">
+      <button type="button" id="period-tab-active" class="period-tab period-tab--active" role="tab" aria-selected="true" data-period-tab="active">Periode Aktif</button>
+      <button type="button" id="period-tab-history" class="period-tab" role="tab" aria-selected="false" data-period-tab="history">Riwayat Rekonsiliasi</button>
+      <button type="button" id="period-tab-analytics" class="period-tab" role="tab" aria-selected="false" data-period-tab="analytics">Analisis Lintas Periode</button>
     </div>
     <div class="ui-table-actions">
       <button type="button" id="period-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang Data</button>
@@ -11,11 +13,6 @@
   </div>
 
   <div class="ui-card__body">
-    <div class="period-tabs" role="tablist" aria-label="Menu Periode Rekonsiliasi">
-      <button type="button" id="period-tab-active" class="period-tab period-tab--active" role="tab" aria-selected="true" data-period-tab="active">Periode Aktif</button>
-      <button type="button" id="period-tab-history" class="period-tab" role="tab" aria-selected="false" data-period-tab="history">Riwayat Rekonsiliasi</button>
-      <button type="button" id="period-tab-analytics" class="period-tab" role="tab" aria-selected="false" data-period-tab="analytics">Analisis Lintas Periode</button>
-    </div>
 
     <!-- TAB 1: PERIODE AKTIF (Deteksi Otomatis & Kontrol Jendela Kerja) -->
     <div id="period-panel-active" role="tabpanel">
@@ -69,7 +66,6 @@
         <div class="ui-card__header">
           <div>
             <h4 class="ui-card__title">Pilih &amp; Aktifkan Jendela Kerja (Deteksi Otomatis)</h4>
-            <p class="ui-card__subtitle">Tidak perlu membuat periode manual. Seluruh bulan TMT dari data Master &amp; hasil Import Excel/CSV otomatis tersedia di bawah ini.</p>
           </div>
         </div>
         <div class="ui-card__body ui-form">
@@ -259,7 +255,6 @@
         <div class="ui-card__header">
           <div>
             <h4 id="period-snapshots-title" class="ui-card__title">Riwayat Snapshot Periode</h4>
-            <p class="ui-card__subtitle">Rekaman kondisi akhir periode yang disimpan saat penutupan &amp; penguncian.</p>
           </div>
           <button type="button" id="period-snapshots-close-btn" class="ui-btn ui-btn--outline ui-btn--sm">Tutup</button>
         </div>

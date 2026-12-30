@@ -91,7 +91,7 @@
       head.className = 'dash-visual-card__head';
       var title = d.createElement('h4');
       title.className = 'dash-visual-card__title';
-      title.textContent = opts.title || 'Progres 6 Tim (Slot Dokumen Tim)';
+      title.textContent = opts.title || 'Progres 6 Tim';
       head.appendChild(title);
       renderStatusLegend_(head);
       container.appendChild(head);
@@ -441,7 +441,7 @@
 
       if (teamBox) {
         renderTeamStackedChart(teamBox, (summaryData && summaryData.byTeam) || {}, {
-          title: 'Progres 6 Tim (Slot Dokumen Tim)',
+          title: 'Progres 6 Tim',
           onDrillDown: opts.onDrillDown
         });
       }

@@ -175,10 +175,10 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       assert.deepEqual(toHost(ctx.parseAllowedFieldsJson('{bad')), []);
     });
 
-    it('A2: katalog 16 menu valid (page sesuai regex Code.gs) & KP bertanda OPEN-02', () => {
+    it('A2: katalog 15 menu valid (page sesuai regex Code.gs, tanpa Referensi Status) & KP bertanda OPEN-02', () => {
       const { ctx } = createRbacContext({ seedPermissions: false });
       const menus = toHost(ctx.getRbacMenuCatalog());
-      assert.equal(menus.length, 16);
+      assert.equal(menus.length, 15);
       const seen = new Set();
       for (const m of menus) {
         assert.match(m.page, /^[a-z0-9_-]+$/);
@@ -325,10 +325,11 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'CONFIG', 'MANAGE').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'RBAC', 'VIEW').allowed, false);
 
-      // Jumlah menu per role
-      assert.equal(ctx.getAllowedMenusForRole('SUPER_ADMIN').length, 16);
-      assert.equal(ctx.getAllowedMenusForRole('ADMIN').length, 15);
-      assert.equal(ctx.getAllowedMenusForRole('TIM_MUKESRA').length, 14);
+      // Jumlah menu per role (tanpa Referensi Status — kini 15 item katalog)
+      assert.equal(ctx.getAllowedMenusForRole('SUPER_ADMIN').length, 15);
+      assert.equal(ctx.getAllowedMenusForRole('ADMIN').length, 14);
+      assert.equal(ctx.getAllowedMenusForRole('TIM_MUKESRA').length, 13);
+      assert.equal(ctx.getAllowedMenusForRole('SUPER_ADMIN').some((m) => m.menuId === 'settings-status'), false);
       assert.equal(ctx.canAccessPage('ADMIN', 'settings-rbac').allowed, false);
       assert.equal(ctx.canAccessPage('SUPER_ADMIN', 'settings-rbac').allowed, true);
 
@@ -351,7 +352,7 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
         assert.ok(Array.isArray(res.data.permissions) && res.data.permissions.length > 0);
         assert.ok(Array.isArray(res.data.allowedMenus) && res.data.allowedMenus.length >= 8);
         if (spec.role_code === 'SUPER_ADMIN') {
-          assert.equal(res.data.allowedMenus.length, 16);
+          assert.equal(res.data.allowedMenus.length, 15);
         }
         const ctxRes = call('getSessionContext', {}, res.data.sessionToken);
         assert.equal(ctxRes.data.permissions.length, res.data.permissions.length);

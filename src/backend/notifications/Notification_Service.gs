@@ -374,7 +374,8 @@ function buildNotificationDeepLink_(row) {
     || eventType === NOTIFICATION_EVENT_TYPES_.IMPORT_ERROR
     || entityType === 'IMPORT_LOG') {
     return {
-      page: 'import-log',
+      page: 'import',
+      tab: 'history',
       periodId: periodId,
       recordId: entityId,
       processType: '',

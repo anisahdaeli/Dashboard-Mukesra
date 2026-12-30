@@ -1,15 +1,6 @@
 <!-- Antrean Verifikasi 6 Tim (Menu Sidebar: Verifikasi Dokumen) -->
 <section id="page-verification-section" class="ui-card" aria-labelledby="verif-queue-heading" hidden>
-  <div class="ui-card__header">
-    <div>
-      <h3 id="verif-queue-heading" class="ui-card__title">Verifikasi Dokumen 6 Tim</h3>
-      <p class="ui-card__subtitle">Antrean pemeriksaan dokumen resmi per tim (BMNP, Inspektorat, BPK, Pusdatin, BKPUK, Bagian Gaji).</p>
-    </div>
-    <div class="ui-table-actions">
-      <button type="button" id="verif-queue-btn-fullscreen" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Perbesar Layar" data-tooltip="Perbesar Area Kerja" data-tooltip-pos="bottom" title="Perbesar Area Kerja">⛶</button>
-      <button type="button" id="verif-queue-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" title="Muat Ulang Data">↻</button>
-    </div>
-  </div>
+  <h3 id="verif-queue-heading" class="sr-only">Verifikasi Dokumen</h3>
   <div class="ui-card__body">
     <form id="verif-queue-filter-form" class="ui-table-toolbar" novalidate>
       <div class="ui-field ui-table-toolbar__search">
@@ -43,12 +34,17 @@
           <option value="">Semua Status</option>
           <option value="TERVERIFIKASI">Diunggah</option>
           <option value="DALAM_PROSES">Dalam Proses</option>
+          <option value="PERLU_PERBAIKAN">Perlu Perbaikan</option>
           <option value="BELUM_DIVERIFIKASI">Belum Ada</option>
           <option value="TIDAK_BERLAKU">Tidak Diterbitkan</option>
         </select>
       </div>
       <button type="submit" id="verif-queue-btn-apply" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
       <button type="button" id="verif-queue-btn-clear-filter" class="ui-btn ui-btn--ghost ui-btn--sm" disabled>Bersihkan Filter</button>
+      <div class="ui-table-actions" style="margin-left: auto;">
+        <button type="button" id="verif-queue-btn-fullscreen" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Perbesar Layar" data-tooltip="Perbesar Area Kerja" data-tooltip-pos="bottom" data-tooltip-align="right" title="Perbesar Area Kerja">⛶</button>
+        <button type="button" id="verif-queue-btn-refresh" class="ui-icon-btn ui-icon-btn--sm ui-icon-btn--outline" aria-label="Muat Ulang Data" data-tooltip="Muat Ulang Data" data-tooltip-pos="bottom" data-tooltip-align="right" title="Muat Ulang Data">↻</button>
+      </div>
     </form>
 
     <div id="verif-queue-state"></div>
@@ -59,9 +55,10 @@
             <th scope="col" class="ui-table__col--sticky-no">No</th>
             <th scope="col" class="ui-table__col--sticky-nip">NIP</th>
             <th scope="col" class="ui-table__col--sticky-nama">Nama</th>
-            <th scope="col">Layanan</th>
+            <th scope="col">Layanan &amp; Periode</th>
             <th scope="col">Tim &amp; Berkas Resmi</th>
-            <th scope="col">Pemenuhan</th>
+            <th scope="col">Bukti / Dokumen</th>
+            <th scope="col">Status Berkas Tim</th>
             <th scope="col">Status Verifikasi</th>
             <th scope="col">Status Kunci</th>
             <th scope="col">Aksi</th>

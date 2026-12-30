@@ -48,8 +48,9 @@ Agar Navbar atas selalu rapi **satu baris** dan tidak membingungkan pengguna:
 |---|---|---|
 | **Dashboard Utama (`Pensiun`, `Mutasi`, `KP`)** | **TAMPIL** | Default otomatis ke **`Periode Kerja Aktif`**; pengguna dapat berpindah ke `Semua Periode` atau periode lain. |
 | **Laporan & Analisis** | **TAMPIL** | Rekap laporan mengikuti filter periode yang dipilih. |
+| **Pusat Monitoring Kinerja** *(khusus Verifikator)* | **TAMPIL** | Ringkasan kinerja & `Riwayat Log Kinerja Tim` mengikuti konteks periode yang dipilih. |
 | **Import & Rekonsiliasi** / **Riwayat Import Log** | **Disembunyikan** | Periode data dibaca langsung dari kolom **TMT** file Excel/CSV. |
-| **Notifikasi** | **Disembunyikan** | Menampilkan seluruh notifikasi relevan milik pengguna. |
+| **Notifikasi (Ikon Lonceng Popover Navbar)** | **TAMPIL sebagai popover** | Menu sidebar `Notifikasi` telah dipindah ke ikon lonceng Navbar atas; tidak bergantung filter periode. |
 | **Periode Rekonsiliasi** | **Disembunyikan** | Sudah memiliki pemilih & filter lengkap di dalam halaman. |
 | **Manajemen Pengguna, Referensi Status, Audit Log** | **Disembunyikan** | Data lintas sistem, tidak tergantung filter periode kerja. |
 
@@ -120,3 +121,4 @@ Seluruh pengaturan & histori periode dipusatkan di satu menu sidebar:
 - **Data baru hasil Import otomatis terdeteksi:** Setelah menjalankan *Import & Rekonsiliasi*, bulan TMT baru langsung tersedia di Tab `Periode Aktif` — tidak perlu input periode manual.
 - **Jangan asal menggunakan `Buka Kunci`:** Gunakan hanya untuk koreksi resmi yang disetujui pimpinan, karena setiap pembukaan kunci tercatat permanen di Audit Log.
 - **Keamanan Mode Publik:** Pengguna yang belum login hanya melihat data agregat monitoring tanpa `NIP`, `No. HP`, tautan dokumen, catatan internal, maupun tombol aksi tulis.
+- **Status SLA (`OPEN-05-SLA`):** Metrik *"Melewati Target (SLA)"* tetap **nonaktif secara default** (tidak menampilkan angka target fiktif) hingga kebijakan hari target ditetapkan mentor/instansi.

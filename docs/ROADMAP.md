@@ -151,15 +151,15 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **10.3** | Pengingat, monitoring aktivitas, & UI/UX **`[IMPLEMENTED]`** | `Notification_Trigger.gs`, `Page_Monitoring.html`, `Script_Monitoring.html`, `Component_Form.html`, `Styles_Layout.html`, `Styles_Table.html` | Pengingat faktual (*Single Source of Truth* KPI), `OPEN-05-SLA` nonaktif, `Pusat Monitoring Kinerja` khusus Verifikator (3 Kartu Ringkasan + `Riwayat Log Kinerja Tim`, tanpa tabel kerja redundan), ikon aksi + tooltip anti-clip, pensil sel 6 tim, fullscreen fokus Dashboard tunggal, fix *sticky columns*, digest opsional idempotent tanpa email/auto-trigger (`PASS` mock) |
 
 ### Fase 11 — Testing & Deployment (8 Modul)
-**Tujuan**: Memvalidasi kualitas menyeluruh dan merilis ke produksi. **Agent Utama**: `15`, `16`, `17`.
+**Tujuan**: Memvalidasi kualitas menyeluruh dan menyiapkan rilis ke produksi. **Agent Utama**: `15`, `16`, `17`. **Status**: **Pengujian otomatis & audit lokal `11.1`–`11.5 PASS` (`17/17`, regresi penuh `306/306 PASS`), paket UAT (`11.6`) & runbook PROD/backup/rollback (`11.7`) & sinkronisasi dokumen final (`11.8`) selesai (31 Des 2026); pelaksanaan UAT manual `NOT RUN` dan *deployment* PROD `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`.**
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **11.1** | Integration testing | `Test_Integration.gs`, `tests/integration/` | Seluruh alur end-to-end lulus dengan data dummy |
-| **11.2** | Authentication & permission testing | `Test_Auth.gs`, `Test_RBAC.gs` | Uji bypass API/kolom oleh 9 role seluruhnya tertolak benar |
-| **11.3** | Import & database testing | `Test_MasterData.gs`, `Test_Import.gs` | NIP teks, duplikat, konflik, re-import aman terhadap verifikasi |
-| **11.4** | Verification & period testing | `Test_Verification.gs`, `Test_Period.gs` | Validasi status, finalisasi, reopen, isolasi histori & pegawai unik |
-| **11.5** | Performance & concurrency testing | Skenario load & `LockService` | Uji 1.000+ baris transaksi & lookup 12.000+ pegawai dalam batas waktu GAS |
-| **11.6** | User Acceptance Testing (UAT) | Checklist UAT di `TESTING.md` | Diuji & disetujui perwakilan Admin, Mukesra, & 6 Tim Verifikator |
-| **11.7** | Deployment production & backup | `Deploy_*.gs`, `Backup_Service.gs`, `Release_Manager.gs` | Deploy prod disetujui; backup & prosedur rollback teruji |
-| **11.8** | Dokumentasi final & serah terima | `USER_MANUAL.md`, `ADMIN_GUIDE.md`, `DEPLOYMENT_GUIDE.md`, `CHANGELOG.md` | Dokumentasi operasional lengkap & serah terima selesai |
+| **11.1** | Integration testing **`[PASS — Otomatis]`** | `tests/integration/_Fase11_Harness.js`, `Test_Fase11_Integration.mock.test.js` | E2E penuh 49 `.gs` lulus dengan data dummy (`2/2 PASS`) |
+| **11.2** | Authentication & permission testing **`[PASS — Otomatis]`** | `tests/integration/Test_Fase11_Auth_RBAC.mock.test.js` | 9 role, publik zero-PII, anti-IDOR, isolasi menu, & redaksi CSV (`4/4 PASS`) |
+| **11.3** | Import & database testing **`[PASS — Otomatis]`** | `tests/integration/Test_Fase11_Import_DB.mock.test.js` | ≥30 kolom + cari kolom, Plain Text `@` Apr/Sep/Nov, re-import aman (`4/4 PASS`) |
+| **11.4** | Verification & period testing **`[PASS — Otomatis]`** | `tests/integration/Test_Fase11_Verification_Period.mock.test.js` | Opsi 1, `FINAL`/reopen, pensil/tooltip, periode lintas tahun & snapshot (`4/4 PASS`) |
+| **11.5** | Performance & concurrency testing **`[PASS — Otomatis]`** | `tests/integration/Test_Fase11_Perf_Concurrency_UI.mock.test.js`, `Notification_Trigger.gs` | 12k pegawai + 1k transaksi, cache/`data_version`, `LockService`, audit layout `1280px`/`1440px` (`3/3 PASS`) |
+| **11.6** | User Acceptance Testing (UAT) **`[READY / NOT RUN]`** | `docs/UAT_CHECKLIST.md` | Checklist 4 grup peran + defect log + sign-off siap dipakai |
+| **11.7** | Deployment production & backup **`[READY / BLOCKED]`** | `docs/DEPLOYMENT_PRODUCTION.md` | Matriks DEV/PROD, runbook, backup/restore, rollback siap (belum dieksekusi ke PROD) |
+| **11.8** | Dokumentasi final & serah terima **`[PASS]`** | `docs/*.md`, `docs/BUKU_SAKU_PERIODE.md`, `docs/CHANGELOG.md` | Seluruh dokumentasi selaras 100% dengan kode & hasil pengujian final |

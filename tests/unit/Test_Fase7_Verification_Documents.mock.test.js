@@ -526,13 +526,14 @@ test('7.9: Verification modal shows at most 1 primary action button + Tutup per 
   assert.equal(elements['verif-btn-resubmit'].hidden, false);
   assert.equal(elements['verif-btn-request-revision'].hidden, true);
 
-  // TIM_MUKESRA reviewing BMNP -> ONLY Minta Perbaikan (+ Tutup)
+  // TIM_MUKESRA reviewing BMNP -> Simpan (approve/verify) AND Minta Perbaikan (+ Tutup); unggah file tim tetap khusus tim pemilik/SUPER_ADMIN
   curRole = { roleCode: 'TIM_MUKESRA' };
   curUser = { roleCode: 'TIM_MUKESRA', teamCode: '' };
   win.MukesraVerification.openModal({ record: { record_id: 'PSN-1', process_type: 'PENSIUN', record_status: 'AKTIF', verifications: { BMNP: { derivedStatus: 'DALAM_PROSES' } } }, teamCode: 'BMNP' });
-  assert.equal(elements['verif-btn-save'].hidden, true);
+  assert.equal(elements['verif-btn-save'].hidden, false);
   assert.equal(elements['verif-btn-resubmit'].hidden, true);
   assert.equal(elements['verif-btn-request-revision'].hidden, false);
+  assert.equal(elements['verif-input-file'].disabled, true);
 
   // FINAL record -> NONE of the 3 action buttons visible (only Tutup)
   win.MukesraVerification.openModal({ record: { record_id: 'PSN-1', process_type: 'PENSIUN', record_status: 'FINAL', verifications: { BMNP: { derivedStatus: 'TERVERIFIKASI' } } }, teamCode: 'BMNP' });

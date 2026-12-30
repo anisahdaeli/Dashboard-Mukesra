@@ -4,28 +4,22 @@
   Zero hex literals, zero .innerHTML.
 -->
 <section id="reports-page-root" class="reports-page" aria-label="Laporan dan Analisis" hidden>
-  <div class="ui-card no-print">
-    <div class="ui-card__body reports-header-card">
-      <div>
-        <h3 class="ui-card__title" style="margin: 0 0 0.25rem 0;">Laporan &amp; Analisis</h3>
-        <p id="reports-period-subtitle" class="ui-card__subtitle" style="margin: 0;">
-          Periode: Semua Periode · Satuan KPI: baris pegawai/layanan
-        </p>
-      </div>
-      <div class="reports-export-actions">
-        <button type="button" id="reports-btn-back-dashboard" class="ui-btn ui-btn--outline ui-btn--sm">
-          &larr; Kembali ke Dashboard
-        </button>
-        <button type="button" id="reports-btn-export-csv" class="ui-btn ui-btn--primary ui-btn--sm">
-          Unduh CSV Nominatif (UTF-8)
-        </button>
-        <button type="button" id="reports-btn-export-team-csv" class="ui-btn ui-btn--secondary ui-btn--sm">
-          Unduh CSV Rekap 6 Tim
-        </button>
-        <button type="button" id="reports-btn-print" class="ui-btn ui-btn--outline ui-btn--sm">
-          Cetak / Simpan PDF
-        </button>
-      </div>
+  <div class="reports-header-card no-print">
+    <h3 class="sr-only">Laporan &amp; Analisis</h3>
+    <p id="reports-period-subtitle" class="sr-only">Periode: Semua Periode</p>
+    <div class="reports-export-actions">
+      <button type="button" id="reports-btn-back-dashboard" class="ui-btn ui-btn--outline ui-btn--sm">
+        &larr; Kembali ke Dashboard
+      </button>
+      <button type="button" id="reports-btn-export-csv" class="ui-btn ui-btn--primary ui-btn--sm">
+        Unduh CSV Nominatif (UTF-8)
+      </button>
+      <button type="button" id="reports-btn-export-team-csv" class="ui-btn ui-btn--secondary ui-btn--sm">
+        Unduh CSV Rekap 6 Tim
+      </button>
+      <button type="button" id="reports-btn-print" class="ui-btn ui-btn--outline ui-btn--sm">
+        Cetak / Simpan PDF
+      </button>
     </div>
   </div>
 

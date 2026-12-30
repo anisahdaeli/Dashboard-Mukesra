@@ -20,14 +20,12 @@
       'team-monitoring': { title: 'Pusat Monitoring Kinerja', groupLabel: 'Verifikasi', phaseLabel: 'Fase 10 · Monitoring Tim' },
       pegawai: { title: 'Master Pegawai', groupLabel: 'Data & Import', phaseLabel: 'Fase 5 · Modul 5.1' },
       import: { title: 'Import & Rekonsiliasi', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.1–6.5' },
-      'import-log': { title: 'Riwayat Import Log', groupLabel: 'Data & Import', phaseLabel: 'Fase 6 · Modul 6.5' },
       reports: { title: 'Laporan & Analisis', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 9 · Modul 9.5' },
       periods: { title: 'Periode Rekonsiliasi', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 8 · Modul 8.1–8.4' },
       notifications: { title: 'Notifikasi', groupLabel: 'Utama', phaseLabel: 'Fase 10 · Modul 10.1' },
       'settings-users': { title: 'Manajemen Pengguna', groupLabel: 'Pengaturan', phaseLabel: 'Fase 3 · Modul 3.4' },
       'settings-rbac': { title: 'Hak Akses (RBAC)', groupLabel: 'Pengaturan', phaseLabel: 'Fase 3 · Modul 3.3' },
       'settings-periods': { title: 'Periode Rekonsiliasi', groupLabel: 'Analisis & Histori', phaseLabel: 'Fase 8 · Modul 8.1–8.4' },
-      'settings-status': { title: 'Referensi Status', groupLabel: 'Pengaturan', phaseLabel: 'Fase 2 · Referensi' },
       'settings-audit': { title: 'Audit Log', groupLabel: 'Pengaturan', phaseLabel: 'Fase 10 · Modul 10.2' }
     };
 
@@ -288,16 +286,8 @@
         if (global.MukesraRBAC && typeof global.MukesraRBAC.openUsersView === 'function') {
           global.MukesraRBAC.openUsersView();
         }
-      } else if (target === 'import-log' && Object.prototype.hasOwnProperty.call(state.customRoutes, 'import')) {
-        setHidden_(dashboardWorkspace, true);
-        setHidden_(usersSection, true);
-        setHidden_(entryPanel, true);
-        var importContainer = ensureModuleViewContainer_();
-        setHidden_(importContainer, false);
-        state.customRoutes['import'].render(importContainer, Object.assign({}, params || {}, { tab: 'history' }));
-        if (global.MukesraImport && typeof global.MukesraImport.switchMainTab === 'function') {
-          global.MukesraImport.switchMainTab('history');
-        }
+      } else if (target === 'import-log') {
+        return navigate('import', Object.assign({}, params || {}, { tab: 'history' }), Object.assign({}, opts, { replace: true }));
       } else if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)) {
         setHidden_(dashboardWorkspace, true);
         setHidden_(usersSection, true);

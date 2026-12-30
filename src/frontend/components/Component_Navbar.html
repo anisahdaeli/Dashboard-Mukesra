@@ -6,6 +6,19 @@
             aria-controls="app-sidebar"
             aria-expanded="false"
             aria-label="Buka menu navigasi">&#9776;</button>
+    <div id="navbar-public-brand" class="navbar-public-brand" hidden>
+      <span id="navbar-brand-mark" class="navbar-public-brand__mark">
+        <img id="navbar-brin-logo"
+             class="brin-brand-logo"
+             src="https://upload.wikimedia.org/wikipedia/commons/f/f7/Logo_of_National_Research_and_Innovation_Agency_of_Indonesia.svg"
+             alt="Logo BRIN">
+        <span id="navbar-brin-fallback" class="brin-brand-fallback" aria-hidden="true" hidden>DM</span>
+      </span>
+      <div class="navbar-public-brand__text">
+        <span class="navbar-public-brand__title">DAMUS BRIN</span>
+        <span class="navbar-public-brand__subtitle">Dashboard Mukesra</span>
+      </div>
+    </div>
     <div class="navbar-title-wrap">
       <span id="navbar-breadcrumb" class="navbar-breadcrumb">Utama / Dashboard</span>
       <h2 id="navbar-page-title" class="navbar-page-title">Dashboard Utama</h2>
@@ -121,19 +134,36 @@
       var loginBtn = byId('navbar-login-btn');
       var logoutBtn = byId('navbar-logout-btn');
       var notifBtn = byId('navbar-notif-btn');
+      var publicBrand = byId('navbar-public-brand');
+      var roleEl = byId('navbar-user-role');
+      var nameEl = byId('navbar-user-name');
+      var userWrap = nameEl && nameEl.parentNode ? nameEl.parentNode : null;
+      var setPublicClass_ = function (isPub) {
+        if (!userWrap) return;
+        if (userWrap.classList && typeof userWrap.classList.toggle === 'function') {
+          userWrap.classList.toggle('navbar-user--public', Boolean(isPub));
+        }
+      };
       if (root) {
         root.hidden = !user && !opts.publicMode;
       }
+      if (publicBrand) {
+        publicBrand.hidden = !(!user && opts.publicMode);
+      }
       if (!user) {
         if (opts.publicMode) {
-          setText_('navbar-user-name', 'Mode Pengunjung');
-          setText_('navbar-user-role', 'Monitoring Publik');
+          setText_('navbar-user-name', 'Mode Publik');
+          setText_('navbar-user-role', '');
+          if (roleEl) roleEl.hidden = true;
+          setPublicClass_(true);
           if (loginBtn) loginBtn.hidden = false;
           if (logoutBtn) logoutBtn.hidden = true;
           if (notifBtn) notifBtn.hidden = true;
         } else {
           setText_('navbar-user-name', '-');
           setText_('navbar-user-role', '-');
+          if (roleEl) roleEl.hidden = false;
+          setPublicClass_(false);
           if (loginBtn) loginBtn.hidden = true;
           if (logoutBtn) logoutBtn.hidden = false;
           if (notifBtn) notifBtn.hidden = false;
@@ -143,10 +173,16 @@
       if (loginBtn) loginBtn.hidden = true;
       if (logoutBtn) logoutBtn.hidden = false;
       if (notifBtn) notifBtn.hidden = false;
+      setPublicClass_(false);
+      if (roleEl) roleEl.hidden = false;
       var displayName = user.nama || user.username || '-';
       var roleLabel = role ? (role.roleName || role.roleCode || '') : (user.roleCode || '');
       if (user.teamCode) {
-        roleLabel = roleLabel ? (roleLabel + ' · ' + user.teamCode) : user.teamCode;
+        var normTeam = String(user.teamCode).replace(/_/g, ' ').toLowerCase();
+        var normRole = String(roleLabel || '').replace(/_/g, ' ').toLowerCase();
+        if (normRole.indexOf(normTeam) === -1) {
+          roleLabel = roleLabel ? (roleLabel + ' · ' + user.teamCode) : user.teamCode;
+        }
       }
       setText_('navbar-user-name', displayName);
       setText_('navbar-user-role', roleLabel || '-');
@@ -154,10 +190,20 @@
 
     function setPageMeta(meta) {
       var m = meta || {};
-      var title = m.title || 'Dashboard Utama';
-      var group = m.groupLabel || 'Utama';
+      var title = String(m.title || 'Dashboard Utama').trim();
+      var group = String(m.groupLabel || '').trim();
       setText_('navbar-page-title', title);
-      setText_('navbar-breadcrumb', group + ' / ' + title);
+      var bcEl = byId('navbar-breadcrumb');
+      if (bcEl) {
+        var normTitle = title.toLowerCase();
+        var normGroup = group.toLowerCase();
+        var hideCrumb = !group
+          || normGroup === normTitle
+          || (normGroup === 'utama' && normTitle === 'dashboard utama')
+          || (normGroup === 'monitoring publik' && normTitle === 'dashboard utama');
+        bcEl.textContent = hideCrumb ? '' : group;
+        bcEl.hidden = hideCrumb;
+      }
     }
 
     function syncPeriodBadgeVisibility_() {
@@ -648,6 +694,9 @@
       }
 
       var periodSelect = byId('navbar-period-select');
+      if (global.MukesraBrand && typeof global.MukesraBrand.bindLogoPair === 'function') {
+        global.MukesraBrand.bindLogoPair('navbar-brin-logo', 'navbar-brin-fallback');
+      }
       if (periodSelect) {
         periodSelect.addEventListener('change', function () {
           var selectedId = periodSelect.value;

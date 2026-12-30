@@ -627,24 +627,31 @@ function runDailyReminderDigestOptional(options) {
     createdCount = res ? res.createdCount : 0;
   }
 
-  // Simpan tanggal eksekusi ke CONFIG secara idempotent.
+  // Simpan tanggal eksekusi ke CONFIG secara idempotent dan terlindung lock.
   try {
-    var ts = (typeof getWibTimestamp === 'function') ? getWibTimestamp() : new Date().toISOString();
-    var existing = dbFindById(APP_SHEET_NAMES.CONFIG, MONITOR_DIGEST_CONFIG_KEY_, { useCache: false });
-    if (existing) {
-      dbUpdateRow(APP_SHEET_NAMES.CONFIG, MONITOR_DIGEST_CONFIG_KEY_, {
-        config_value: todayStr,
-        updated_at: ts,
-        updated_by: 'SYSTEM_DIGEST'
-      });
+    var saveDigestConfig_ = function () {
+      var ts = (typeof getWibTimestamp === 'function') ? getWibTimestamp() : new Date().toISOString();
+      var existing = dbFindById(APP_SHEET_NAMES.CONFIG, MONITOR_DIGEST_CONFIG_KEY_, { useCache: false });
+      if (existing) {
+        dbUpdateRow(APP_SHEET_NAMES.CONFIG, MONITOR_DIGEST_CONFIG_KEY_, {
+          config_value: todayStr,
+          updated_at: ts,
+          updated_by: 'SYSTEM_DIGEST'
+        });
+      } else {
+        dbInsertRow(APP_SHEET_NAMES.CONFIG, {
+          config_key: MONITOR_DIGEST_CONFIG_KEY_,
+          config_value: todayStr,
+          description: 'Tanggal eksekusi terakhir rekap pengingat in-app harian (opsional, idempotent).',
+          updated_at: ts,
+          updated_by: 'SYSTEM_DIGEST'
+        });
+      }
+    };
+    if (typeof withDbScriptLock === 'function') {
+      withDbScriptLock(saveDigestConfig_);
     } else {
-      dbInsertRow(APP_SHEET_NAMES.CONFIG, {
-        config_key: MONITOR_DIGEST_CONFIG_KEY_,
-        config_value: todayStr,
-        description: 'Tanggal eksekusi terakhir rekap pengingat in-app harian (opsional, idempotent).',
-        updated_at: ts,
-        updated_by: 'SYSTEM_DIGEST'
-      });
+      saveDigestConfig_();
     }
   } catch (eCfg) {
     // Non-fatal
