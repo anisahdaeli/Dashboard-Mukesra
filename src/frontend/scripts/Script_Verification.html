@@ -464,12 +464,34 @@
       var rec = o.record || {};
       var tc = String(o.teamCode || '').toUpperCase();
       var ver = (rec.verifications && rec.verifications[tc]) || o.verification || {};
+      var recPeriodStatus = '';
+      var recPeriodLockMsg = '';
+      var isPeriodLockedModal = false;
+      if (rec.period_id && global.MukesraPeriod && typeof global.MukesraPeriod.getDataPeriodMutability === 'function') {
+        var mut = global.MukesraPeriod.getDataPeriodMutability(rec.period_id);
+        isPeriodLockedModal = !mut.mutable;
+        recPeriodStatus = mut.status || '';
+        recPeriodLockMsg = mut.message || '';
+      } else {
+        if (rec.period_id && global.MukesraPeriod && typeof global.MukesraPeriod.getPeriodById === 'function') {
+          var foundPeriod = global.MukesraPeriod.getPeriodById(rec.period_id);
+          if (foundPeriod) recPeriodStatus = String(foundPeriod.periodStatus || '').toUpperCase();
+        }
+        if (!recPeriodStatus && global.MukesraNavbar && typeof global.MukesraNavbar.getActivePeriod === 'function') {
+          var navPeriod = global.MukesraNavbar.getActivePeriod();
+          if (navPeriod && (!rec.period_id || navPeriod.periodId === rec.period_id)) {
+            recPeriodStatus = String(navPeriod.periodStatus || '').toUpperCase();
+          }
+        }
+        isPeriodLockedModal = recPeriodStatus === 'DITUTUP' || recPeriodStatus === 'ARSIP' || recPeriodStatus === 'DRAFT';
+      }
+
       state.activeRecord = rec;
       state.activeTeamCode = tc;
       state.activeVer = ver;
       state.onSaved = typeof o.onSaved === 'function' ? o.onSaved : null;
-      state.canEdit = canCurrentRoleEditTeam_(tc, rec.record_status);
-      var canRev = canRequestRevision_(tc, rec.record_status);
+      state.canEdit = isPeriodLockedModal ? false : canCurrentRoleEditTeam_(tc, rec.record_status);
+      var canRev = isPeriodLockedModal ? false : canRequestRevision_(tc, rec.record_status);
 
       var tMeta = TEAM_DOCS[tc] || { label: tc, doc: tc };
       var titleEl = byId('verif-modal-title');
@@ -484,7 +506,11 @@
       var lockBar = byId('verif-modal-lock-bar');
       if (lockBar) {
         lockBar.hidden = state.canEdit || canRev;
-        if (String(rec.record_status || '').toUpperCase() === 'FINAL') {
+        if (isPeriodLockedModal) {
+          lockBar.hidden = false;
+          lockBar.textContent = recPeriodLockMsg
+            || ('Periode ' + (rec.period_id || '') + ' berstatus ' + recPeriodStatus + ' (Terkunci / Read-only). Perubahan dan unggah dokumen ditolak.');
+        } else if (String(rec.record_status || '').toUpperCase() === 'FINAL') {
           lockBar.hidden = false;
           lockBar.textContent = 'Data ini berstatus FINAL / Terkunci. Hubungi Admin/Super Admin untuk membuka kunci.';
         } else if (!state.canEdit && !canRev) {

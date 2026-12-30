@@ -384,7 +384,7 @@ var DB_SCHEMA_DEFINITIONS_ = Object.freeze({
       defineDbColumn_('month', DB_COLUMN_TYPES.INTEGER, { required: true }),
       defineDbColumn_('quarter', DB_COLUMN_TYPES.STRING, { required: true }),
       defineDbColumn_('semester', DB_COLUMN_TYPES.STRING, { required: true }),
-      defineDbColumn_('label', DB_COLUMN_TYPES.STRING, { required: true }),
+      defineDbColumn_('label', DB_COLUMN_TYPES.TEXT, { required: true }),
       defineDbColumn_('period_status', DB_COLUMN_TYPES.STRING, { required: true, defaultValue: 'DRAFT' }),
       defineDbColumn_('activated_at', DB_COLUMN_TYPES.TIMESTAMP),
       defineDbColumn_('activated_by', DB_COLUMN_TYPES.STRING),

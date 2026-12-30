@@ -1,0 +1,366 @@
+<section id="page-period-section" class="ui-card" aria-labelledby="period-page-heading" hidden>
+  <div class="ui-card__header">
+    <div>
+      <h3 id="period-page-heading" class="ui-card__title">Periode Rekonsiliasi</h3>
+      <p class="ui-card__subtitle">Deteksi otomatis seluruh bulan TMT dari data pegawai. Pilih jendela kerja aktif, tinjau riwayat rekonsiliasi &amp; snapshot, atau analisis lintas periode.</p>
+    </div>
+    <div class="ui-table-actions">
+      <button type="button" id="period-btn-refresh" class="ui-btn ui-btn--outline ui-btn--sm">Muat Ulang Data</button>
+      <button type="button" id="period-btn-back-dashboard" class="ui-btn ui-btn--outline ui-btn--sm">&larr; Kembali ke Dashboard</button>
+    </div>
+  </div>
+
+  <div class="ui-card__body">
+    <div class="period-tabs" role="tablist" aria-label="Menu Periode Rekonsiliasi">
+      <button type="button" id="period-tab-active" class="period-tab period-tab--active" role="tab" aria-selected="true" data-period-tab="active">Periode Aktif</button>
+      <button type="button" id="period-tab-history" class="period-tab" role="tab" aria-selected="false" data-period-tab="history">Riwayat Rekonsiliasi</button>
+      <button type="button" id="period-tab-analytics" class="period-tab" role="tab" aria-selected="false" data-period-tab="analytics">Analisis Lintas Periode</button>
+    </div>
+
+    <!-- TAB 1: PERIODE AKTIF (Deteksi Otomatis & Kontrol Jendela Kerja) -->
+    <div id="period-panel-active" role="tabpanel">
+      <div id="period-repair-banner" class="ui-banner ui-banner--warning period-sync-banner" hidden>
+        <span id="period-repair-banner-text">Ditemukan label periode terkonversi tanggal di spreadsheet.</span>
+        <button type="button" id="period-btn-repair-labels" class="ui-btn ui-btn--secondary ui-btn--sm">Perbaiki Format Label</button>
+      </div>
+
+      <div id="period-active-summary-card" class="ui-card period-active-card">
+        <div class="ui-card__body">
+          <div class="period-active-card__meta">
+            <span id="period-active-status-badge" class="status-badge status-badge--belum-diverifikasi">Belum Ada Periode Aktif</span>
+            <span id="period-active-scope-badge" class="status-badge status-badge--dalam-proses" hidden>-</span>
+            <span id="period-active-range-text" class="period-inline-meta"></span>
+          </div>
+          <h4 id="period-active-title" class="period-active-card__title">Belum Ada Periode Kerja Aktif</h4>
+          <p id="period-active-subtitle" class="ui-card__subtitle" style="margin-bottom: var(--space-3);">Pilih jendela kerja dari hasil deteksi otomatis di bawah untuk mulai membuka akses rekonsiliasi 6 tim.</p>
+
+          <div class="period-kpi-grid">
+            <div class="period-metric-card">
+              <div class="period-metric-card__label">Pensiun</div>
+              <div id="period-active-cnt-pensiun" class="period-metric-card__value">0</div>
+            </div>
+            <div class="period-metric-card">
+              <div class="period-metric-card__label">Mutasi</div>
+              <div id="period-active-cnt-mutasi" class="period-metric-card__value">0</div>
+            </div>
+            <div class="period-metric-card">
+              <div class="period-metric-card__label">Kenaikan Pangkat (KP)</div>
+              <div id="period-active-cnt-kp" class="period-metric-card__value">0</div>
+            </div>
+            <div class="period-metric-card">
+              <div class="period-metric-card__label">Total Data Tercakup</div>
+              <div id="period-active-cnt-total" class="period-metric-card__value">0</div>
+            </div>
+          </div>
+
+          <div id="period-active-actions" class="ui-table-actions">
+            <button type="button" id="period-active-btn-edit" class="ui-btn ui-btn--outline ui-btn--sm" hidden>Edit Rentang</button>
+            <button type="button" id="period-active-btn-close" class="ui-btn ui-btn--secondary ui-btn--sm" hidden>Tutup &amp; Simpan Snapshot</button>
+            <button type="button" id="period-active-btn-reopen" class="ui-btn ui-btn--outline ui-btn--sm" hidden>Buka Kunci</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="period-quick-readonly-notice" class="ui-banner ui-banner--info" hidden>
+        Hanya Super Admin, Admin, dan Koordinator Tim Mukesra yang dapat mengubah jendela Periode Kerja Aktif. Anda dapat melihat status periode dan analisis lintas periode.
+      </div>
+
+      <div id="period-quick-activate-panel" class="ui-card period-quick-panel" hidden>
+        <div class="ui-card__header">
+          <div>
+            <h4 class="ui-card__title">Pilih &amp; Aktifkan Jendela Kerja (Deteksi Otomatis)</h4>
+            <p class="ui-card__subtitle">Tidak perlu membuat periode manual. Seluruh bulan TMT dari data Master &amp; hasil Import Excel/CSV otomatis tersedia di bawah ini.</p>
+          </div>
+        </div>
+        <div class="ui-card__body ui-form">
+          <div class="ui-form-grid">
+            <div class="ui-field">
+              <label for="period-quick-scope" class="ui-label">Jenis Rentang</label>
+              <select id="period-quick-scope" class="ui-select">
+                <option value="MONTH">Bulanan</option>
+                <option value="QUARTER">Triwulan (T1–T4)</option>
+                <option value="SEMESTER">Semester (S1–S2)</option>
+                <option value="YEAR">Tahunan</option>
+                <option value="ALL">Semua Periode</option>
+                <option value="CUSTOM">Rentang Kustom (Dari – Sampai)</option>
+              </select>
+            </div>
+            <div class="ui-field" id="period-quick-option-wrap">
+              <label for="period-quick-option" class="ui-label">Pilih Periode Terdeteksi</label>
+              <select id="period-quick-option" class="ui-select"></select>
+            </div>
+            <div class="ui-field" id="period-quick-custom-start-wrap" hidden>
+              <label for="period-quick-custom-start" class="ui-label">Dari Bulan / Tahun</label>
+              <select id="period-quick-custom-start" class="ui-select"></select>
+            </div>
+            <div class="ui-field" id="period-quick-custom-end-wrap" hidden>
+              <label for="period-quick-custom-end" class="ui-label">Sampai Bulan / Tahun</label>
+              <select id="period-quick-custom-end" class="ui-select"></select>
+            </div>
+            <div class="ui-field">
+              <label for="period-quick-notes" class="ui-label">Catatan (Opsional)</label>
+              <input id="period-quick-notes" type="text" class="ui-input" maxlength="500" placeholder="Keterangan jendela kerja...">
+            </div>
+          </div>
+          <div id="period-quick-preview" class="period-hierarchy-hint" style="margin-top: var(--space-3);">Memindai bulan TMT dari database...</div>
+          <div id="period-quick-error" class="ui-banner ui-banner--danger" role="alert" style="margin-top: var(--space-3);" hidden></div>
+          <div class="ui-card__footer ui-table-actions" style="margin-top: var(--space-3);">
+            <button type="button" id="period-btn-quick-activate" class="ui-btn ui-btn--primary ui-btn--sm">Aktifkan</button>
+            <button type="button" id="period-btn-quick-edit-active" class="ui-btn ui-btn--outline ui-btn--sm" hidden>Edit Rentang Aktif</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="period-edit-panel" class="ui-card period-edit-panel" hidden>
+        <div class="ui-card__header">
+          <div>
+            <h4 id="period-edit-title" class="ui-card__title">Edit Rentang Periode Kerja</h4>
+            <p class="ui-card__subtitle">Mengubah rentang periode kerja tidak menghapus maupun menimpa data pegawai bulan TMT.</p>
+          </div>
+          <button type="button" id="period-edit-cancel-top" class="ui-btn ui-btn--outline ui-btn--sm">Tutup</button>
+        </div>
+        <form id="period-edit-form" class="ui-card__body ui-form" novalidate>
+          <div class="ui-form-grid">
+            <div class="ui-field">
+              <label for="period-edit-id" class="ui-label">ID Periode</label>
+              <input id="period-edit-id" type="text" class="ui-input font-mono" readonly>
+            </div>
+            <div class="ui-field">
+              <label for="period-edit-scope" class="ui-label">Tipe Rentang</label>
+              <select id="period-edit-scope" class="ui-select">
+                <option value="MONTH">Bulanan (1 Bulan)</option>
+                <option value="QUARTER">Triwulan (3 Bulan)</option>
+                <option value="SEMESTER">Semester (6 Bulan)</option>
+                <option value="YEAR">Tahunan (12 Bulan)</option>
+                <option value="ALL">Semua Periode</option>
+                <option value="CUSTOM">Rentang Kustom (Lintas Tahun)</option>
+              </select>
+            </div>
+            <div class="ui-field" id="period-edit-year-wrap">
+              <label for="period-edit-year" class="ui-label">Tahun</label>
+              <input id="period-edit-year" type="number" class="ui-input" min="2020" max="2100">
+            </div>
+            <div class="ui-field" id="period-edit-month-wrap">
+              <label for="period-edit-month" class="ui-label">Bulan</label>
+              <select id="period-edit-month" class="ui-select">
+                <option value="1">Januari (01)</option>
+                <option value="2">Februari (02)</option>
+                <option value="3">Maret (03)</option>
+                <option value="4">April (04)</option>
+                <option value="5">Mei (05)</option>
+                <option value="6">Juni (06)</option>
+                <option value="7">Juli (07)</option>
+                <option value="8">Agustus (08)</option>
+                <option value="9">September (09)</option>
+                <option value="10">Oktober (10)</option>
+                <option value="11">November (11)</option>
+                <option value="12">Desember (12)</option>
+              </select>
+            </div>
+            <div class="ui-field" id="period-edit-quarter-wrap" hidden>
+              <label for="period-edit-quarter" class="ui-label">Triwulan</label>
+              <select id="period-edit-quarter" class="ui-select">
+                <option value="Q1">Triwulan 1 (Jan – Mar)</option>
+                <option value="Q2">Triwulan 2 (Apr – Jun)</option>
+                <option value="Q3">Triwulan 3 (Jul – Sep)</option>
+                <option value="Q4">Triwulan 4 (Okt – Des)</option>
+              </select>
+            </div>
+            <div class="ui-field" id="period-edit-semester-wrap" hidden>
+              <label for="period-edit-semester" class="ui-label">Semester</label>
+              <select id="period-edit-semester" class="ui-select">
+                <option value="S1">Semester 1 (Jan – Jun)</option>
+                <option value="S2">Semester 2 (Jul – Des)</option>
+              </select>
+            </div>
+            <div class="ui-field" id="period-edit-custom-start-wrap" hidden>
+              <label for="period-edit-custom-start" class="ui-label">Dari Bulan / Tahun</label>
+              <select id="period-edit-custom-start" class="ui-select"></select>
+            </div>
+            <div class="ui-field" id="period-edit-custom-end-wrap" hidden>
+              <label for="period-edit-custom-end" class="ui-label">Sampai Bulan / Tahun</label>
+              <select id="period-edit-custom-end" class="ui-select"></select>
+            </div>
+            <div class="ui-field">
+              <span class="ui-label">Pratinjau Cakupan TMT</span>
+              <div id="period-edit-preview" class="period-hierarchy-hint"></div>
+            </div>
+            <div class="ui-field">
+              <label for="period-edit-notes" class="ui-label">Catatan (Opsional)</label>
+              <input id="period-edit-notes" type="text" class="ui-input" maxlength="500" placeholder="Alasan/keterangan perubahan...">
+            </div>
+          </div>
+          <div id="period-edit-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+          <div class="ui-card__footer ui-table-actions">
+            <button type="submit" id="period-edit-submit" class="ui-btn ui-btn--primary ui-btn--sm">Simpan Perubahan</button>
+            <button type="button" id="period-edit-cancel" class="ui-btn ui-btn--outline ui-btn--sm">Batal</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- TAB 2: RIWAYAT REKONSILIASI (Log Periode, Snapshot, Hapus Aman, & Carry Forward) -->
+    <div id="period-panel-history" role="tabpanel" hidden>
+      <form id="period-manage-filter-form" class="ui-table-toolbar" novalidate>
+        <div class="ui-field ui-table-toolbar__search">
+          <label for="period-manage-search" class="ui-label">Cari Periode</label>
+          <input id="period-manage-search" type="search" class="ui-input" placeholder="Cari periode, ID, aktor, atau catatan...">
+        </div>
+        <div class="ui-field ui-table-toolbar__filter">
+          <label for="period-manage-filter-year" class="ui-label">Tahun</label>
+          <select id="period-manage-filter-year" class="ui-select">
+            <option value="">Semua Tahun</option>
+          </select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter">
+          <label for="period-manage-filter-status" class="ui-label">Status</label>
+          <select id="period-manage-filter-status" class="ui-select">
+            <option value="">Semua Status</option>
+            <option value="DRAFT">Draft</option>
+            <option value="AKTIF">Aktif</option>
+            <option value="DITUTUP">Terkunci / Ditutup</option>
+            <option value="ARSIP">Arsip / Read-only</option>
+            <option value="DIBUKA_KEMBALI">Dibuka Kembali</option>
+          </select>
+        </div>
+        <div class="period-toolbar-actions">
+          <button type="submit" id="period-manage-apply-btn" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+          <button type="button" id="period-manage-clear-btn" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Bersihkan Filter</button>
+        </div>
+      </form>
+
+      <div id="period-manage-state" hidden></div>
+      <div class="period-matrix-wrap">
+        <table id="period-list-table" class="period-matrix-table">
+          <thead>
+            <tr>
+              <th scope="col">Periode / Rentang</th>
+              <th scope="col">Status</th>
+              <th scope="col">Jumlah Data (P / M / KP)</th>
+              <th scope="col">Snapshot</th>
+              <th scope="col">Diubah Oleh</th>
+              <th scope="col">Waktu</th>
+              <th scope="col">Alasan / Catatan</th>
+              <th scope="col">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="period-list-body"></tbody>
+        </table>
+      </div>
+      <div id="period-manage-pagination" class="period-manage-pagination">
+        <span id="period-manage-page-info">Menampilkan 0 periode</span>
+        <div class="ui-table-actions">
+          <button type="button" id="period-manage-page-prev" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Sebelumnya</button>
+          <button type="button" id="period-manage-page-next" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Berikutnya</button>
+        </div>
+      </div>
+
+      <div id="period-snapshots-panel" class="ui-card period-snapshot-panel" hidden>
+        <div class="ui-card__header">
+          <div>
+            <h4 id="period-snapshots-title" class="ui-card__title">Riwayat Snapshot Periode</h4>
+            <p class="ui-card__subtitle">Rekaman kondisi akhir periode yang disimpan saat penutupan &amp; penguncian.</p>
+          </div>
+          <button type="button" id="period-snapshots-close-btn" class="ui-btn ui-btn--outline ui-btn--sm">Tutup</button>
+        </div>
+        <div id="period-snapshots-body" class="ui-card__body"></div>
+      </div>
+
+      <details id="period-audit-details" class="period-audit-details">
+        <summary class="period-audit-details__summary">
+          <span>Log Audit Aktivitas Periode (CREATE / EDIT / ACTIVATE / LOCK / REOPEN / DELETE)</span>
+          <button type="button" id="period-audit-refresh-btn" class="ui-btn ui-btn--outline ui-btn--sm">Muat Log</button>
+        </summary>
+        <div class="period-audit-details__body">
+          <div id="period-audit-mount" class="period-matrix-wrap"></div>
+        </div>
+      </details>
+
+      <details id="period-cf-details" class="period-audit-details" hidden>
+        <summary class="period-audit-details__summary">
+          <span>Carry Forward Data Antar Bulan TMT (Opsional · Admin / Koordinator)</span>
+        </summary>
+        <div class="period-audit-details__body">
+          <div class="ui-banner ui-banner--info" style="margin-bottom: var(--space-3);">
+            Carry forward menyalin data pegawai beserta status verifikasi terakhir dari periode sumber ke periode tujuan secara aman dan idempoten. Data pada periode sumber tidak pernah diubah atau dihapus.
+          </div>
+          <form id="period-cf-form" class="ui-form" novalidate>
+            <div class="ui-form-grid">
+              <div class="ui-field">
+                <label for="period-cf-source" class="ui-label">Periode Sumber<span class="ui-label__required">*</span></label>
+                <select id="period-cf-source" class="ui-select" required></select>
+              </div>
+              <div class="ui-field">
+                <label for="period-cf-target" class="ui-label">Periode Tujuan<span class="ui-label__required">*</span></label>
+                <select id="period-cf-target" class="ui-select" required></select>
+              </div>
+            </div>
+            <div class="period-checkbox-row">
+              <span class="ui-label" style="margin:0;">Layanan:</span>
+              <label class="period-checkbox-label"><input type="checkbox" id="period-cf-proc-pensiun" value="PENSIUN" checked><span>Pensiun</span></label>
+              <label class="period-checkbox-label"><input type="checkbox" id="period-cf-proc-mutasi" value="MUTASI" checked><span>Mutasi</span></label>
+              <label class="period-checkbox-label"><input type="checkbox" id="period-cf-proc-kp" value="KP" checked><span>KP</span></label>
+              <label class="period-checkbox-label"><input type="checkbox" id="period-cf-skip-final" checked><span>Kecualikan record Final / Terkunci (Disarankan)</span></label>
+            </div>
+            <div id="period-cf-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
+            <div class="ui-table-actions">
+              <button type="button" id="period-cf-preview-btn" class="ui-btn ui-btn--secondary ui-btn--sm">Pratinjau Carry Forward</button>
+              <button type="button" id="period-cf-execute-btn" class="ui-btn ui-btn--primary ui-btn--sm" disabled>Jalankan Carry Forward</button>
+            </div>
+          </form>
+          <div id="period-cf-preview" style="margin-top: var(--space-4);"></div>
+        </div>
+      </details>
+    </div>
+
+    <!-- TAB 3: ANALISIS LINTAS PERIODE -->
+    <div id="period-panel-analytics" role="tabpanel" hidden>
+      <form id="period-analytics-filter-form" class="ui-table-toolbar" novalidate>
+        <div class="ui-field ui-table-toolbar__filter">
+          <label for="period-analytics-range-type" class="ui-label">Rentang Hierarki</label>
+          <select id="period-analytics-range-type" class="ui-select">
+            <option value="ALL">Semua Periode</option>
+            <option value="MONTH">Bulanan</option>
+            <option value="QUARTER">Triwulan (T1–T4)</option>
+            <option value="SEMESTER">Semester (S1–S2)</option>
+            <option value="YEAR">Tahunan</option>
+            <option value="CUSTOM">Rentang Kustom (Dari – Sampai)</option>
+          </select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter" id="period-analytics-year-wrap">
+          <label for="period-analytics-year" class="ui-label">Tahun</label>
+          <select id="period-analytics-year" class="ui-select">
+            <option value="">Semua Tahun</option>
+          </select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter period-analytics-value-wrap" id="period-analytics-value-wrap" hidden>
+          <label for="period-analytics-value" class="ui-label">Pilih Periode</label>
+          <select id="period-analytics-value" class="ui-select"></select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter" id="period-analytics-custom-start-wrap" hidden>
+          <label for="period-analytics-custom-start" class="ui-label">Dari Bulan / Tahun</label>
+          <select id="period-analytics-custom-start" class="ui-select"></select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter" id="period-analytics-custom-end-wrap" hidden>
+          <label for="period-analytics-custom-end" class="ui-label">Sampai Bulan / Tahun</label>
+          <select id="period-analytics-custom-end" class="ui-select"></select>
+        </div>
+        <div class="ui-field ui-table-toolbar__filter">
+          <label for="period-analytics-process" class="ui-label">Layanan</label>
+          <select id="period-analytics-process" class="ui-select">
+            <option value="ALL">Semua Layanan</option>
+            <option value="PENSIUN">Pensiun</option>
+            <option value="MUTASI">Mutasi</option>
+            <option value="KP">Kenaikan Pangkat (KP)</option>
+          </select>
+        </div>
+        <div class="period-toolbar-actions">
+          <button type="submit" id="period-analytics-apply-btn" class="ui-btn ui-btn--primary ui-btn--sm">Terapkan</button>
+          <button type="button" id="period-analytics-clear-btn" class="ui-btn ui-btn--outline ui-btn--sm" disabled>Bersihkan Filter</button>
+        </div>
+      </form>
+      <div id="period-analytics-state" hidden></div>
+      <div id="period-analytics-mount"></div>
+    </div>
+  </div>
+</section>

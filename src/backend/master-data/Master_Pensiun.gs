@@ -568,9 +568,18 @@ function getProcessRecordDetailCommon_(sheetName, processType, recordId, session
   }
   var documents = dbFindByField(APP_SHEET_NAMES.DOCUMENT_RECORDS, 'record_id', cleanId, { useCache: false });
   var period = row.period_id ? dbFindById(APP_SHEET_NAMES.PERIODS, row.period_id, { useCache: false }) : null;
+  var effectivePeriodStatus = period ? period.period_status : '';
+  if (typeof evaluateDataPeriodMutability_ === 'function' && row.period_id) {
+    var mutCheck = evaluateDataPeriodMutability_(row.period_id, {});
+    if (!mutCheck.allowed && !effectivePeriodStatus) {
+      effectivePeriodStatus = APP_PERIOD_STATUS.DITUTUP;
+    } else if (!mutCheck.allowed && APP_MUTABLE_PERIOD_STATUSES.indexOf(String(effectivePeriodStatus).toUpperCase()) !== -1) {
+      effectivePeriodStatus = APP_PERIOD_STATUS.DITUTUP;
+    }
+  }
   var editPermissions = (typeof getRecordEditPermissionsMetadata === 'function')
     ? getRecordEditPermissionsMetadata(session, {
-      periodStatus: period ? period.period_status : '',
+      periodStatus: effectivePeriodStatus,
       recordStatus: row.record_status
     })
     : {};
@@ -642,9 +651,17 @@ function slimProcessListItem_(joinedRow) {
  * Menghitung ringkasan KPI lintas 3 proses (memanfaatkan Tier-1/Tier-2 cache; 0 read duplikat).
  * @return {Object}
  */
-function computeDashboardKpiSummary_() {
+function computeDashboardKpiSummary_(periodId) {
+  var pFilter = sanitizeOptionalString_(periodId, 30);
+  var pFilterSet = pFilter
+    ? (typeof resolveFilterDataPeriodIdSet_ === 'function'
+      ? resolveFilterDataPeriodIdSet_(pFilter, true)
+      : (function () { var s = {}; s[pFilter] = true; return s; })())
+    : null;
   var nonVoid_ = function (r) {
-    return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
+    if (String(r.record_status || '').toUpperCase() === APP_RECORD_STATUS.VOID) return false;
+    if (pFilterSet && !pFilterSet[String(r.period_id || '')]) return false;
+    return true;
   };
   var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: true }).filter(nonVoid_);
   var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: true }).filter(nonVoid_);
@@ -710,9 +727,14 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
     return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
   });
 
-  var periodFilter = sanitizeOptionalString_(readPayloadField_(p, 'periodId', 'period_id') || readPayloadField_(f, 'periodId', 'period_id'), 20);
+  var periodFilter = sanitizeOptionalString_(readPayloadField_(p, 'periodId', 'period_id') || readPayloadField_(f, 'periodId', 'period_id'), 30);
   if (periodFilter) {
-    rawRows = rawRows.filter(function (r) { return String(r.period_id || '') === periodFilter; });
+    var periodFilterSet = (typeof resolveFilterDataPeriodIdSet_ === 'function')
+      ? resolveFilterDataPeriodIdSet_(periodFilter, useCache)
+      : (function () { var s = {}; s[periodFilter] = true; return s; })();
+    if (periodFilterSet) {
+      rawRows = rawRows.filter(function (r) { return Boolean(periodFilterSet[String(r.period_id || '')]); });
+    }
   }
 
   var recStatusFilter = sanitizeOptionalString_(readPayloadField_(f, 'recordStatus', 'record_status'), 30).toUpperCase();
@@ -843,7 +865,7 @@ function handleGetPensiunList_(context) {
   );
   var data = { items: result.items };
   if (payload.includeKpi === true) {
-    data.kpi = computeDashboardKpiSummary_();
+    data.kpi = computeDashboardKpiSummary_(readPayloadField_(payload, 'periodId', 'period_id'));
   }
   return createApiSuccessResponse(
     data,
@@ -1195,12 +1217,25 @@ function handleGetPublicMonitoringDashboard_(context) {
     }
   }
 
+  var pubPeriodFilter = sanitizeOptionalString_(safePayload.periodId, 30);
+  var pubPeriodSet = pubPeriodFilter
+    ? (typeof resolveFilterDataPeriodIdSet_ === 'function'
+      ? resolveFilterDataPeriodIdSet_(pubPeriodFilter, true)
+      : (function () { var s = {}; s[pubPeriodFilter] = true; return s; })())
+    : null;
   var nonVoidFilter_ = function (r) {
     return String(r.record_status || '').toUpperCase() !== APP_RECORD_STATUS.VOID;
   };
   var pensiunRows = dbFindAll(APP_SHEET_NAMES.MASTER_PENSIUN, { useCache: true }).filter(nonVoidFilter_);
   var mutasiRows = dbFindAll(APP_SHEET_NAMES.MASTER_MUTASI, { useCache: true }).filter(nonVoidFilter_);
   var kpRows = dbFindAll(APP_SHEET_NAMES.MASTER_KP, { useCache: true }).filter(nonVoidFilter_);
+
+  var kpiPeriodMatch_ = function (r) {
+    return !pubPeriodSet || Boolean(pubPeriodSet[String(r.period_id || '')]);
+  };
+  var kpiPensiunRows = pensiunRows.filter(kpiPeriodMatch_);
+  var kpiMutasiRows = mutasiRows.filter(kpiPeriodMatch_);
+  var kpiKpRows = kpRows.filter(kpiPeriodMatch_);
 
   var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: true });
   var verByRec = {};
@@ -1212,10 +1247,10 @@ function handleGetPublicMonitoringDashboard_(context) {
   }
 
   var kpi = {
-    totalPensiun: pensiunRows.length,
-    totalMutasi: mutasiRows.length,
-    totalKp: kpRows.length,
-    totalAll: pensiunRows.length + mutasiRows.length + kpRows.length,
+    totalPensiun: kpiPensiunRows.length,
+    totalMutasi: kpiMutasiRows.length,
+    totalKp: kpiKpRows.length,
+    totalAll: kpiPensiunRows.length + kpiMutasiRows.length + kpiKpRows.length,
     terverifikasi: 0,
     tidakBerlaku: 0,
     dalamProses: 0,
@@ -1232,9 +1267,9 @@ function handleGetPublicMonitoringDashboard_(context) {
       else kpi.belumDiverifikasi += 1;
     }
   };
-  countKpiForRows_(pensiunRows);
-  countKpiForRows_(mutasiRows);
-  countKpiForRows_(kpRows);
+  countKpiForRows_(kpiPensiunRows);
+  countKpiForRows_(kpiMutasiRows);
+  countKpiForRows_(kpiKpRows);
 
   // Gunakan kembali rows & verByRec yang sudah dimuat (menghilangkan baca ulang duplikat!).
   var rowsByType = {};
@@ -1270,20 +1305,45 @@ function handleGetPublicMonitoringDashboard_(context) {
   });
 
   var activePeriod = null;
+  var availablePeriods = [];
   try {
-    var periods = dbFindAll(APP_SHEET_NAMES.PERIODS, { useCache: true });
-    for (var pi = 0; pi < periods.length; pi++) {
-      if (String(periods[pi].period_status || '').toUpperCase() === APP_PERIOD_STATUS.AKTIF) {
-        activePeriod = {
-          periodId: String(periods[pi].period_id || ''),
-          label: String(periods[pi].label || periods[pi].period_id || ''),
-          periodStatus: String(periods[pi].period_status || '')
+    if (typeof listCompactPeriodSummaries_ === 'function') {
+      availablePeriods = listCompactPeriodSummaries_(true);
+      for (var pi = 0; pi < availablePeriods.length; pi++) {
+        if (String(availablePeriods[pi].periodStatus || '').toUpperCase() === APP_PERIOD_STATUS.AKTIF) {
+          activePeriod = availablePeriods[pi];
+          break;
+        }
+      }
+    } else {
+      var periods = dbFindAll(APP_SHEET_NAMES.PERIODS, { useCache: true });
+      availablePeriods = periods.slice().sort(function (a, b) {
+        return String(b.period_id || '').localeCompare(String(a.period_id || ''));
+      }).map(function (pr) {
+        return {
+          periodId: String(pr.period_id || ''),
+          year: Number(pr.year) || 0,
+          month: Number(pr.month) || 0,
+          quarter: String(pr.quarter || ''),
+          semester: String(pr.semester || ''),
+          label: String(pr.label || pr.period_id || ''),
+          periodStatus: String(pr.period_status || '')
         };
-        break;
+      });
+      for (var pj = 0; pj < periods.length; pj++) {
+        if (String(periods[pj].period_status || '').toUpperCase() === APP_PERIOD_STATUS.AKTIF) {
+          activePeriod = {
+            periodId: String(periods[pj].period_id || ''),
+            label: String(periods[pj].label || periods[pj].period_id || ''),
+            periodStatus: String(periods[pj].period_status || '')
+          };
+          break;
+        }
       }
     }
   } catch (e) {
     activePeriod = null;
+    availablePeriods = [];
   }
 
   var responseData = {
@@ -1291,6 +1351,8 @@ function handleGetPublicMonitoringDashboard_(context) {
     nameMasked: maskName,
     processType: procType,
     activePeriod: activePeriod,
+    availablePeriods: availablePeriods,
+    selectedPeriodId: pubPeriodFilter || '',
     kpi: kpi,
     items: sanitizedItems
   };

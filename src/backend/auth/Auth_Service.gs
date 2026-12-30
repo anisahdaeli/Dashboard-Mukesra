@@ -182,6 +182,21 @@ function findActivePeriodSummary_() {
   if (!period) {
     return null;
   }
+  if (typeof formatPeriodDto_ === 'function') {
+    var dto = formatPeriodDto_(period);
+    return {
+      periodId: dto.periodId,
+      scopeType: dto.scopeType,
+      scopeLabel: dto.scopeLabel,
+      year: dto.year,
+      startMonth: dto.startMonth,
+      endMonth: dto.endMonth,
+      coveredPeriodIds: dto.coveredPeriodIds,
+      coveredRangeLabel: dto.coveredRangeLabel,
+      label: dto.label,
+      periodStatus: dto.periodStatus
+    };
+  }
   return {
     periodId: period.period_id,
     label: period.label,

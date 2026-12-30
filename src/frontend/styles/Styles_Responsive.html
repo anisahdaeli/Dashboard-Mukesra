@@ -269,6 +269,22 @@
     }
   }
 
+  /* Breakpoint Tablet kecil (<= 900px): izinkan navbar wrap rapi tanpa memotong tombol aksi */
+  @media (max-width: 900px) {
+    .navbar-root {
+      flex-wrap: wrap;
+    }
+
+    .navbar-center {
+      order: 3;
+      width: 100%;
+    }
+
+    .navbar-period-select {
+      max-width: 100%;
+    }
+  }
+
   /* Breakpoint Mobile (<= 767px) */
   @media (max-width: 767px) {
     .navbar-root {

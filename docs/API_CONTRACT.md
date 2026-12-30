@@ -230,3 +230,34 @@ Frontend memanggil backend melalui wrapper `Script_API.html` (`google.script.run
 
 - **Filter `Status Berkas Tim` + `Cakupan Tim`** (pada `getPensiunList`/`getMutasiList`/`getKPList`): `team_status` membaca `derivedStatus` aktual tiap tim; `team_scope`: `ANY` (default, ≥ 1 tim), `ALL` (seluruh 6 tim), atau `SELECTED` (logika **`AND`** pada `team_codes[]`; bila kosong otomatis fallback aman ke `ANY`).
 - **Keamanan Mode Publik**: `getPublicMonitoringDashboard` bebas `NIP`, `No. HP`, `documentUrl`, `activeDocumentId`, `drive_file_id`, pointer dokumen latar belakang, `notes`, dan seluruh aksi tulis.
+
+---
+
+## Pembaruan Kontrak API Fase 8 — Period & History (`COMPLETED`, 2026-12-30)
+
+| Action | Input Utama | Output `data` | Role Diizinkan |
+| --- | --- | --- | --- |
+| `getPeriodList` | `{ year?, status?, includeCounts?, forceRefresh? }` | `{ items[], activePeriod, detectedOptions: { months[], quarters[], semesters[], years[], allSummary }, unregisteredPeriodIds[], corruptedLabelCount, corruptedPeriodIds[], total }` *(tiap item mencakup `scopeType`, `scopeLabel`, `endYear`, `startMonth`, `endMonth`, `coveredPeriodIds[]`, `coveredRangeLabel`, `coversAllDataPeriods`, `hasSnapshot`, `hasVerificationActivity`, `canDeleteSafely`)* | Semua terautentikasi |
+| `activateWorkPeriod` | `{ scopeType: 'MONTH\|QUARTER\|SEMESTER\|YEAR\|ALL\|CUSTOM', year?, month?, quarter?, semester?, startYear?, startMonth?, endYear?, endMonth?, startPeriodId?, endPeriodId?, notes? }` | `{ period, deactivatedPeriodIds[] }` *(auto-upsert & aktifkan 1-klik dari hasil deteksi otomatis tanpa wajib `createPeriod`; menurunkan periode aktif lama ke `DRAFT`; catat `AUDIT_LOG` `CREATE_AND_ACTIVATE_PERIOD`/`ACTIVATE_PERIOD`; tolak periode `DITUTUP`/`ARSIP`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `createPeriod` | `{ scopeType?: 'MONTH\|QUARTER\|SEMESTER\|YEAR\|ALL\|CUSTOM', year?, month?, quarter?, semester?, startYear?, startMonth?, endYear?, endMonth?, startPeriodId?, endPeriodId?, notes?, activateNow? }` | `{ period, deactivatedPeriodIds[], overlappingPeriodIds[] }` *(tolak duplikasi rentang persis termasuk `endYear`; simpan `PERIOD_SCOPE::{periodId}` di `CONFIG`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `updatePeriod` | `{ periodId, scopeType?, year?, month?, quarter?, semester?, startYear?, startMonth?, endYear?, endMonth?, startPeriodId?, endPeriodId?, notes?, expectedVersion? }` | `{ period, overlappingPeriodIds[] }` *(ubah rentang wadah Periode Kerja termasuk lintas tahun tanpa menyentuh data TMT pegawai; catat `AUDIT_LOG` `UPDATE_PERIOD` old → new)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `deletePeriod` | `{ periodId, forceDelete?, reason?, expectedVersion? }` | `{ deletedPeriodId, forceDelete }` *(hanya hapus wadah konfigurasi; tolak `AKTIF`; hapus biasa hanya `DRAFT` tanpa snapshot/aktivitas; `forceDelete` khusus `SUPER_ADMIN` + alasan ≥ 5 karakter)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `getPeriodAuditLogs` | `{ periodId?, limit? }` | `{ items[], total }` *(riwayat `CREATE`, `UPDATE`, `ACTIVATE`, `CLOSE`, `ARCHIVE`, `REOPEN`, `DELETE`, `CARRY_FORWARD`)* | Semua terautentikasi |
+| `bulkCreatePeriods` | `{ mode: 'QUARTER\|YEAR', year, quarter?, notes? }` | `{ mode, year, scopeLabel, createdCount, skippedCount, createdPeriods[], skippedPeriodIds[] }` *(idempoten, selalu `DRAFT`, lewati duplikat)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `repairPeriodLabels` | `{}` | `{ repairedCount, repairedPeriodIds[] }` *(perbaiki label `Date` terkorupsi menjadi Plain Text `@` Indonesia baku)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `activatePeriod` | `{ periodId, expectedVersion? }` | `{ period, deactivatedPeriodIds[] }` *(periode aktif sebelumnya otomatis turun ke `DRAFT`; tolak periode `DITUTUP`/`ARSIP`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `closePeriod` | `{ periodId, notes?, expectedVersion? }` | `{ period, snapshot }` *(buat `PERIOD_SNAPSHOTS` & kunci `DITUTUP`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `archivePeriod` | `{ periodId, expectedVersion? }` | `{ period }` *(`DITUTUP` → `ARSIP`)* | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `reopenPeriod` | `{ periodId, reason, expectedVersion? }` | `{ period }` *(`reason` min. 5 karakter, catat `AUDIT_LOG` `REOPEN`)* | **`ADMIN`, `SUPER_ADMIN`** |
+| `syncPeriodsFromData` | `{}` | `{ registeredCount, registeredPeriodIds[], activatedPeriodId, repairedLabelCount, repairedPeriodIds[] }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `previewCarryForward` | `{ sourcePeriodId, targetPeriodId, processTypes?, includeFinal? }` | `{ sourcePeriod, targetPeriod, targetLocked, summary, candidates[] }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `executeCarryForward` | `{ sourcePeriodId, targetPeriodId, processTypes?, includeFinal?, recordIds? }` | `{ copiedCount, skippedExistingCount, skippedFinalCount, copiedVerificationsCount, copiedDocPointersCount, byProcess, copiedRecordIds[] }` | `SUPER_ADMIN`, `ADMIN`, `TIM_MUKESRA` |
+| `getPeriodSnapshots` | `{ periodId? }` | `{ items[], total }` *(dengan `summary` ter-parse)* | Semua terautentikasi |
+| `getPeriodAnalytics` | `{ rangeType: 'ALL\|MONTH\|QUARTER\|SEMESTER\|YEAR\|CUSTOM', year?, value?, startPeriodId?, endPeriodId?, processType?, forceRefresh? }` | `{ range, processType, availableYears[], availablePeriods[], endPosition, uniqueEmployees, verificationActivities, monthlySeries[] }` *(mendukung `CUSTOM` lintas tahun, `range.isMultiYear`)* | Semua terautentikasi |
+| `getPublicPeriodAnalytics` | `{ rangeType?, year?, value?, startPeriodId?, endPeriodId?, processType? }` | Sama dengan `getPeriodAnalytics` **tanpa `verificationActivities` & zero PII** | Publik (`requiresAuth: false`) |
+| `getEmployeePeriodHistory` | `{ nip, processType? }` | `{ nip, items[], total }` *(matriks 6 tim per bulan)* | Semua terautentikasi |
+
+- **Integrasi `periodId` pada Endpoint Eksisting**:
+  - `getPensiunList`/`getMutasiList`/`getKPList` meneruskan `periodId` ke `computeDashboardKpiSummary_(periodId)`.
+  - `getPublicMonitoringDashboard` memfilter KPI sesuai `periodId` dan menyertakan `availablePeriods[]` non-sensitif.
+  - `getPegawaiDetail` menyertakan `periodMatrix[]` untuk tab `Riwayat Periode` di modal `Detail Pegawai 360°`.

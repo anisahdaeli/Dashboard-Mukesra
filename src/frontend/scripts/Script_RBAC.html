@@ -581,6 +581,18 @@
       var btnCreate = byId('users-btn-create');
       var filterForm = byId('users-filter-form');
       var btnReset = byId('users-btn-reset-filter');
+      var searchInp = byId('users-search');
+      var roleFilter = byId('users-filter-role');
+      var statusFilter = byId('users-filter-status');
+      var syncUsersResetBtn = function () {
+        if (!btnReset) { return; }
+        var hasFilter = Boolean(
+          (searchInp && searchInp.value && searchInp.value.trim()) ||
+          (roleFilter && roleFilter.value) ||
+          (statusFilter && statusFilter.value)
+        );
+        btnReset.disabled = !hasFilter;
+      };
       var userForm = byId('users-form');
       var btnCancelForm = byId('users-form-cancel');
       var roleSel = byId('users-input-role');
@@ -596,20 +608,23 @@
       if (filterForm) {
         filterForm.addEventListener('submit', function (e) {
           if (e && typeof e.preventDefault === 'function') { e.preventDefault(); }
+          syncUsersResetBtn();
           loadUsers(1);
         });
       }
+      if (searchInp) { searchInp.addEventListener('input', syncUsersResetBtn); }
+      if (roleFilter) { roleFilter.addEventListener('change', syncUsersResetBtn); }
+      if (statusFilter) { statusFilter.addEventListener('change', syncUsersResetBtn); }
       if (btnReset) {
         btnReset.addEventListener('click', function () {
-          var s = byId('users-search');
-          var r = byId('users-filter-role');
-          var st = byId('users-filter-status');
-          if (s) { s.value = ''; }
-          if (r) { r.value = ''; }
-          if (st) { st.value = ''; }
+          if (searchInp) { searchInp.value = ''; }
+          if (roleFilter) { roleFilter.value = ''; }
+          if (statusFilter) { statusFilter.value = ''; }
+          syncUsersResetBtn();
           loadUsers(1);
         });
       }
+      syncUsersResetBtn();
       if (userForm) { userForm.addEventListener('submit', submitUserForm); }
       if (btnCancelForm) { btnCancelForm.addEventListener('click', closePanels); }
       if (roleSel) { roleSel.addEventListener('change', syncTeamCodeFromRole); }

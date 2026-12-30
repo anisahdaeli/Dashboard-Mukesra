@@ -336,19 +336,21 @@
 
   .navbar-root {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
     min-height: var(--header-height);
-    padding: var(--space-2) var(--space-6);
+    padding: var(--space-2) var(--space-4);
   }
 
   .navbar-left {
     display: flex;
     align-items: center;
     gap: var(--space-3);
+    flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
   }
 
   .navbar-menu-toggle {
@@ -400,24 +402,46 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    flex-wrap: wrap;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
   }
 
   .navbar-period-select {
-    min-width: 10.5rem;
+    min-width: 10rem;
+    max-width: 15.5rem;
+    width: 100%;
     padding: var(--space-1) var(--space-2);
     font-size: var(--font-size-sm);
     color: var(--color-text);
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .navbar-period-select--active {
+    border-color: var(--color-success-border);
+    background-color: var(--color-success-bg);
+    color: var(--color-success-text);
+  }
+
+  .navbar-period-select--locked {
+    border-color: var(--color-warning-border);
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning-text);
   }
 
   .navbar-right {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
-    margin-left: auto;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    margin-left: 0;
+    white-space: nowrap;
   }
 
   .navbar-notif-btn {
@@ -461,6 +485,8 @@
     flex-direction: column;
     text-align: right;
     min-width: 0;
+    max-width: 11rem;
+    overflow: hidden;
   }
 
   .navbar-user__name {
@@ -468,12 +494,16 @@
     font-weight: var(--font-weight-semibold);
     color: var(--color-text);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .navbar-user__role {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Area Konten Utama */

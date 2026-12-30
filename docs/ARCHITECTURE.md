@@ -269,3 +269,18 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
   - `Document_Repository.gs` — hirarki folder `{ROOT}/{processType}/{teamCode}/{year}/{nip}` dan *soft-archive* di `DOCUMENT_RECORDS` (tanpa hapus file permanen).
   - `Document_Service.gs` — registrasi 4 endpoint API dokumen & penautan otomatis ke `VERIFICATION_RECORDS`.
 - **Isolasi Runtime**: Hanya `Document_Repository.gs` dan `Document_Permission.gs` yang memanggil `DriveApp`; seluruh file `verification/` bebas akses langsung `SpreadsheetApp`/`DriveApp`.
+
+---
+
+## Arsitektur Fase 8 — Deteksi Otomatis, `Periode Rekonsiliasi`, Snapshot & Analytics (`COMPLETED`, 2026-12-30)
+
+- **Lapisan Periode (`src/backend/periods/`)** — *zero schema migration* (tetap 17 sheet kanonik `DB_MUKESRA`):
+  - `Period_Service.gs` — deteksi otomatis bulan TMT (`detectedOptions`: `MONTH`/`QUARTER`/`SEMESTER`/`YEAR`/`ALL`/`CUSTOM` lintas tahun `PRD-YYYYMM-YYYYMM`), penyimpanan metadata jendela kerja di `CONFIG` (`PERIOD_SCOPE::{periodId}`), label `PERIODS.label` Plain Text `@` anti `Date` Sheets + `repairPeriodLabels`/`repairPeriodLabelsDev()`, siklus hidup (`DRAFT`/`AKTIF`/`DITUTUP`/`ARSIP`/`DIBUKA_KEMBALI`), aturan *single active period*, route 1-klik `activateWorkPeriod`, `updatePeriod` (`Edit Rentang` termasuk cek duplikasi `endYear`), `deletePeriod` aman (`forceDelete` khusus `SUPER_ADMIN` + alasan), `getPeriodAuditLogs`, `bulkCreatePeriods`, dan `syncPeriodsFromData`.
+  - `Period_CarryForward.gs` — pratinjau & eksekusi *carry forward* idempoten di bawah `LockService` (`source_record_id`, `data_source = 'CARRY_FORWARD'`), default skip `FINAL`, kloning metadata pointer `DOCUMENT_RECORDS` tanpa mengubah dokumen sumber.
+  - `Period_Snapshot.gs` — pembuatan & pembacaan snapshot agregat non-PII (`PERIOD_SNAPSHOTS`); mendukung opsi `exactDataPeriod: true` agar agregasi bulanan tidak menghitung ganda bulan dalam jendela kerja yang diperluas.
+  - `Period_Analytics.gs` — agregasi hierarkis (`ALL`/`MONTH`/`QUARTER`/`SEMESTER`/`YEAR`/`CUSTOM` lintas tahun) memakai `exactDataPeriod: true`, membedakan `endPosition`, `uniqueEmployees` (NIP unik), dan `verificationActivities`, plus `getPublicPeriodAnalytics` (zero PII) & `buildEmployeePeriodHistoryMatrix_`.
+- **UI Terpadu & Scoping Navbar (`Page_Period.html`, `Script_Period.html`, `Styles_Period.html`, `Component_Navbar.html`, `Script_App.html`)**:
+  - Satu menu sidebar **`Periode Rekonsiliasi`** dengan 3 tab (`Periode Aktif`, `Riwayat Rekonsiliasi`, `Analisis Lintas Periode`), duplikat `settings-periods` disembunyikan, dan `Period Switcher` hanya tampil di Dashboard Utama & Laporan & Analisis (`PERIOD_SWITCHER_VISIBLE_PAGES`).
+- **Defense-in-Depth Penguncian Periode (`PERIOD_CLOSED`)**:
+  - Selain `RBAC_Guard.gs`, pemeriksaan `assertMutablePeriodAndRecord(session, { periodId, allowFinalizedRecord: true })` ditegakkan langsung di `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, dan `Import_Service.gs` (commit & rollback).
+- **Isolasi Runtime**: Seluruh file `src/backend/periods/*.gs` bebas akses langsung `SpreadsheetApp`, `DriveApp`, `CacheService`, dan `LockService`.

@@ -96,6 +96,11 @@ function handleGetVerificationQueue_(context) {
   var teamFilter = String(p.teamCode || p.team_code || '').trim().toUpperCase();
   var statusFilter = normalizeVerificationStatusCode(p.derivedStatus || p.derived_status || '');
   var periodFilter = String(p.periodId || p.period_id || '').trim();
+  var periodFilterSet = periodFilter
+    ? (typeof resolveFilterDataPeriodIdSet_ === 'function'
+      ? resolveFilterDataPeriodIdSet_(periodFilter, true)
+      : (function () { var s = {}; s[periodFilter] = true; return s; })())
+    : null;
   var search = String(p.search || '').trim().toLowerCase();
 
   var sheets = [
@@ -110,7 +115,7 @@ function handleGetVerificationQueue_(context) {
     for (var r = 0; r < rows.length; r++) {
       var rec = rows[r];
       if (!rec || String(rec.record_status || '').toUpperCase() === APP_RECORD_STATUS.VOID) continue;
-      if (periodFilter && String(rec.period_id || '') !== periodFilter) continue;
+      if (periodFilterSet && !periodFilterSet[String(rec.period_id || '')]) continue;
       recMap[rec.record_id] = {
         record_id: rec.record_id,
         process_type: sheets[s].type,

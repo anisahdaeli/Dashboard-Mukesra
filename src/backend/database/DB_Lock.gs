@@ -771,7 +771,9 @@ function buildSequenceBasePrefix_(spec, opts) {
     var periodSource = (opts.periodId !== undefined && opts.periodId !== null)
       ? opts.periodId
       : ((opts.date !== undefined && opts.date !== null) ? opts.date : opts.year);
-    var resolvedPeriod = buildPeriodId(periodSource, opts.month);
+    var resolvedPeriod = (typeof periodSource === 'string' && /^PRD-(?:ALL|\d{4}-(0[1-9]|1[0-2]|Q[1-4]|S[1-2]|ALL)|\d{6}-\d{6})$/i.test(periodSource.trim()))
+      ? periodSource.trim().toUpperCase()
+      : buildPeriodId(periodSource, opts.month);
     return spec.prefix + '-' + resolvedPeriod + '-';
   }
 

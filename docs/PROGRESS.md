@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 7 — Verification & Document Management **`COMPLETED`** (`6/6` modul `7.1`–`7.6 COMPLETED`, 30 Des 2026; regresi **`266/266 PASS`**, flatten **`71` file**, uji manual Drive privat & browser DEV **`PASS`**) · Fase 0–7 `COMPLETED`
-- **Current Module**: **Siap lanjut Fase 8 — Period & History (`8.1`–`8.4`)**
-- **Project Status**: `IN_DEVELOPMENT` (**`40/60` modul `COMPLETED`, `0/60` `IMPLEMENTED`, `20/60` `NOT_STARTED`**; regresi lokal **`266/266 PASS`** pada 34 suite mock; **`71` file** di `dist/`)
+- **Current Phase**: Fase 8 — Period & History **`COMPLETED`** (`4/4` modul `8.1`–`8.4 COMPLETED`, 30 Des 2026; regresi **`278/278 PASS`** pada 77 suite mock, flatten **`78` file**, **`clasp push --force` `78` file** ke GAS DEV `14.51.19` & uji manual DEV disetujui pengguna; siap lanjut **Fase 9 — Dashboard & Reporting (`9.1`–`9.5`)**) · Fase 0–8 `COMPLETED`
+- **Current Module**: **Siap memulai Fase 9 — Dashboard & Reporting (`9.1`–`9.5`)**
+- **Project Status**: `IN_DEVELOPMENT` (**`44/60` modul `COMPLETED`, `0/60` `IMPLEMENTED`, `16/60` `NOT_STARTED`**; regresi lokal **`278/278 PASS`** pada 77 suite mock; **`78` file** di `dist/`)
 - **Last Update**: 30 Desember 2026
 
 ---
@@ -23,7 +23,7 @@
 
 ---
 
-## Phase Progress (40/60 Modul `COMPLETED`)
+## Phase Progress (44/60 `COMPLETED`, 0/60 `IMPLEMENTED`)
 
 | Phase | Name | Modules | Status | Kesiapan Eksekusi |
 | :---: | --- | :---: | :---: | --- |
@@ -35,7 +35,7 @@
 | **5** | Master Data Management | **6/6 `COMPLETED`** | **`COMPLETED`** | `5.1`–`5.6 COMPLETED` (`197/197` mock + Run #2 Live GAS DEV & RBAC `5/5 PASS`); **`5.5` KP provisional `OPEN-02`** |
 | **6** | Import & Reconciliation | **5/5 `COMPLETED`** | **`COMPLETED`** | `6.1`–`6.5 COMPLETED` (`UJI-01`–`UJI-08 PASS`, UX A1–A6, Dashboard Publik Bertab B1–B4, Wrap Text/Cache 2 Lapis, & 7 Poin UI/UX/Auto-Header/Real-Time SWR; **`249/249` mock `PASS`**, flatten **`59` file**) |
 | **7** | Verification & Documents | **6/6 `COMPLETED`** | **`COMPLETED`** | `7.1`–`7.6 COMPLETED` (30 Des 2026): RBAC 6 tim, Drive privat `{ROOT}/{JENIS_LAYANAN}/{TIM}/{TAHUN}/{NIP}`, `testDriveRootFolderDev()`, *partial/deep merge*, 4 kategori `Status Berkas Tim` + 5 `Status Verifikasi` agregat + `Status Kunci`, auto-derive `is_checked`, Opsi 1 background preservation, filter multi-tim `ANY`/`ALL`/`SELECTED` (DAN), sel 2 baris `152px`, sticky footer maks 1 tombol utama + `Tutup`, `withButtonLoading` global, soft highlight `Tim Anda`, `Bersihkan Filter` (+ `defaultTabCache`), & pencarian kolom Import; **`266/266` mock `PASS`**, flatten **`71` file**, uji manual Drive privat & browser DEV **`PASS`** |
-| **8** | Period & History | 0/4 | `NOT_STARTED` | **Siap** (`OPEN-05` inti disetujui) |
+| **8** | Period & History | **4/4 `COMPLETED`** | **`COMPLETED`** | `8.1`–`8.4 COMPLETED` (30 Des 2026): deteksi otomatis bulan TMT, `Periode Rekonsiliasi` 3 tab, `activateWorkPeriod` 1-klik, `CUSTOM` lintas tahun, `Edit Rentang`/`Hapus` aman, `PERIODS.label` Plain Text `@`, fix `exactDataPeriod` anti *double-counting*, scoping `Period Switcher`, `Bersihkan Filter`, tab `Riwayat Periode` Detail 360°, mode publik zero-PII, `docs/BUKU_SAKU_PERIODE.md`; **`278/278` mock `PASS`**, flatten **`78` file**, **`clasp push --force` `78` file** (`14.51.19`) & uji manual DEV disetujui |
 | **9** | Dashboard & Reporting | 0/5 | `NOT_STARTED` | Siap; KPI opsional SLA menunggu `OPEN-05-SLA` |
 | **10** | Notification & Audit | 0/3 | `NOT_STARTED` | **Siap** (`OPEN-08` internal in-app prioritas) |
 | **11** | Testing & Deployment | 0/8 | `NOT_STARTED` | Sebelum rilis produksi wajib selesaikan `OPEN-03-PROD` |
@@ -100,12 +100,17 @@
 - `7.5` — Perbaikan & pengajuan ulang (`COMPLETED` — `requestRevision`, `resubmitVerification`, `getVerificationHistory`; riwayat catatan lama tidak tertimpa, label bahasa Indonesia baku)
 - `7.6` — Finalisasi & penguncian data (`COMPLETED` — `Verification_Finalization.gs`; kunci `FINAL`, tolak mutasi pasca-final, `reopenRecord` khusus Admin/Super Admin dengan alasan tertulis wajib & `AUDIT_LOG`)
 
+### Fase 8 — Period & History (`COMPLETED` — 30 Des 2026)
+- `8.1` — Deteksi otomatis & manajemen `Periode Rekonsiliasi` (`COMPLETED` — `Period_Service.gs` memindai otomatis seluruh bulan TMT ke `detectedOptions` (`MONTH`/`QUARTER`/`SEMESTER`/`YEAR`/`ALL`/`CUSTOM` lintas tahun `PRD-YYYYMM-YYYYMM`), route `activateWorkPeriod` auto-upsert 1-klik tanpa wajib buat periode manual, `updatePeriod` Edit Rentang (termasuk duplikasi `endYear`), `deletePeriod` aman + alasan Super Admin, `getPeriodAuditLogs`, `bulkCreatePeriods`, `PERIODS.label` Plain Text `@` + `repairPeriodLabelsDev()`, scoping `Period Switcher` hanya di Dashboard/Laporan, default Dashboard = `Periode Kerja Aktif` + *read-only* di luar rentang aktif)
+- `8.2` — Carry forward data (`COMPLETED` — `Period_CarryForward.gs`; panel lipat opsional di Tab `Riwayat Rekonsiliasi`, pratinjau + eksekusi idempoten, default kecualikan `FINAL`, kloning metadata pointer `DOCUMENT_RECORDS` tanpa mengubah periode sumber)
+- `8.3` — Snapshot & penguncian periode (`COMPLETED` — `Period_Snapshot.gs` + fix `exactDataPeriod` anti *double-counting* pada analitik saat wadah diperluas ke `QUARTER`/`CUSTOM`, penegakan `PERIOD_CLOSED` lintas `Verification_Workflow.gs`, `Verification_Finalization.gs`, `Document_Service.gs`, `Import_Service.gs`, mode baca UI di `Script_Verification.html` & `Script_App.html`, `reopenPeriod` khusus `ADMIN`/`SUPER_ADMIN` wajib alasan)
+- `8.4` — Analisis lintas periode (`COMPLETED` — `Period_Analytics.gs` mendukung `ALL`/`MONTH`/`QUARTER`/`SEMESTER`/`YEAR`/`CUSTOM` lintas tahun, menu terpadu **`Periode Rekonsiliasi`** 3 tab `Periode Aktif` / `Riwayat Rekonsiliasi` / `Analisis Lintas Periode`, tab `Riwayat Periode` di modal `Detail Pegawai 360°`, default Tahun aktif + banner peringatan `Semua Tahun`, fix skeleton loader + `Bersihkan Filter`, endpoint publik agregat non-PII `getPublicPeriodAnalytics`, & Buku Saku `docs/BUKU_SAKU_PERIODE.md`)
+
 ---
 
 ## Pending Modules
 
-- **20 modul belum dimulai**: Fase 8 (`8.1`) s.d. Fase 11 (`11.8`).
-- **0 modul `IMPLEMENTED` yang menunggu verifikasi**: seluruh modul Fase 0–7 (`40/60`) berstatus `COMPLETED`.
+- **16 modul belum dimulai**: Fase 9 (`9.1`) s.d. Fase 11 (`11.8`).
 - **Keputusan mentor/instansi yang masih ditunggu**: `OPEN-02` (konfirmasi final kolom & tim wajib `MASTER_KP`), `OPEN-06-IMPORT` (izin Import Pensiun bagi `TIM_MUKESRA`), `OPEN-05-SLA`, `OPEN-03-PROD`.
 
 ---
@@ -131,7 +136,8 @@
 - **Modul 5.1–5.6**: **`COMPLETED` (`5.5` Provisional `OPEN-02`) — `197/197 PASS` lokal (21 suite mock, Node.js `v26.15.1`, flatten `51` file) + Manual Re-Test Run #2 Live GAS DEV `PASS` (27 Des 2026)**: seluruh tampilan `Master Pensiun`, `Master Mutasi`, `Master KP`, `Detail Pegawai 360°` (NIP `197001011995031000`), serta RBAC backend `bmnp.verif1` di Console `userHtmlFrame` **`5/5 PASS` (`RBAC_FORBIDDEN`)**. Lihat [TESTING.md](TESTING.md).
 - **Modul 6.1–6.5**: **`COMPLETED` (29 Des 2026; commit checkpoint `8f6b374`)** — `UJI-01`–`UJI-08 PASS`, UX A1–A6, Dashboard Publik Bertab B1–B4, Wrap Text/Cache 2 Lapis, & 7 Poin UI/UX/Auto-Header/Real-Time SWR (`249/249 PASS` pada penutupan Fase 6). Lihat [TESTING.md](TESTING.md).
 - **Modul 7.1–7.6**: **`COMPLETED` (30 Des 2026)** — regresi penuh 34 suite **`266/266 PASS`** (`0 fail, 0 skipped`, `5.28 s`), flatten **`71` file** (`1 manifest, 35 .gs, 35 .html`), audit anti-hex & zero duplicate HTML `id` **`PASS`**, serta uji manual Google Drive privat & browser DEV **`PASS`** (sel 2 baris `152px`, modal sticky footer, 4 status `Status Berkas Tim` + kunci `Pemenuhan Dokumen` Opsi 1, filter `Status Verifikasi`/`Status Kunci`/`Status Berkas Tim` + `Cakupan Tim`, `withButtonLoading` global, soft highlight `Tim Anda`, `Bersihkan Filter`, & pencarian kolom Import 30+ kolom).
-- **Modul lain (Fase 8–11)**: `NOT_TESTED` (belum diimplementasikan).
+- **Modul 8.1–8.4**: **`COMPLETED` (30 Des 2026)** — regresi penuh 77 suite **`278/278 PASS`** (`0 fail, 0 skipped`, `5.56 s`), flatten **`78` file** (`1 manifest, 39 .gs, 38 .html`), audit statis (zero hex, zero `.innerHTML`, zero direct GAS I/O di `src/backend/periods/*.gs`, zero duplicate HTML `id`) **`PASS`**, **`clasp push --force` `78` file** ke GAS DEV (`14.51.19`), dan uji manual DEV disetujui pengguna. Lihat [TESTING.md](TESTING.md).
+- **Modul lain (Fase 9–11)**: `NOT_TESTED` (belum diimplementasikan).
 
 ---
 
@@ -157,4 +163,4 @@
 
 ## Next Action
 
-Fase 7 (`7.1`–`7.6`) telah **`COMPLETED`** dan di-commit checkpoint. Langkah berikutnya: lanjut ke **Fase 8 — Period & History (`8.1`–`8.4`)**: manajemen periode bulanan berbasis Bulan TMT, *carry forward* proses belum `FINAL`, snapshot & penguncian periode, serta analisis lintas periode. (Catatan: jika ingin menyinkronkan 11 file penyempurnaan UI/UX terakhir ke Web App DEV sebelum mulai Fase 8, setujui `clasp push --force` terlebih dahulu.)
+Fase 8 (`8.1`–`8.4`) + penyederhanaan **Deteksi Otomatis & `Periode Rekonsiliasi` 3 Tab** telah **`COMPLETED`**, di-push ke GAS DEV (`78` file, `14.51.19`), dan ter-commit pada branch `main` (`44/60` modul `COMPLETED`, `278/278 PASS`). Langkah berikutnya: mulai **Fase 9 — Dashboard & Reporting (`9.1`–`9.5`)** (KPI & perhitungan statistik, Dashboard utama, grafik progres & analisis tim, filter periode & drill-down, serta export & laporan; KPI opsional SLA tetap menunggu `OPEN-05-SLA`).

@@ -120,15 +120,25 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
   replaceDocument: Object.freeze({ dynamic: 'DOCUMENT_UPLOAD' }),
   getDocumentHistory: Object.freeze({ resource: 'DOCUMENTS', action: 'VIEW' }),
 
-  // Period & History (API_CONTRACT 3.8)
+  // Period & History (API_CONTRACT 3.8 + Fase 8)
   getPeriodList: Object.freeze({ resource: 'PERIODS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   createPeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  bulkCreatePeriods: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  repairPeriodLabels: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  updatePeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  deletePeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getPeriodAuditLogs: Object.freeze({ resource: 'PERIODS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   activatePeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  activateWorkPeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
   closePeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  archivePeriod: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
   reopenPeriod: Object.freeze({ resource: 'PERIODS', action: 'REOPEN', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  syncPeriodsFromData: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
   previewCarryForward: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
   executeCarryForward: Object.freeze({ resource: 'PERIODS', action: 'MANAGE', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getPeriodSnapshots: Object.freeze({ resource: 'PERIODS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
   getPeriodAnalytics: Object.freeze({ resource: 'PERIODS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  getEmployeePeriodHistory: Object.freeze({ resource: 'PERIODS', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
 
   // Dashboard & Reporting (API_CONTRACT 3.9)
   getDashboardSummary: Object.freeze({ resource: 'DASHBOARD', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
@@ -617,7 +627,7 @@ function assertMutablePeriodAndRecord(session, options) {
     : (targetRecord && targetRecord.period_id ? String(targetRecord.period_id).trim() : '');
 
   if (opts.allowClosedPeriod !== true && effectivePeriodId) {
-    var periodCheck = checkPeriodMutable_(effectivePeriodId);
+    var periodCheck = checkPeriodMutable_(effectivePeriodId, opts);
     if (!periodCheck.allowed) {
       throw createApiException(periodCheck.code, periodCheck.message, periodCheck.field);
     }
@@ -835,7 +845,10 @@ function resolveRouteGuardPolicy_(routeDef, payload) {
  * @param {string} periodId Period ID format PRD-YYYY-MM.
  * @return {{allowed: boolean, code: ?string, message: ?string, field: ?string}}
  */
-function checkPeriodMutable_(periodId) {
+function checkPeriodMutable_(periodId, options) {
+  if (typeof evaluateDataPeriodMutability_ === 'function') {
+    return evaluateDataPeriodMutability_(periodId, options);
+  }
   var period = dbFindById(APP_SHEET_NAMES.PERIODS, periodId, { useCache: false });
   if (!period) {
     return { allowed: true, code: null, message: null, field: null };

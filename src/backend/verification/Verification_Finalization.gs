@@ -24,6 +24,9 @@ function finalizeProcessRecord_(payload, session) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Data pegawai tidak ditemukan: ' + recId, 'recordId');
     }
     var rec = parentInfo.record;
+    if (typeof assertMutablePeriodAndRecord === 'function' && rec.period_id) {
+      assertMutablePeriodAndRecord(session, { periodId: rec.period_id, allowFinalizedRecord: true });
+    }
     var curStatus = String(rec.record_status || '').toUpperCase();
     if (curStatus === APP_RECORD_STATUS.FINAL) {
       throw createApiException(API_ERROR_CODES.RECORD_FINALIZED_LOCKED, 'Data sudah berstatus FINAL dan terkunci.', 'recordId');
@@ -155,6 +158,9 @@ function reopenProcessRecord_(payload, session) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Data pegawai tidak ditemukan: ' + recId, 'recordId');
     }
     var rec = parentInfo.record;
+    if (typeof assertMutablePeriodAndRecord === 'function' && rec.period_id) {
+      assertMutablePeriodAndRecord(session, { periodId: rec.period_id, allowFinalizedRecord: true });
+    }
     if (String(rec.record_status || '').toUpperCase() !== APP_RECORD_STATUS.FINAL) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Hanya data berstatus FINAL yang dapat dibuka kuncinya.', 'recordId');
     }

@@ -387,7 +387,7 @@ test('4.5-E2E: Full Fase 4 SPA integration with 18-file backend (login -> VERIFI
 
   await win.MukesraAuth.login('admin.data1', PW);
   await flush();
-  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 12);
+  assert.equal(dom.byId('sidebar-menu-groups').querySelectorAll('.sidebar-link').length, 11);
   assert.equal(win.MukesraRouter.navigate('settings-users').allowed, true);
   await flush();
   assert.equal(dom.byId('rbac-users-section').hidden, false);

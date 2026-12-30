@@ -121,14 +121,14 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **7.6** | Finalisasi & penguncian data **`[COMPLETED]`** | `Verification_Finalization.gs` | Kunci `FINAL` saat 6 tim `Terverifikasi`/`Tidak Berlaku`; `reopenRecord` khusus Admin/Super Admin wajib alasan & audit (`PASS`) |
 
 ### Fase 8 — Period & History (4 Modul)
-**Tujuan**: Isolasi data historis bulanan berbasis Bulan TMT, *carry forward* proses belum selesai, reopen oleh `ADMIN`/`SUPER_ADMIN` (`OPEN-05`). **Agent Utama**: `10`. **Status Blocker**: Bebas blocker (`OPEN-05` inti sudah `ACCEPTED`; hanya `OPEN-05-SLA` untuk Fase 9).
+**Tujuan**: Isolasi data historis bulanan berbasis Bulan TMT, deteksi otomatis jendela kerja fleksibel (`Bulanan`/`Triwulan`/`Semester`/`Tahunan`/`Semua Periode`/`Rentang Kustom` lintas tahun), *carry forward* proses belum selesai, snapshot & penguncian, reopen oleh `ADMIN`/`SUPER_ADMIN` (`OPEN-05`). **Agent Utama**: `10`. **Status**: **`COMPLETED` (`4/4`, 30 Des 2026; `278/278` mock `PASS`, flatten `78` file, `clasp push --force` `78` file `14.51.19` & uji manual DEV `PASS`)**.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
-| **8.1** | Manajemen periode bulanan | `Period_Service.gs`, `Page_Period.html`, `Script_Period.html` | Buat, aktifkan, tutup, arsipkan, & reopen periode |
-| **8.2** | Carry forward data | `Period_CarryForward.gs` | Salin selektif record belum `FINAL` tanpa mengubah periode asal |
-| **8.3** | Snapshot & penguncian periode | `Period_Snapshot.gs` | Generate `PERIOD_SNAPSHOTS` saat penutupan; tolak mutasi periode tertutup |
-| **8.4** | Analisis lintas periode | `Period_Analytics.gs` | Bedakan *Posisi Akhir*, *Pegawai Unik*, dan *Aktivitas Verifikasi* |
+| **8.1** | Deteksi otomatis & manajemen `Periode Rekonsiliasi` **`[COMPLETED]`** | `Period_Service.gs`, `Page_Period.html`, `Script_Period.html`, `Styles_Period.html` | Deteksi otomatis bulan TMT (`detectedOptions`), 3 tab ringkas (`Periode Aktif`/`Riwayat Rekonsiliasi`/`Analisis Lintas Periode`), `activateWorkPeriod` 1-klik, `Edit Rentang` (`CUSTOM` lintas tahun), `Hapus` aman, `PERIODS.label` Plain Text `@`, scoping `Period Switcher` (`PASS`) |
+| **8.2** | Carry forward data **`[COMPLETED]`** | `Period_CarryForward.gs` | Pratinjau & salin idempoten record belum `FINAL` + kloning metadata pointer dokumen tanpa mengubah periode asal (panel lipat di Tab `Riwayat Rekonsiliasi`) (`PASS`) |
+| **8.3** | Snapshot & penguncian periode **`[COMPLETED]`** | `Period_Snapshot.gs` + guard backend lintas service | Generate `PERIOD_SNAPSHOTS` saat penutupan; fix `exactDataPeriod` anti *double-counting*; tolak mutasi `PERIOD_CLOSED` di backend & UI; reopen khusus Admin wajib alasan (`PASS`) |
+| **8.4** | Analisis lintas periode **`[COMPLETED]`** | `Period_Analytics.gs`, tab `Riwayat Periode` Detail 360°, `docs/BUKU_SAKU_PERIODE.md` | Bedakan *Posisi Akhir*, *Pegawai Unik*, & *Aktivitas Verifikasi*; filter `Semua`/`Bulan`/`T1–T4`/`S1–S2`/`Tahun`/`Rentang Kustom` lintas tahun; endpoint publik agregat non-PII; Buku Saku pengguna (`PASS`) |
 
 ### Fase 9 — Dashboard & Reporting (5 Modul)
 **Tujuan**: KPI real-time, visualisasi tren, filter, drill-down, dan export *read-only* untuk semua role. **Agent Utama**: `11`, `12`. **Catatan**: Kartu KPI opsional *Melewati Target (SLA)* menunggu `OPEN-05-SLA`.

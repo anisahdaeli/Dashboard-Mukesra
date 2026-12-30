@@ -295,6 +295,9 @@ function ensureSystemRoutesRegistered_() {
   if (typeof registerDocumentRoutes === 'function') {
     registerDocumentRoutes();
   }
+  if (typeof registerPeriodRoutes === 'function') {
+    registerPeriodRoutes();
+  }
 }
 
 /**

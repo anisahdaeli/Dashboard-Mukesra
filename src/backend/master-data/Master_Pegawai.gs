@@ -582,6 +582,9 @@ function handleGetPegawaiDetail_(context) {
         mutasiCount: mutasiList.length,
         kpCount: kpList.length
       },
+      periodMatrix: (typeof buildEmployeePeriodHistoryMatrix_ === 'function' && targetNip)
+        ? buildEmployeePeriodHistoryMatrix_(targetNip)
+        : [],
       provisional: {
         kp: { isProvisional: true, openDecision: 'OPEN-02' }
       },

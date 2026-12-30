@@ -1,0 +1,1773 @@
+<script>
+  /**
+   * Kontroler Frontend Fase 8 — Menu Periode Rekonsiliasi (3 Tab Ringkas):
+   * 1. Periode Aktif (deteksi otomatis bulan TMT, aktivasi 1-klik, Edit Rentang, Tutup & Simpan Snapshot, Buka Kunci)
+   * 2. Riwayat Rekonsiliasi (log periode, Snapshot, Hapus aman, Audit Log, & Carry Forward opsional)
+   * 3. Analisis Lintas Periode (Bulanan, Triwulan, Semester, Tahunan, Semua Periode, & Rentang Kustom lintas tahun)
+   *
+   * Prinsip keamanan: zero .innerHTML, seluruh node dibuat via createElement + textContent, zero kode hex.
+   */
+  (function (global) {
+    'use strict';
+
+    var MONTHS_ID = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    var Q_RANGES = ['Jan – Mar', 'Apr – Jun', 'Jul – Sep', 'Okt – Des'];
+    var TEAM_LABELS = [
+      ['BMNP', 'BMNP'],
+      ['INSPEKTORAT', 'Inspektorat'],
+      ['BPK', 'BPK'],
+      ['PUSDATIN', 'Pusdatin'],
+      ['BKPUK', 'BKPUK'],
+      ['BAGIAN_GAJI', 'Bagian Gaji']
+    ];
+    var STATUS_BADGE_MAP = {
+      AKTIF: 'status-badge status-badge--terverifikasi',
+      DRAFT: 'status-badge status-badge--belum-diverifikasi',
+      DITUTUP: 'status-badge status-badge--warning',
+      ARSIP: 'status-badge status-badge--belum-diverifikasi',
+      DIBUKA_KEMBALI: 'status-badge status-badge--dalam-proses'
+    };
+    var TAB_KEYS = ['active', 'history', 'analytics'];
+
+    var state = {
+      initialized: false,
+      activeTab: 'active',
+      periods: [],
+      detectedOptions: { months: [], quarters: [], semesters: [], years: [], allSummary: null },
+      corruptedPeriodIds: [],
+      activePeriod: null,
+      selectedPeriodId: null,
+      editingPeriod: null,
+      lastCfPreview: null,
+      lastAnalytics: null,
+      analyticsLoadSeq: 0,
+      analyticsYearExplicitAll: false,
+      managePage: 1,
+      managePageSize: 12,
+      manageFilters: { search: '', year: '', status: '' }
+    };
+
+    function doc_() { return global.document || null; }
+    function byId(id) { var d = doc_(); return d ? d.getElementById(id) : null; }
+    function clearEl_(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+
+    function canManagePeriods_() {
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.hasPermission === 'function') {
+        return rbac.hasPermission('PERIODS', 'MANAGE');
+      }
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      var code = role ? String(role.roleCode || '').toUpperCase() : '';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN' || code === 'TIM_MUKESRA';
+    }
+
+    function canReopenPeriods_() {
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.hasPermission === 'function') {
+        return rbac.hasPermission('PERIODS', 'REOPEN');
+      }
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      var code = role ? String(role.roleCode || '').toUpperCase() : '';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN';
+    }
+
+    function isSuperAdmin_() {
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      return Boolean(role && String(role.roleCode || '').toUpperCase() === 'SUPER_ADMIN');
+    }
+
+    function toast_(type, msg) {
+      if (global.MukesraToast && typeof global.MukesraToast[type] === 'function') {
+        global.MukesraToast[type](msg);
+      }
+    }
+
+    function setBanner_(id, text) {
+      var el = byId(id);
+      if (!el) return;
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+
+    function getPeriodById(periodId) {
+      if (!periodId) return null;
+      for (var i = 0; i < state.periods.length; i++) {
+        if (state.periods[i].periodId === periodId) return state.periods[i];
+      }
+      return null;
+    }
+
+    function isPeriodLocked(periodId) {
+      var p = getPeriodById(periodId);
+      if (!p) return false;
+      var st = String(p.periodStatus || '').toUpperCase();
+      return st === 'DITUTUP' || st === 'ARSIP' || st === 'DRAFT';
+    }
+
+    function getDataPeriodMutability(dataPeriodId) {
+      var pid = String(dataPeriodId || '').trim().toUpperCase();
+      if (!pid || !state.periods.length) {
+        return { mutable: true, status: 'AKTIF', message: '' };
+      }
+      var direct = getPeriodById(pid);
+      var activeList = [];
+      var reopenedCovers = [];
+      var lockedDirectMonth = null;
+      for (var i = 0; i < state.periods.length; i++) {
+        var p = state.periods[i];
+        var st = String(p.periodStatus || '').toUpperCase();
+        var covered = Array.isArray(p.coveredPeriodIds) && p.coveredPeriodIds.length
+          ? p.coveredPeriodIds
+          : [p.periodId];
+        var matches = p.coversAllDataPeriods === true || covered.indexOf(pid) !== -1;
+        if (st === 'AKTIF') activeList.push({ p: p, covered: covered, all: p.coversAllDataPeriods === true });
+        else if (matches && st === 'DIBUKA_KEMBALI') reopenedCovers.push(p);
+        else if (matches && (st === 'DITUTUP' || st === 'ARSIP') && (!p.scopeType || p.scopeType === 'MONTH')) {
+          lockedDirectMonth = p;
+        }
+      }
+      if (lockedDirectMonth) {
+        return {
+          mutable: false,
+          status: lockedDirectMonth.periodStatus,
+          message: 'Periode ' + pid + ' berstatus ' + lockedDirectMonth.periodStatus + ' (Terkunci / Read-only). Perubahan dan unggah dokumen ditolak.'
+        };
+      }
+      for (var a = 0; a < activeList.length; a++) {
+        if (activeList[a].all || activeList[a].covered.indexOf(pid) !== -1) {
+          return { mutable: true, status: 'AKTIF', message: '' };
+        }
+      }
+      if (reopenedCovers.length > 0) {
+        return { mutable: true, status: 'DIBUKA_KEMBALI', message: '' };
+      }
+      if (activeList.length > 0) {
+        var aLbl = activeList[0].p.label || activeList[0].p.periodId;
+        return {
+          mutable: false,
+          status: 'OUTSIDE_ACTIVE',
+          message: 'Data bulan ' + pid + ' berada di luar rentang Periode Kerja Aktif (' + aLbl + ') sehingga bersifat read-only.'
+        };
+      }
+      if (direct) {
+        var dst = String(direct.periodStatus || '').toUpperCase();
+        if (dst === 'DITUTUP' || dst === 'ARSIP' || dst === 'DRAFT') {
+          return {
+            mutable: false,
+            status: dst,
+            message: 'Periode ' + pid + ' berstatus ' + dst + ' (Read-only).'
+          };
+        }
+      }
+      return { mutable: true, status: 'AKTIF', message: '' };
+    }
+
+    function isDataPeriodMutable(dataPeriodId) {
+      return getDataPeriodMutability(dataPeriodId).mutable;
+    }
+
+    function buildSelectableMonths_() {
+      var list = (state.detectedOptions && Array.isArray(state.detectedOptions.months))
+        ? state.detectedOptions.months.slice()
+        : [];
+      if (list.length > 0) {
+        return list.sort(function (a, b) { return String(a.periodId).localeCompare(String(b.periodId)); });
+      }
+      var curY = new Date().getFullYear();
+      var fallback = [];
+      for (var m = 1; m <= 12; m++) {
+        var mm = m < 10 ? ('0' + m) : String(m);
+        fallback.push({
+          periodId: 'PRD-' + curY + '-' + mm,
+          year: curY,
+          month: m,
+          label: MONTHS_ID[m - 1] + ' ' + curY,
+          counts: { pensiun: 0, mutasi: 0, kp: 0, total: 0 }
+        });
+      }
+      return fallback;
+    }
+
+    function populateMonthSelect_(selEl, selectedVal) {
+      var d = doc_();
+      if (!selEl || !d) return;
+      var prev = selectedVal !== undefined ? selectedVal : selEl.value;
+      var months = buildSelectableMonths_();
+      clearEl_(selEl);
+      months.forEach(function (m) {
+        var opt = d.createElement('option');
+        opt.value = m.periodId;
+        var cnt = (m.counts && m.counts.total) ? (' · ' + m.counts.total + ' data') : '';
+        opt.textContent = m.label + cnt;
+        selEl.appendChild(opt);
+      });
+      if (prev && months.some(function (m) { return m.periodId === prev; })) {
+        selEl.value = prev;
+      }
+    }
+
+    function parseYm_(pid) {
+      var m = String(pid || '').trim().match(/^PRD-(\d{4})-(0[1-9]|1[0-2])$/);
+      return m ? { year: Number(m[1]), month: Number(m[2]) } : null;
+    }
+
+    function buildPayloadFromScopeControls_(scopeType, optVal, startPid, endPid, yearVal, monthVal, qVal, sVal) {
+      if (scopeType === 'ALL') return { scopeType: 'ALL' };
+      if (scopeType === 'CUSTOM') {
+        var sp = parseYm_(startPid);
+        var ep = parseYm_(endPid);
+        if (!sp || !ep) return null;
+        return {
+          scopeType: 'CUSTOM',
+          startPeriodId: startPid,
+          endPeriodId: endPid,
+          startYear: sp.year,
+          startMonth: sp.month,
+          endYear: ep.year,
+          endMonth: ep.month
+        };
+      }
+      if (scopeType === 'MONTH') {
+        var mp = parseYm_(optVal);
+        if (mp) return { scopeType: 'MONTH', year: mp.year, month: mp.month };
+        return { scopeType: 'MONTH', year: Number(yearVal) || new Date().getFullYear(), month: Number(monthVal) || 1 };
+      }
+      if (scopeType === 'QUARTER') {
+        var qm = String(optVal || '').match(/^PRD-(\d{4})-(Q[1-4])$/);
+        if (qm) return { scopeType: 'QUARTER', year: Number(qm[1]), quarter: qm[2] };
+        return { scopeType: 'QUARTER', year: Number(yearVal) || new Date().getFullYear(), quarter: qVal || 'Q1' };
+      }
+      if (scopeType === 'SEMESTER') {
+        var sm = String(optVal || '').match(/^PRD-(\d{4})-(S[1-2])$/);
+        if (sm) return { scopeType: 'SEMESTER', year: Number(sm[1]), semester: sm[2] };
+        return { scopeType: 'SEMESTER', year: Number(yearVal) || new Date().getFullYear(), semester: sVal || 'S1' };
+      }
+      var ym = String(optVal || '').match(/^PRD-(\d{4})-ALL$/);
+      if (ym) return { scopeType: 'YEAR', year: Number(ym[1]) };
+      return { scopeType: 'YEAR', year: Number(yearVal) || new Date().getFullYear() };
+    }
+
+    function computeClientScopeMeta_(payload) {
+      if (!payload) return null;
+      var sc = payload.scopeType;
+      if (sc === 'ALL') {
+        return { periodId: 'PRD-ALL', scopeType: 'ALL', label: 'Semua Periode', coveredRangeLabel: 'Seluruh bulan TMT', monthCount: (state.detectedOptions.months || []).length };
+      }
+      if (sc === 'CUSTOM') {
+        var sp = parseYm_(payload.startPeriodId);
+        var ep = parseYm_(payload.endPeriodId);
+        if (!sp || !ep) return null;
+        var sIdx = sp.year * 12 + sp.month;
+        var eIdx = ep.year * 12 + ep.month;
+        if (sIdx > eIdx) return { invalid: true, message: 'Bulan awal tidak boleh melewati bulan akhir.' };
+        var lbl = MONTHS_ID[sp.month - 1] + ' ' + sp.year + ' – ' + MONTHS_ID[ep.month - 1] + ' ' + ep.year;
+        var p2 = function (n) { return n < 10 ? ('0' + n) : String(n); };
+        return {
+          periodId: 'PRD-' + sp.year + p2(sp.month) + '-' + ep.year + p2(ep.month),
+          scopeType: 'CUSTOM',
+          label: lbl,
+          coveredRangeLabel: lbl,
+          monthCount: eIdx - sIdx + 1,
+          year: sp.year,
+          endYear: ep.year,
+          startMonth: sp.month,
+          endMonth: ep.month
+        };
+      }
+      var y = Number(payload.year) || new Date().getFullYear();
+      if (sc === 'MONTH') {
+        var m = Number(payload.month) || 1;
+        var mm = m < 10 ? ('0' + m) : String(m);
+        return { periodId: 'PRD-' + y + '-' + mm, scopeType: 'MONTH', label: MONTHS_ID[m - 1] + ' ' + y, coveredRangeLabel: MONTHS_ID[m - 1] + ' ' + y, monthCount: 1 };
+      }
+      if (sc === 'QUARTER') {
+        var qn = Number(String(payload.quarter || 'Q1').replace(/^[QT]/i, '')) || 1;
+        return { periodId: 'PRD-' + y + '-Q' + qn, scopeType: 'QUARTER', label: 'Triwulan ' + qn + ' ' + y + ' (' + Q_RANGES[qn - 1] + ')', coveredRangeLabel: Q_RANGES[qn - 1] + ' ' + y, monthCount: 3 };
+      }
+      if (sc === 'SEMESTER') {
+        var sn = Number(String(payload.semester || 'S1').replace(/^S/i, '')) || 1;
+        var sr = sn === 1 ? 'Jan – Jun' : 'Jul – Des';
+        return { periodId: 'PRD-' + y + '-S' + sn, scopeType: 'SEMESTER', label: 'Semester ' + sn + ' ' + y + ' (' + sr + ')', coveredRangeLabel: sr + ' ' + y, monthCount: 6 };
+      }
+      return { periodId: 'PRD-' + y + '-ALL', scopeType: 'YEAR', label: 'Tahun ' + y + ' (Jan – Des)', coveredRangeLabel: 'Jan – Des ' + y, monthCount: 12 };
+    }
+
+    function switchTab_(tabKey) {
+      var target = TAB_KEYS.indexOf(tabKey) !== -1 ? tabKey : 'active';
+      state.activeTab = target;
+      TAB_KEYS.forEach(function (k) {
+        var btn = byId('period-tab-' + k);
+        var panel = byId('period-panel-' + k);
+        var active = k === target;
+        if (btn) {
+          btn.className = active ? 'period-tab period-tab--active' : 'period-tab';
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+        if (panel) panel.hidden = !active;
+      });
+      var canManage = canManagePeriods_();
+      var quickPanel = byId('period-quick-activate-panel');
+      var readonlyNotice = byId('period-quick-readonly-notice');
+      var cfDetails = byId('period-cf-details');
+      if (quickPanel) quickPanel.hidden = !canManage;
+      if (readonlyNotice) readonlyNotice.hidden = canManage;
+      if (cfDetails) cfDetails.hidden = !canManage;
+    }
+
+    function renderActivePeriodCard_() {
+      var ap = state.activePeriod;
+      var card = byId('period-active-summary-card');
+      var stBadge = byId('period-active-status-badge');
+      var scBadge = byId('period-active-scope-badge');
+      var rangeTxt = byId('period-active-range-text');
+      var title = byId('period-active-title');
+      var subtitle = byId('period-active-subtitle');
+      var editBtn = byId('period-active-btn-edit');
+      var closeBtn = byId('period-active-btn-close');
+      var reopenBtn = byId('period-active-btn-reopen');
+      var quickEditActive = byId('period-btn-quick-edit-active');
+      var repairBanner = byId('period-repair-banner');
+      var repairText = byId('period-repair-banner-text');
+
+      var canManage = canManagePeriods_();
+      var canReopen = canReopenPeriods_();
+
+      if (repairBanner) {
+        var corrupted = state.corruptedPeriodIds || [];
+        repairBanner.hidden = !(canManage && corrupted.length > 0);
+        if (repairText && corrupted.length > 0) {
+          repairText.textContent = 'Ditemukan ' + corrupted.length + ' label periode yang perlu diperbaiki ke format Plain Text Indonesia baku: ' + corrupted.join(', ') + '.';
+        }
+      }
+
+      if (!ap) {
+        if (card) card.className = 'ui-card period-active-card period-active-card--empty';
+        if (stBadge) { stBadge.className = 'status-badge status-badge--warning'; stBadge.textContent = 'Belum Ada Periode Aktif'; }
+        if (scBadge) scBadge.hidden = true;
+        if (rangeTxt) rangeTxt.textContent = '';
+        if (title) title.textContent = 'Belum Ada Periode Kerja Aktif';
+        if (subtitle) subtitle.textContent = 'Pilih jendela kerja dari hasil deteksi otomatis di bawah lalu klik Aktifkan.';
+        ['pensiun', 'mutasi', 'kp', 'total'].forEach(function (k) {
+          var el = byId('period-active-cnt-' + k);
+          if (el) el.textContent = '0';
+        });
+        if (editBtn) editBtn.hidden = true;
+        if (closeBtn) closeBtn.hidden = true;
+        if (quickEditActive) quickEditActive.hidden = true;
+        var lastLocked = state.periods.find(function (x) { return x.periodStatus === 'DITUTUP' || x.periodStatus === 'ARSIP'; });
+        if (reopenBtn) {
+          reopenBtn.hidden = !(canReopen && lastLocked);
+          reopenBtn.textContent = lastLocked ? ('Buka Kunci: ' + lastLocked.label) : 'Buka Kunci';
+          reopenBtn._targetPeriod = lastLocked || null;
+        }
+        return;
+      }
+
+      var cnt = ap.counts || { pensiun: 0, mutasi: 0, kp: 0, total: 0 };
+      if (card) card.className = 'ui-card period-active-card';
+      if (stBadge) { stBadge.className = 'status-badge status-badge--terverifikasi'; stBadge.textContent = 'Aktif Operasional'; }
+      if (scBadge) { scBadge.hidden = false; scBadge.textContent = ap.scopeLabel || 'Bulanan'; }
+      if (rangeTxt) rangeTxt.textContent = ap.periodId + ' · Cakupan: ' + (ap.coveredRangeLabel || ap.label);
+      if (title) title.textContent = ap.label;
+      if (subtitle) subtitle.textContent = ap.notes || 'Dashboard Utama menampilkan data TMT dalam rentang ini secara default. Data di luar rentang bersifat read-only bagi tim verifikator.';
+      if (byId('period-active-cnt-pensiun')) byId('period-active-cnt-pensiun').textContent = String(cnt.pensiun || 0);
+      if (byId('period-active-cnt-mutasi')) byId('period-active-cnt-mutasi').textContent = String(cnt.mutasi || 0);
+      if (byId('period-active-cnt-kp')) byId('period-active-cnt-kp').textContent = String(cnt.kp || 0);
+      if (byId('period-active-cnt-total')) byId('period-active-cnt-total').textContent = String(cnt.total || 0);
+      if (editBtn) editBtn.hidden = !canManage;
+      if (closeBtn) closeBtn.hidden = !canManage;
+      if (reopenBtn) reopenBtn.hidden = true;
+      if (quickEditActive) quickEditActive.hidden = !canManage;
+    }
+
+    function syncQuickSelector_() {
+      var d = doc_();
+      var scSel = byId('period-quick-scope');
+      var optWrap = byId('period-quick-option-wrap');
+      var optSel = byId('period-quick-option');
+      var csWrap = byId('period-quick-custom-start-wrap');
+      var ceWrap = byId('period-quick-custom-end-wrap');
+      var csSel = byId('period-quick-custom-start');
+      var ceSel = byId('period-quick-custom-end');
+      if (!d || !scSel || !optSel) return;
+
+      var sc = scSel.value || 'MONTH';
+      var isCustom = sc === 'CUSTOM';
+      var isAll = sc === 'ALL';
+      if (optWrap) optWrap.hidden = isCustom || isAll;
+      if (csWrap) csWrap.hidden = !isCustom;
+      if (ceWrap) ceWrap.hidden = !isCustom;
+
+      if (isCustom) {
+        var mList = buildSelectableMonths_();
+        populateMonthSelect_(csSel, csSel.value || (mList[0] && mList[0].periodId));
+        populateMonthSelect_(ceSel, ceSel.value || (mList[mList.length - 1] && mList[mList.length - 1].periodId));
+      } else if (!isAll) {
+        var prev = optSel.value;
+        var source = sc === 'QUARTER' ? (state.detectedOptions.quarters || [])
+          : (sc === 'SEMESTER' ? (state.detectedOptions.semesters || [])
+            : (sc === 'YEAR' ? (state.detectedOptions.years || [])
+              : (state.detectedOptions.months || [])));
+        clearEl_(optSel);
+        if (!source.length) {
+          var emptyOpt = d.createElement('option');
+          emptyOpt.value = '';
+          emptyOpt.textContent = 'Belum ada data TMT terdeteksi';
+          optSel.appendChild(emptyOpt);
+        } else {
+          source.forEach(function (item) {
+            var o = d.createElement('option');
+            o.value = item.periodId;
+            var cnt = (item.counts && item.counts.total !== undefined) ? (' · ' + item.counts.total + ' data') : '';
+            o.textContent = item.label + cnt;
+            optSel.appendChild(o);
+          });
+          if (prev && source.some(function (x) { return x.periodId === prev; })) optSel.value = prev;
+        }
+      }
+      updateQuickPreview_();
+    }
+
+    function updateQuickPreview_() {
+      var out = byId('period-quick-preview');
+      var actBtn = byId('period-btn-quick-activate');
+      var editBtn = byId('period-btn-quick-edit-active');
+      if (!out) return;
+      var sc = byId('period-quick-scope') ? byId('period-quick-scope').value : 'MONTH';
+      var payload = buildPayloadFromScopeControls_(
+        sc,
+        byId('period-quick-option') && byId('period-quick-option').value,
+        byId('period-quick-custom-start') && byId('period-quick-custom-start').value,
+        byId('period-quick-custom-end') && byId('period-quick-custom-end').value
+      );
+      var meta = computeClientScopeMeta_(payload);
+      if (!meta || meta.invalid) {
+        out.className = 'period-hierarchy-hint period-hierarchy-hint--danger';
+        out.textContent = (meta && meta.message) || 'Pilih periode yang valid.';
+        if (actBtn) actBtn.disabled = true;
+        if (editBtn) editBtn.disabled = true;
+        return;
+      }
+      if (sc !== 'ALL' && sc !== 'CUSTOM' && !(byId('period-quick-option') && byId('period-quick-option').value)) {
+        out.className = 'period-hierarchy-hint period-hierarchy-hint--warning';
+        out.textContent = 'Belum ada data TMT terdeteksi untuk jenis rentang ini. Silakan import data Excel/CSV atau pilih Rentang Kustom.';
+        if (actBtn) actBtn.disabled = true;
+        if (editBtn) editBtn.disabled = true;
+        return;
+      }
+      var existing = getPeriodById(meta.periodId);
+      if (existing && (existing.periodStatus === 'DITUTUP' || existing.periodStatus === 'ARSIP')) {
+        out.className = 'period-hierarchy-hint period-hierarchy-hint--warning';
+        out.textContent = meta.label + ' sedang berstatus ' + existing.statusLabel + ' (Terkunci). Buka kunci di tab Riwayat Rekonsiliasi sebelum mengaktifkan ulang.';
+        if (actBtn) actBtn.disabled = true;
+        if (editBtn) editBtn.disabled = false;
+        return;
+      }
+      var replaceNote = (state.activePeriod && state.activePeriod.periodId !== meta.periodId)
+        ? (' · Menggantikan aktif: ' + state.activePeriod.label)
+        : '';
+      out.className = 'period-hierarchy-hint';
+      out.textContent = meta.periodId + ' · ' + meta.label + ' (' + meta.monthCount + ' bulan TMT)' + replaceNote;
+      if (actBtn) actBtn.disabled = false;
+      if (editBtn) editBtn.disabled = !state.activePeriod;
+    }
+
+    function runQuickActivate_() {
+      setBanner_('period-quick-error', '');
+      var sc = byId('period-quick-scope') ? byId('period-quick-scope').value : 'MONTH';
+      var payload = buildPayloadFromScopeControls_(
+        sc,
+        byId('period-quick-option') && byId('period-quick-option').value,
+        byId('period-quick-custom-start') && byId('period-quick-custom-start').value,
+        byId('period-quick-custom-end') && byId('period-quick-custom-end').value
+      );
+      var meta = computeClientScopeMeta_(payload);
+      if (!payload || !meta || meta.invalid) return Promise.resolve(null);
+      payload.notes = byId('period-quick-notes') ? byId('period-quick-notes').value.trim() : '';
+
+      var btn = byId('period-btn-quick-activate');
+      var execute_ = function () {
+        var run_ = function () {
+          return global.MukesraAPI.request('activateWorkPeriod', payload).then(function (res) {
+            toast_('success', (res && res.message) || 'Periode kerja aktif diperbarui.');
+            if (byId('period-quick-notes')) byId('period-quick-notes').value = '';
+            return loadPeriods({ forceRefresh: true }).then(function () {
+              loadPeriodAuditLogs_();
+            });
+          }).catch(function (err) {
+            setBanner_('period-quick-error', (err && err.message) ? err.message : 'Gagal mengaktifkan periode kerja.');
+          });
+        };
+        return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+          ? global.MukesraForm.withButtonLoading(btn, 'Mengaktifkan...', run_)
+          : run_();
+      };
+
+      if (state.activePeriod && state.activePeriod.periodId !== meta.periodId
+        && global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({
+          title: 'Ganti Periode Kerja Aktif',
+          message: 'Periode aktif saat ini adalah ' + state.activePeriod.label + '. Mengaktifkan ' + meta.label + ' akan memindahkan jendela kerja 6 tim dan menurunkan periode aktif sebelumnya ke Draft. Lanjutkan?',
+          confirmLabel: 'Aktifkan',
+          cancelLabel: 'Batal'
+        }).then(function (res) { if (res && res.confirmed) return execute_(); return null; });
+      }
+      return execute_();
+    }
+
+    function runQuickEditActive_() {
+      if (!state.activePeriod) return Promise.resolve(null);
+      setBanner_('period-quick-error', '');
+      var sc = byId('period-quick-scope') ? byId('period-quick-scope').value : 'MONTH';
+      var payload = buildPayloadFromScopeControls_(
+        sc,
+        byId('period-quick-option') && byId('period-quick-option').value,
+        byId('period-quick-custom-start') && byId('period-quick-custom-start').value,
+        byId('period-quick-custom-end') && byId('period-quick-custom-end').value
+      );
+      if (!payload) return Promise.resolve(null);
+      payload.periodId = state.activePeriod.periodId;
+      payload.expectedVersion = state.activePeriod.version;
+      payload.notes = byId('period-quick-notes') ? byId('period-quick-notes').value.trim() : state.activePeriod.notes;
+      var btn = byId('period-btn-quick-edit-active');
+      var run_ = function () {
+        return global.MukesraAPI.request('updatePeriod', payload).then(function (res) {
+          toast_('success', (res && res.message) || 'Rentang periode aktif diperbarui.');
+          return loadPeriods({ forceRefresh: true }).then(function () {
+            loadPeriodAuditLogs_();
+          });
+        }).catch(function (err) {
+          setBanner_('period-quick-error', (err && err.message) ? err.message : 'Gagal mengubah rentang periode aktif.');
+        });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Menyimpan...', run_)
+        : run_();
+    }
+
+    function openEditPeriod_(p) {
+      var panel = byId('period-edit-panel');
+      if (!panel || !p) return;
+      switchTab_('active');
+      state.editingPeriod = p;
+      setBanner_('period-edit-error', '');
+      if (byId('period-edit-title')) byId('period-edit-title').textContent = 'Edit Rentang Periode Kerja: ' + p.periodId;
+      if (byId('period-edit-id')) byId('period-edit-id').value = p.periodId;
+      if (byId('period-edit-scope')) byId('period-edit-scope').value = p.scopeType || 'MONTH';
+      if (byId('period-edit-year')) byId('period-edit-year').value = String(p.year || 2027);
+      if (byId('period-edit-month')) byId('period-edit-month').value = String(p.startMonth || p.month || 1);
+      if (byId('period-edit-quarter')) byId('period-edit-quarter').value = String(p.quarter || 'Q1');
+      if (byId('period-edit-semester')) byId('period-edit-semester').value = String(p.semester || 'S1');
+      if (byId('period-edit-notes')) byId('period-edit-notes').value = String(p.notes || '');
+      var p2 = function (n) { return n < 10 ? ('0' + n) : String(n); };
+      populateMonthSelect_(byId('period-edit-custom-start'), 'PRD-' + (p.year || 2027) + '-' + p2(p.startMonth || 1));
+      populateMonthSelect_(byId('period-edit-custom-end'), 'PRD-' + (p.endYear || p.year || 2027) + '-' + p2(p.endMonth || p.startMonth || 1));
+      panel.hidden = false;
+      updateEditPreview_();
+      if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function closeEditPanel_() {
+      state.editingPeriod = null;
+      var panel = byId('period-edit-panel');
+      if (panel) panel.hidden = true;
+      setBanner_('period-edit-error', '');
+    }
+
+    function updateEditPreview_() {
+      var editing = state.editingPeriod;
+      if (!editing) return;
+      var sc = byId('period-edit-scope') ? byId('period-edit-scope').value : 'MONTH';
+      if (byId('period-edit-year-wrap')) byId('period-edit-year-wrap').hidden = (sc === 'ALL' || sc === 'CUSTOM');
+      if (byId('period-edit-month-wrap')) byId('period-edit-month-wrap').hidden = sc !== 'MONTH';
+      if (byId('period-edit-quarter-wrap')) byId('period-edit-quarter-wrap').hidden = sc !== 'QUARTER';
+      if (byId('period-edit-semester-wrap')) byId('period-edit-semester-wrap').hidden = sc !== 'SEMESTER';
+      if (byId('period-edit-custom-start-wrap')) byId('period-edit-custom-start-wrap').hidden = sc !== 'CUSTOM';
+      if (byId('period-edit-custom-end-wrap')) byId('period-edit-custom-end-wrap').hidden = sc !== 'CUSTOM';
+      var payload = buildPayloadFromScopeControls_(
+        sc,
+        '',
+        byId('period-edit-custom-start') && byId('period-edit-custom-start').value,
+        byId('period-edit-custom-end') && byId('period-edit-custom-end').value,
+        byId('period-edit-year') && byId('period-edit-year').value,
+        byId('period-edit-month') && byId('period-edit-month').value,
+        byId('period-edit-quarter') && byId('period-edit-quarter').value,
+        byId('period-edit-semester') && byId('period-edit-semester').value
+      );
+      var meta = computeClientScopeMeta_(payload);
+      var out = byId('period-edit-preview');
+      var btn = byId('period-edit-submit');
+      if (!out) return;
+      if (!meta || meta.invalid) {
+        out.className = 'period-hierarchy-hint period-hierarchy-hint--danger';
+        out.textContent = (meta && meta.message) || 'Rentang tidak valid.';
+        if (btn) btn.disabled = true;
+        return;
+      }
+      out.className = 'period-hierarchy-hint';
+      out.textContent = meta.label + ' (' + meta.monthCount + ' bulan TMT)';
+      if (btn) btn.disabled = false;
+    }
+
+    function submitEditPeriod_(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      var editing = state.editingPeriod;
+      if (!editing || !global.MukesraAPI) return Promise.resolve(null);
+      setBanner_('period-edit-error', '');
+      var sc = byId('period-edit-scope') ? byId('period-edit-scope').value : editing.scopeType;
+      var payload = buildPayloadFromScopeControls_(
+        sc,
+        '',
+        byId('period-edit-custom-start') && byId('period-edit-custom-start').value,
+        byId('period-edit-custom-end') && byId('period-edit-custom-end').value,
+        byId('period-edit-year') && byId('period-edit-year').value,
+        byId('period-edit-month') && byId('period-edit-month').value,
+        byId('period-edit-quarter') && byId('period-edit-quarter').value,
+        byId('period-edit-semester') && byId('period-edit-semester').value
+      );
+      payload.periodId = editing.periodId;
+      payload.notes = byId('period-edit-notes') ? byId('period-edit-notes').value.trim() : '';
+      payload.expectedVersion = editing.version;
+      var btn = byId('period-edit-submit');
+      var run_ = function () {
+        return global.MukesraAPI.request('updatePeriod', payload).then(function (res) {
+          toast_('success', (res && res.message) || 'Rentang periode kerja diperbarui.');
+          closeEditPanel_();
+          return loadPeriods({ forceRefresh: true }).then(function () {
+            loadPeriodAuditLogs_();
+          });
+        }).catch(function (err) {
+          setBanner_('period-edit-error', (err && err.message) ? err.message : 'Gagal memperbarui rentang.');
+        });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Menyimpan...', run_)
+        : run_();
+    }
+
+    function activatePeriod_(p, btn) {
+      var run_ = function () {
+        return global.MukesraAPI.request('activatePeriod', {
+          periodId: p.periodId,
+          expectedVersion: p.version
+        }).then(function (res) {
+          toast_('success', (res && res.message) || 'Periode diaktifkan.');
+          state.selectedPeriodId = p.periodId;
+          return loadPeriods({ forceRefresh: true }).then(function () { loadPeriodAuditLogs_(); });
+        }).catch(function (err) {
+          toast_('error', (err && err.message) || 'Gagal mengaktifkan periode.');
+        });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Mengaktifkan...', run_)
+        : run_();
+    }
+
+    function closePeriod_(p, btn) {
+      var proceed_ = function () {
+        var run_ = function () {
+          return global.MukesraAPI.request('closePeriod', {
+            periodId: p.periodId,
+            expectedVersion: p.version
+          }).then(function (res) {
+            toast_('success', (res && res.message) || 'Periode ditutup & snapshot tersimpan.');
+            return loadPeriods({ forceRefresh: true }).then(function () {
+              switchTab_('history');
+              loadPeriodAuditLogs_();
+              return viewSnapshots_(p.periodId);
+            });
+          }).catch(function (err) {
+            toast_('error', (err && err.message) || 'Gagal menutup periode.');
+          });
+        };
+        return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+          ? global.MukesraForm.withButtonLoading(btn, 'Mengunci...', run_)
+          : run_();
+      };
+      if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({
+          title: 'Tutup & Simpan Snapshot — ' + p.label,
+          message: 'Sistem akan menyimpan foto rekap (snapshot) kondisi akhir seluruh bulan dalam rentang ini lalu menguncinya menjadi read-only bagi seluruh tim. Lanjutkan?',
+          confirmLabel: 'Tutup & Simpan Snapshot',
+          cancelLabel: 'Batal'
+        }).then(function (res) { if (res && res.confirmed) return proceed_(); return null; });
+      }
+      return proceed_();
+    }
+
+    function archivePeriod_(p, btn) {
+      var run_ = function () {
+        return global.MukesraAPI.request('archivePeriod', {
+          periodId: p.periodId,
+          expectedVersion: p.version
+        }).then(function (res) {
+          toast_('success', (res && res.message) || 'Periode berhasil diarsipkan.');
+          return loadPeriods({ forceRefresh: true }).then(function () { loadPeriodAuditLogs_(); });
+        }).catch(function (err) {
+          toast_('error', (err && err.message) || 'Gagal mengarsipkan periode.');
+        });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Mengarsipkan...', run_)
+        : run_();
+    }
+
+    function reopenPeriod_(p, btn) {
+      if (!p) return Promise.resolve(null);
+      if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({
+          title: 'Buka Kunci Periode ' + p.label,
+          message: 'Tindakan khusus Admin/Super Admin. Wajib menyertakan alasan tertulis yang akan tercatat di Audit Log.',
+          requireReason: true,
+          minReasonLength: 5,
+          reasonLabel: 'Alasan pembukaan kunci (min. 5 karakter)',
+          confirmLabel: 'Buka Kunci',
+          cancelLabel: 'Batal'
+        }).then(function (res) {
+          if (!res || !res.confirmed) return null;
+          var run_ = function () {
+            return global.MukesraAPI.request('reopenPeriod', {
+              periodId: p.periodId,
+              reason: res.reason,
+              expectedVersion: p.version
+            }).then(function (apiRes) {
+              toast_('success', (apiRes && apiRes.message) || 'Periode dibuka kembali.');
+              return loadPeriods({ forceRefresh: true }).then(function () { loadPeriodAuditLogs_(); });
+            }).catch(function (err) {
+              toast_('error', (err && err.message) || 'Gagal membuka kunci periode.');
+            });
+          };
+          return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+            ? global.MukesraForm.withButtonLoading(btn, 'Membuka...', run_)
+            : run_();
+        });
+      }
+      return Promise.resolve(null);
+    }
+
+    function deletePeriod_(p, btn) {
+      if (!p || !global.MukesraAPI) return Promise.resolve(null);
+      var callDelete_ = function (opts) {
+        var run_ = function () {
+          return global.MukesraAPI.request('deletePeriod', {
+            periodId: p.periodId,
+            forceDelete: Boolean(opts && opts.forceDelete),
+            reason: (opts && opts.reason) || '',
+            expectedVersion: p.version
+          }).then(function (res) {
+            toast_('success', (res && res.message) || 'Konfigurasi periode kerja dihapus.');
+            if (state.editingPeriod && state.editingPeriod.periodId === p.periodId) closeEditPanel_();
+            return loadPeriods({ forceRefresh: true }).then(function () { loadPeriodAuditLogs_(); });
+          }).catch(function (err) {
+            toast_('error', (err && err.message) || 'Gagal menghapus periode.');
+          });
+        };
+        return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+          ? global.MukesraForm.withButtonLoading(btn, 'Menghapus...', run_)
+          : run_();
+      };
+      if (p.canDeleteSafely) {
+        if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+          return global.MukesraModal.confirm({
+            title: 'Hapus Konfigurasi Periode ' + p.label,
+            message: 'Aksi ini HANYA menghapus wadah konfigurasi Periode Kerja (' + p.periodId + '). Data master pegawai, verifikasi, dan dokumen TIDAK akan dihapus. Lanjutkan?',
+            confirmLabel: 'Hapus Konfigurasi',
+            cancelLabel: 'Batal'
+          }).then(function (res) { if (res && res.confirmed) return callDelete_({ forceDelete: false }); return null; });
+        }
+        return callDelete_({ forceDelete: false });
+      }
+      if (isSuperAdmin_() && global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
+        return global.MukesraModal.confirm({
+          title: 'Hapus Paksa Periode Terlindungi (Super Admin)',
+          message: 'Periode ' + p.label + ' memiliki snapshot/aktivitas verifikasi atau status non-Draft. Penghapusan HANYA menghapus wadah konfigurasi (data pegawai tetap utuh) dan wajib dicatat di Audit Log.',
+          requireReason: true,
+          minReasonLength: 5,
+          reasonLabel: 'Alasan tertulis penghapusan (min. 5 karakter)',
+          confirmLabel: 'Hapus Paksa',
+          cancelLabel: 'Batal'
+        }).then(function (res) { if (res && res.confirmed) return callDelete_({ forceDelete: true, reason: res.reason }); return null; });
+      }
+      toast_('warning', 'Periode ' + p.label + ' memiliki snapshot/aktivitas atau status non-Draft. Gunakan aksi Tutup & Simpan Snapshot atau Arsipkan.');
+      return Promise.resolve(null);
+    }
+
+    function viewSnapshots_(periodId) {
+      var panel = byId('period-snapshots-panel');
+      var title = byId('period-snapshots-title');
+      var body = byId('period-snapshots-body');
+      var d = doc_();
+      if (!panel || !body || !d) return Promise.resolve([]);
+      panel.hidden = false;
+      if (title) title.textContent = 'Riwayat Snapshot — ' + periodId;
+      if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(body, { rows: 2 });
+      return global.MukesraAPI.request('getPeriodSnapshots', { periodId: periodId }).then(function (res) {
+        clearEl_(body);
+        var items = (res && res.data && res.data.items) || [];
+        if (!items.length) {
+          var empty = d.createElement('p');
+          empty.className = 'period-inline-meta';
+          empty.textContent = 'Belum ada snapshot untuk periode ini. Klik Tutup & Simpan Snapshot untuk membuatnya.';
+          body.appendChild(empty);
+          return items;
+        }
+        items.forEach(function (sn) {
+          var card = d.createElement('div');
+          card.className = 'ui-detail-team-card';
+          card.style.marginBottom = 'var(--space-2)';
+          var hdr = d.createElement('div');
+          hdr.className = 'ui-detail-team-card__header';
+          var st = d.createElement('strong');
+          st.textContent = sn.snapshotId + ' · ' + sn.snapshotType;
+          var meta = d.createElement('span');
+          meta.className = 'period-inline-meta';
+          meta.textContent = sn.createdAt + ' oleh ' + sn.createdBy;
+          hdr.appendChild(st);
+          hdr.appendChild(meta);
+          card.appendChild(hdr);
+          var ov = (sn.summary && sn.summary.overall) || {};
+          var grid = d.createElement('div');
+          grid.className = 'period-snapshot-summary';
+          [
+            'Total Record: ' + sn.totalRecords,
+            'NIP Unik: ' + sn.uniqueNipCount,
+            'Diunggah: ' + (ov.terverifikasi || 0),
+            'Dalam Proses: ' + (ov.dalamProses || 0),
+            'Belum Ada: ' + (ov.belumDiverifikasi || 0),
+            'Tidak Diterbitkan: ' + (ov.tidakBerlaku || 0),
+            'Final: ' + (ov.finalCount || 0),
+            'Progres: ' + (ov.completionPercent || 0) + '%'
+          ].forEach(function (t) {
+            var span = d.createElement('span');
+            span.className = 'status-badge status-badge--belum-diverifikasi';
+            span.textContent = t;
+            grid.appendChild(span);
+          });
+          card.appendChild(grid);
+          body.appendChild(card);
+        });
+        return items;
+      }).catch(function (err) {
+        clearEl_(body);
+        toast_('error', (err && err.message) || 'Gagal memuat snapshot.');
+        return [];
+      });
+    }
+
+    function syncManageFilterControls_() {
+      var d = doc_();
+      var ySel = byId('period-manage-filter-year');
+      var clearBtn = byId('period-manage-clear-btn');
+      var sInp = byId('period-manage-search');
+      var stSel = byId('period-manage-filter-status');
+      if (d && ySel) {
+        var prevY = ySel.value || state.manageFilters.year || '';
+        var uniqYears = [];
+        state.periods.forEach(function (p) { if (p && p.year && uniqYears.indexOf(Number(p.year)) === -1) uniqYears.push(Number(p.year)); });
+        uniqYears.sort(function (a, b) { return b - a; });
+        clearEl_(ySel);
+        var optAll = d.createElement('option');
+        optAll.value = '';
+        optAll.textContent = 'Semua Tahun';
+        ySel.appendChild(optAll);
+        uniqYears.forEach(function (y) {
+          var o = d.createElement('option');
+          o.value = String(y);
+          o.textContent = String(y);
+          ySel.appendChild(o);
+        });
+        if (prevY && uniqYears.indexOf(Number(prevY)) !== -1) ySel.value = prevY;
+      }
+      if (clearBtn) {
+        var dirty = Boolean((sInp && sInp.value.trim()) || (ySel && ySel.value) || (stSel && stSel.value));
+        clearBtn.disabled = !dirty;
+      }
+    }
+
+    function renderPeriodListTable_() {
+      var tbody = byId('period-list-body');
+      var pageInfo = byId('period-manage-page-info');
+      var prevBtn = byId('period-manage-page-prev');
+      var nextBtn = byId('period-manage-page-next');
+      var d = doc_();
+      if (!tbody || !d) return;
+      clearEl_(tbody);
+      syncManageFilterControls_();
+
+      var q = String(state.manageFilters.search || '').trim().toLowerCase();
+      var yf = state.manageFilters.year ? Number(state.manageFilters.year) : null;
+      var sf = String(state.manageFilters.status || '').toUpperCase();
+      var filtered = state.periods.filter(function (p) {
+        if (yf && Number(p.year) !== yf) return false;
+        if (sf && String(p.periodStatus || '').toUpperCase() !== sf) return false;
+        if (q) {
+          var hay = (String(p.periodId || '') + ' ' + String(p.label || '') + ' ' + String(p.notes || '') + ' ' + String(p.reopen_reason || '') + ' ' + String(p.updated_by || '')).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      var total = filtered.length;
+      var pageSize = state.managePageSize || 12;
+      var totalPages = Math.max(1, Math.ceil(total / pageSize));
+      if (state.managePage > totalPages) state.managePage = totalPages;
+      if (state.managePage < 1) state.managePage = 1;
+      var startIdx = (state.managePage - 1) * pageSize;
+      var pageRows = filtered.slice(startIdx, startIdx + pageSize);
+
+      if (pageInfo) {
+        pageInfo.textContent = total === 0
+          ? 'Menampilkan 0 periode'
+          : ('Menampilkan ' + (startIdx + 1) + '–' + Math.min(startIdx + pageSize, total) + ' dari ' + total + ' periode (Halaman ' + state.managePage + '/' + totalPages + ')');
+      }
+      if (prevBtn) prevBtn.disabled = state.managePage <= 1;
+      if (nextBtn) nextBtn.disabled = state.managePage >= totalPages;
+
+      if (!pageRows.length) {
+        var trEmpty = d.createElement('tr');
+        var tdEmpty = d.createElement('td');
+        tdEmpty.colSpan = 8;
+        tdEmpty.textContent = state.periods.length
+          ? 'Tidak ada riwayat rekonsiliasi yang cocok dengan filter.'
+          : 'Belum ada riwayat rekonsiliasi. Aktifkan jendela kerja dari tab Periode Aktif.';
+        trEmpty.appendChild(tdEmpty);
+        tbody.appendChild(trEmpty);
+        return;
+      }
+
+      var canManage = canManagePeriods_();
+      var canReopen = canReopenPeriods_();
+      pageRows.forEach(function (p) {
+        var tr = d.createElement('tr');
+        var cnt = p.counts || { pensiun: 0, mutasi: 0, kp: 0, total: 0, snapshotCount: 0 };
+
+        var tdLbl = d.createElement('td');
+        var stEl = d.createElement('strong');
+        stEl.textContent = p.label || p.periodId;
+        var sub = d.createElement('div');
+        sub.className = 'period-inline-meta font-mono';
+        sub.textContent = p.periodId + ' · ' + (p.scopeLabel || 'Bulanan');
+        tdLbl.appendChild(stEl);
+        tdLbl.appendChild(sub);
+        tr.appendChild(tdLbl);
+
+        var tdSt = d.createElement('td');
+        var badge = d.createElement('span');
+        badge.className = STATUS_BADGE_MAP[p.periodStatus] || 'status-badge status-badge--belum-diverifikasi';
+        badge.textContent = p.statusLabel || p.periodStatus;
+        tdSt.appendChild(badge);
+        tr.appendChild(tdSt);
+
+        var makeTd_ = function (txt) {
+          var td = d.createElement('td');
+          td.textContent = String(txt);
+          return td;
+        };
+        tr.appendChild(makeTd_(cnt.total + ' (' + cnt.pensiun + ' / ' + cnt.mutasi + ' / ' + cnt.kp + ')'));
+        tr.appendChild(makeTd_(cnt.snapshotCount > 0 ? (cnt.snapshotCount + ' tersimpan') : '-'));
+        tr.appendChild(makeTd_(p.updated_by || p.created_by || '-'));
+        tr.appendChild(makeTd_(p.updated_at || p.created_at || '-'));
+        tr.appendChild(makeTd_(p.reopen_reason || p.notes || '-'));
+
+        var tdAct = d.createElement('td');
+        var actWrap = d.createElement('div');
+        actWrap.className = 'ui-table-actions';
+
+        if (canManage && (p.periodStatus === 'DRAFT' || p.periodStatus === 'DIBUKA_KEMBALI')) {
+          var actBtn = d.createElement('button');
+          actBtn.type = 'button';
+          actBtn.className = 'ui-btn ui-btn--primary ui-btn--sm';
+          actBtn.textContent = 'Aktifkan';
+          actBtn.addEventListener('click', function () { activatePeriod_(p, actBtn); });
+          actWrap.appendChild(actBtn);
+        }
+        if (canManage && p.periodStatus !== 'DITUTUP' && p.periodStatus !== 'ARSIP') {
+          var editBtn = d.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+          editBtn.textContent = 'Edit Rentang';
+          editBtn.addEventListener('click', function () { openEditPeriod_(p); });
+          actWrap.appendChild(editBtn);
+        }
+        if (canManage && (p.periodStatus === 'AKTIF' || p.periodStatus === 'DIBUKA_KEMBALI' || p.periodStatus === 'DRAFT')) {
+          var closeBtn = d.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+          closeBtn.textContent = 'Tutup & Simpan Snapshot';
+          closeBtn.addEventListener('click', function () { closePeriod_(p, closeBtn); });
+          actWrap.appendChild(closeBtn);
+        }
+        if (canManage && p.periodStatus === 'DITUTUP') {
+          var arcBtn = d.createElement('button');
+          arcBtn.type = 'button';
+          arcBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+          arcBtn.textContent = 'Arsipkan';
+          arcBtn.addEventListener('click', function () { archivePeriod_(p, arcBtn); });
+          actWrap.appendChild(arcBtn);
+        }
+        if (canReopen && (p.periodStatus === 'DITUTUP' || p.periodStatus === 'ARSIP')) {
+          var reopenBtn = d.createElement('button');
+          reopenBtn.type = 'button';
+          reopenBtn.className = 'ui-btn ui-btn--outline ui-btn--sm';
+          reopenBtn.textContent = 'Buka Kunci';
+          reopenBtn.addEventListener('click', function () { reopenPeriod_(p, reopenBtn); });
+          actWrap.appendChild(reopenBtn);
+        }
+        var snapBtn = d.createElement('button');
+        snapBtn.type = 'button';
+        snapBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+        snapBtn.textContent = 'Snapshot';
+        snapBtn.addEventListener('click', function () { viewSnapshots_(p.periodId); });
+        actWrap.appendChild(snapBtn);
+
+        if (canManage && p.periodStatus !== 'AKTIF') {
+          var delBtn = d.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ui-btn ui-btn--outline ui-btn--sm period-btn-danger';
+          delBtn.textContent = 'Hapus';
+          delBtn.addEventListener('click', function () { deletePeriod_(p, delBtn); });
+          actWrap.appendChild(delBtn);
+        }
+
+        tdAct.appendChild(actWrap);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+      });
+    }
+
+    function loadPeriodAuditLogs_() {
+      var mount = byId('period-audit-mount');
+      var d = doc_();
+      if (!mount || !d || !global.MukesraAPI) return Promise.resolve([]);
+      return global.MukesraAPI.request('getPeriodAuditLogs', { limit: 40 }).then(function (res) {
+        clearEl_(mount);
+        var items = (res && res.data && res.data.items) || [];
+        var tbl = d.createElement('table');
+        tbl.className = 'period-matrix-table';
+        var th = d.createElement('thead');
+        var hr = d.createElement('tr');
+        ['Waktu', 'Aksi', 'ID Periode', 'Aktor', 'Keterangan / Alasan'].forEach(function (lbl) {
+          var el = d.createElement('th');
+          el.scope = 'col';
+          el.textContent = lbl;
+          hr.appendChild(el);
+        });
+        th.appendChild(hr);
+        tbl.appendChild(th);
+        var tb = d.createElement('tbody');
+        if (!items.length) {
+          var er = d.createElement('tr');
+          var ed = d.createElement('td');
+          ed.colSpan = 5;
+          ed.textContent = 'Belum ada log aktivitas periode.';
+          er.appendChild(ed);
+          tb.appendChild(er);
+        } else {
+          items.forEach(function (log) {
+            var tr = d.createElement('tr');
+            [log.timestamp, log.actionType, log.periodId, log.actor + (log.actorRole ? (' (' + log.actorRole + ')') : ''), log.reason || '-'].forEach(function (v, idx) {
+              var td = d.createElement('td');
+              if (idx === 2) td.className = 'font-mono';
+              td.textContent = String(v || '-');
+              tr.appendChild(td);
+            });
+            tb.appendChild(tr);
+          });
+        }
+        tbl.appendChild(tb);
+        mount.appendChild(tbl);
+        return items;
+      }).catch(function () { return []; });
+    }
+
+    function syncCarryForwardSelects_() {
+      var srcSel = byId('period-cf-source');
+      var tgtSel = byId('period-cf-target');
+      var d = doc_();
+      if (!srcSel || !tgtSel || !d) return;
+      var months = buildSelectableMonths_();
+      var prevSrc = srcSel.value;
+      var prevTgt = tgtSel.value;
+      clearEl_(srcSel);
+      clearEl_(tgtSel);
+      months.forEach(function (m) {
+        var o1 = d.createElement('option');
+        o1.value = m.periodId;
+        o1.textContent = m.label;
+        srcSel.appendChild(o1);
+        var o2 = d.createElement('option');
+        o2.value = m.periodId;
+        o2.textContent = m.label;
+        tgtSel.appendChild(o2);
+      });
+      if (prevSrc && months.some(function (m) { return m.periodId === prevSrc; })) srcSel.value = prevSrc;
+      else if (months.length > 0) srcSel.value = months[0].periodId;
+      if (prevTgt && months.some(function (m) { return m.periodId === prevTgt; })) tgtSel.value = prevTgt;
+      else if (months.length > 1) tgtSel.value = months[months.length - 1].periodId;
+    }
+
+    function getDefaultAnalyticsYear_(uniqYears) {
+      if (state.activePeriod && state.activePeriod.year) {
+        var ay = Number(state.activePeriod.year);
+        if (!uniqYears.length || uniqYears.indexOf(ay) !== -1) return ay;
+      }
+      return uniqYears.length ? uniqYears[0] : new Date().getFullYear();
+    }
+
+    function syncAnalyticsClearBtn_() {
+      var btn = byId('period-analytics-clear-btn');
+      if (!btn) return;
+      var rSel = byId('period-analytics-range-type');
+      var ySel = byId('period-analytics-year');
+      var pSel = byId('period-analytics-process');
+      var isDirty = (rSel && rSel.value && rSel.value !== 'ALL')
+        || (ySel && ySel.value !== '')
+        || (pSel && pSel.value && pSel.value !== 'ALL');
+      btn.disabled = !isDirty;
+    }
+
+    function syncAnalyticsFilterControls_(availableYears, availablePeriods) {
+      var d = doc_();
+      var yWrap = byId('period-analytics-year-wrap');
+      var ySel = byId('period-analytics-year');
+      var rSel = byId('period-analytics-range-type');
+      var vWrap = byId('period-analytics-value-wrap');
+      var vSel = byId('period-analytics-value');
+      var csWrap = byId('period-analytics-custom-start-wrap');
+      var ceWrap = byId('period-analytics-custom-end-wrap');
+      var csSel = byId('period-analytics-custom-start');
+      var ceSel = byId('period-analytics-custom-end');
+      if (!d || !ySel || !rSel || !vWrap || !vSel) return;
+
+      var rt = rSel.value || 'ALL';
+      var isCustom = rt === 'CUSTOM';
+      if (yWrap) yWrap.hidden = isCustom;
+      if (csWrap) csWrap.hidden = !isCustom;
+      if (ceWrap) ceWrap.hidden = !isCustom;
+
+      var years = Array.isArray(availableYears) && availableYears.length
+        ? availableYears
+        : (state.detectedOptions.years || []).map(function (x) { return x.year; });
+      var uniqYears = [];
+      years.forEach(function (y) { if (y && uniqYears.indexOf(Number(y)) === -1) uniqYears.push(Number(y)); });
+      uniqYears.sort(function (a, b) { return b - a; });
+
+      var prevYear = ySel.value;
+      clearEl_(ySel);
+      var optAllY = d.createElement('option');
+      optAllY.value = '';
+      optAllY.textContent = 'Semua Tahun';
+      ySel.appendChild(optAllY);
+      uniqYears.forEach(function (y) {
+        var o = d.createElement('option');
+        o.value = String(y);
+        o.textContent = String(y);
+        ySel.appendChild(o);
+      });
+      if (prevYear && uniqYears.indexOf(Number(prevYear)) !== -1) {
+        ySel.value = prevYear;
+      } else if ((rt === 'MONTH' || rt === 'QUARTER' || rt === 'SEMESTER' || rt === 'YEAR')
+        && !state.analyticsYearExplicitAll && uniqYears.length > 0) {
+        ySel.value = String(getDefaultAnalyticsYear_(uniqYears));
+      } else {
+        ySel.value = '';
+      }
+
+      if (isCustom) {
+        vWrap.hidden = true;
+        var mList = buildSelectableMonths_();
+        populateMonthSelect_(csSel, csSel && csSel.value ? csSel.value : (mList[0] && mList[0].periodId));
+        populateMonthSelect_(ceSel, ceSel && ceSel.value ? ceSel.value : (mList[mList.length - 1] && mList[mList.length - 1].periodId));
+        syncAnalyticsClearBtn_();
+        return;
+      }
+
+      var prevVal = vSel.value;
+      clearEl_(vSel);
+      if (rt === 'QUARTER') {
+        vWrap.hidden = false;
+        [['Q1', 'Triwulan 1 (Jan – Mar)'], ['Q2', 'Triwulan 2 (Apr – Jun)'], ['Q3', 'Triwulan 3 (Jul – Sep)'], ['Q4', 'Triwulan 4 (Okt – Des)']].forEach(function (pair) {
+          var o = d.createElement('option');
+          o.value = pair[0];
+          o.textContent = pair[1];
+          vSel.appendChild(o);
+        });
+        if (prevVal && /^Q[1-4]$/.test(prevVal)) vSel.value = prevVal;
+      } else if (rt === 'SEMESTER') {
+        vWrap.hidden = false;
+        [['S1', 'Semester 1 (Jan – Jun)'], ['S2', 'Semester 2 (Jul – Des)']].forEach(function (pair) {
+          var o = d.createElement('option');
+          o.value = pair[0];
+          o.textContent = pair[1];
+          vSel.appendChild(o);
+        });
+        if (prevVal && /^S[1-2]$/.test(prevVal)) vSel.value = prevVal;
+      } else if (rt === 'MONTH') {
+        vWrap.hidden = false;
+        var selYear = ySel.value ? Number(ySel.value) : null;
+        var pList = (Array.isArray(availablePeriods) && availablePeriods.length ? availablePeriods : (state.detectedOptions.months || []))
+          .filter(function (p) { return !selYear || Number(p.year) === selYear; });
+        pList.forEach(function (p) {
+          var o = d.createElement('option');
+          o.value = p.periodId;
+          o.textContent = p.label || p.periodId;
+          vSel.appendChild(o);
+        });
+        if (prevVal && pList.some(function (p) { return p.periodId === prevVal; })) vSel.value = prevVal;
+      } else {
+        vWrap.hidden = true;
+      }
+      syncAnalyticsClearBtn_();
+    }
+
+    function renderBarRow_(d, label, count, total, percent, variant) {
+      var row = d.createElement('div');
+      row.className = 'period-bar-row';
+      var head = d.createElement('div');
+      head.className = 'period-bar-row__head';
+      var lbl = d.createElement('strong');
+      lbl.textContent = label;
+      var val = d.createElement('span');
+      val.textContent = count + '/' + total + ' selesai (' + percent + '%)';
+      head.appendChild(lbl);
+      head.appendChild(val);
+      row.appendChild(head);
+      var track = d.createElement('div');
+      track.className = 'period-bar-track';
+      var fill = d.createElement('div');
+      fill.className = 'period-bar-fill' + (variant ? (' period-bar-fill--' + variant) : '');
+      fill.style.width = Math.max(0, Math.min(100, Number(percent) || 0)) + '%';
+      track.appendChild(fill);
+      row.appendChild(track);
+      return row;
+    }
+
+    function renderAnalyticsInto(containerEl, data) {
+      var d = doc_();
+      if (!containerEl || !d || !data) return;
+      clearEl_(containerEl);
+
+      var rangeInfo = data.range || {};
+      var endPos = data.endPosition || {};
+      var uniq = data.uniqueEmployees || {};
+      var act = data.verificationActivities || null;
+      var series = Array.isArray(data.monthlySeries) ? data.monthlySeries : [];
+
+      var rangeNote = d.createElement('p');
+      rangeNote.className = 'period-inline-meta';
+      rangeNote.textContent = 'Cakupan analisis: ' + (rangeInfo.label || 'Semua Periode')
+        + ' · Layanan: ' + (data.processType === 'ALL' ? 'Semua Layanan' : data.processType)
+        + ' · Jumlah bulan: ' + series.length
+        + (data.publicMode ? ' · Mode Publik (agregat non-sensitif)' : '');
+      containerEl.appendChild(rangeNote);
+
+      if ((rangeInfo.rangeType === 'QUARTER' || rangeInfo.rangeType === 'SEMESTER') && !rangeInfo.year) {
+        var multiWarn = d.createElement('div');
+        multiWarn.className = 'ui-banner ui-banner--warning period-multiyear-banner';
+        multiWarn.setAttribute('role', 'status');
+        multiWarn.textContent = 'Perhatian: Filter Tahun disetel ke "Semua Tahun", sehingga angka ini menggabungkan data lintas tahun (' + series.length + ' bulan). Pilih tahun spesifik untuk melihat 1 Triwulan (maks. 3 bulan) atau 1 Semester (maks. 6 bulan).';
+        containerEl.appendChild(multiWarn);
+      }
+
+      var kpiGrid = d.createElement('div');
+      kpiGrid.className = 'period-kpi-grid';
+      var addMetric_ = function (label, value, hint) {
+        var c = d.createElement('div');
+        c.className = 'period-metric-card';
+        var l = d.createElement('div');
+        l.className = 'period-metric-card__label';
+        l.textContent = label;
+        var v = d.createElement('div');
+        v.className = 'period-metric-card__value';
+        v.textContent = String(value);
+        var h = d.createElement('div');
+        h.className = 'period-metric-card__hint';
+        h.textContent = hint;
+        c.appendChild(l); c.appendChild(v); c.appendChild(h);
+        kpiGrid.appendChild(c);
+      };
+      addMetric_('Posisi Akhir (Total Record)', endPos.totalRecords || 0,
+        'Selesai: ' + ((endPos.terverifikasi || 0) + (endPos.tidakBerlaku || 0)) + ' (' + (endPos.completionPercent || 0) + '%) · Final: ' + (endPos.finalCount || 0));
+      addMetric_('Pegawai Unik (NIP)', uniq.totalUniqueNip || 0,
+        'Pensiun: ' + ((uniq.byProcessUniqueNip && uniq.byProcessUniqueNip.PENSIUN) || 0)
+        + ' · Mutasi: ' + ((uniq.byProcessUniqueNip && uniq.byProcessUniqueNip.MUTASI) || 0)
+        + ' · KP: ' + ((uniq.byProcessUniqueNip && uniq.byProcessUniqueNip.KP) || 0));
+      if (act && !data.publicMode) {
+        addMetric_('Aktivitas Verifikasi', act.totalActivities || 0, 'Event verifikasi/finalisasi: ' + (act.verifiedEventsCount || 0));
+      } else {
+        addMetric_('Dalam Proses / Belum Ada', (endPos.dalamProses || 0) + ' / ' + (endPos.belumDiverifikasi || 0), 'Perlu Perbaikan: ' + (endPos.perluPerbaikan || 0));
+      }
+      containerEl.appendChild(kpiGrid);
+
+      var subGrid = d.createElement('div');
+      subGrid.className = 'period-subgrid';
+      var teamCard = d.createElement('div');
+      teamCard.className = 'period-subcard';
+      var tTitle = d.createElement('h4');
+      tTitle.className = 'period-subcard__title';
+      tTitle.textContent = 'Capaian Verifikasi 6 Tim';
+      teamCard.appendChild(tTitle);
+      var byTeam = endPos.byTeam || {};
+      TEAM_LABELS.forEach(function (pair) {
+        var tb = byTeam[pair[0]] || {};
+        teamCard.appendChild(renderBarRow_(d, pair[1], (tb.diunggah || 0) + (tb.tidakDiterbitkan || 0), tb.total || 0, tb.completionPercent || 0, ''));
+      });
+      subGrid.appendChild(teamCard);
+
+      var procCard = d.createElement('div');
+      procCard.className = 'period-subcard';
+      var pTitle = d.createElement('h4');
+      pTitle.className = 'period-subcard__title';
+      pTitle.textContent = 'Perbandingan per Jenis Layanan';
+      procCard.appendChild(pTitle);
+      var byProc = endPos.byProcess || {};
+      [['PENSIUN', 'Pensiun', 'info'], ['MUTASI', 'Mutasi', 'info'], ['KP', 'Kenaikan Pangkat (KP)', 'warning']].forEach(function (triple) {
+        var pb = byProc[triple[0]] || {};
+        procCard.appendChild(renderBarRow_(d, triple[1], (pb.terverifikasi || 0) + (pb.tidakBerlaku || 0), pb.total || 0, pb.completionPercent || 0, triple[2]));
+      });
+      subGrid.appendChild(procCard);
+      containerEl.appendChild(subGrid);
+
+      var wrap = d.createElement('div');
+      wrap.className = 'period-matrix-wrap';
+      var table = d.createElement('table');
+      table.id = data.publicMode ? 'period-public-analytics-table' : 'period-analytics-table';
+      table.className = 'period-matrix-table';
+      var thead = d.createElement('thead');
+      var hTr = d.createElement('tr');
+      ['Periode', 'Hierarki', 'Status', 'Total', 'NIP Unik', 'Diunggah', 'Proses', 'Belum Ada', 'Tidak Diterbitkan', 'Final', 'Progres', 'Snapshot'].forEach(function (h) {
+        var th = d.createElement('th');
+        th.scope = 'col';
+        th.textContent = h;
+        hTr.appendChild(th);
+      });
+      thead.appendChild(hTr);
+      table.appendChild(thead);
+      var tbody = d.createElement('tbody');
+      if (!series.length) {
+        var emptyTr = d.createElement('tr');
+        var emptyTd = d.createElement('td');
+        emptyTd.colSpan = 12;
+        emptyTd.textContent = 'Belum ada data periode pada rentang filter yang dipilih.';
+        emptyTr.appendChild(emptyTd);
+        tbody.appendChild(emptyTr);
+      } else {
+        series.forEach(function (row) {
+          var tr = d.createElement('tr');
+          [
+            row.label + ' (' + row.periodId + ')',
+            (row.quarter || '-') + ' / ' + (row.semester || '-'),
+            row.statusLabel || row.periodStatus || '-',
+            String(row.totalRecords || 0),
+            String(row.uniqueNipCount || 0),
+            String(row.terverifikasi || 0),
+            String(row.dalamProses || 0),
+            String(row.belumDiverifikasi || 0),
+            String(row.tidakBerlaku || 0),
+            String(row.finalCount || 0),
+            String(row.completionPercent || 0) + '%',
+            row.hasSnapshot ? 'Tersimpan' : '-'
+          ].forEach(function (txt) {
+            var td = d.createElement('td');
+            td.textContent = txt;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      containerEl.appendChild(wrap);
+    }
+
+    function loadAnalytics(options) {
+      var api = global.MukesraAPI;
+      var mount = byId('period-analytics-mount');
+      var stateBox = byId('period-analytics-state');
+      var applyBtn = byId('period-analytics-apply-btn');
+      if (!api || !mount) return Promise.resolve(null);
+      var opts = options || {};
+      var rSel = byId('period-analytics-range-type');
+      var ySel = byId('period-analytics-year');
+      var vSel = byId('period-analytics-value');
+      var vWrap = byId('period-analytics-value-wrap');
+      var pSel = byId('period-analytics-process');
+      var csSel = byId('period-analytics-custom-start');
+      var ceSel = byId('period-analytics-custom-end');
+      var rt = rSel ? rSel.value : 'ALL';
+      var payload = {
+        rangeType: rt,
+        year: (rt !== 'CUSTOM' && ySel && ySel.value) ? Number(ySel.value) : null,
+        value: (rt !== 'CUSTOM' && vSel && vWrap && !vWrap.hidden) ? vSel.value : '',
+        startPeriodId: (rt === 'CUSTOM' && csSel) ? csSel.value : '',
+        endPeriodId: (rt === 'CUSTOM' && ceSel) ? ceSel.value : '',
+        processType: pSel ? pSel.value : 'ALL',
+        forceRefresh: opts.forceRefresh === true
+      };
+      state.analyticsLoadSeq += 1;
+      var reqSeq = state.analyticsLoadSeq;
+      if (stateBox) {
+        stateBox.hidden = false;
+        if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(stateBox, { rows: 3 });
+      }
+      mount.hidden = true;
+
+      var runReq_ = function () {
+        return api.request('getPeriodAnalytics', payload).then(function (res) {
+          if (reqSeq !== state.analyticsLoadSeq) return null;
+          if (stateBox) { clearEl_(stateBox); stateBox.hidden = true; }
+          mount.hidden = false;
+          var data = (res && res.data) || {};
+          state.lastAnalytics = data;
+          syncAnalyticsFilterControls_(data.availableYears, data.availablePeriods);
+          renderAnalyticsInto(mount, data);
+          return data;
+        }).catch(function (err) {
+          if (reqSeq !== state.analyticsLoadSeq) return null;
+          clearEl_(mount);
+          mount.hidden = true;
+          if (stateBox) {
+            stateBox.hidden = false;
+            if (global.MukesraLoading) {
+              global.MukesraLoading.renderErrorState(stateBox, {
+                message: (err && err.message) ? err.message : 'Gagal memuat analisis lintas periode.',
+                onRetry: function () { loadAnalytics(opts); }
+              });
+            }
+          }
+          return null;
+        });
+      };
+
+      if (opts.useButtonLoading && applyBtn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') {
+        return global.MukesraForm.withButtonLoading(applyBtn, 'Memuat...', runReq_);
+      }
+      return runReq_();
+    }
+
+    function runCfPreview_() {
+      setBanner_('period-cf-error', '');
+      var src = byId('period-cf-source');
+      var tgt = byId('period-cf-target');
+      var skipFinal = byId('period-cf-skip-final');
+      var btn = byId('period-cf-preview-btn');
+      var procs = [];
+      if (byId('period-cf-proc-pensiun') && byId('period-cf-proc-pensiun').checked) procs.push('PENSIUN');
+      if (byId('period-cf-proc-mutasi') && byId('period-cf-proc-mutasi').checked) procs.push('MUTASI');
+      if (byId('period-cf-proc-kp') && byId('period-cf-proc-kp').checked) procs.push('KP');
+      if (!src || !tgt || !src.value || !tgt.value) { setBanner_('period-cf-error', 'Pilih periode sumber dan tujuan.'); return Promise.resolve(null); }
+      if (!procs.length) { setBanner_('period-cf-error', 'Pilih minimal satu jenis layanan.'); return Promise.resolve(null); }
+      var run_ = function () {
+        return global.MukesraAPI.request('previewCarryForward', {
+          sourcePeriodId: src.value, targetPeriodId: tgt.value, processTypes: procs, includeFinal: !(skipFinal && skipFinal.checked)
+        }).then(function (res) {
+          state.lastCfPreview = res.data;
+          var box = byId('period-cf-preview');
+          var d = doc_();
+          if (box && d) {
+            clearEl_(box);
+            var sum = (res.data && res.data.summary) || {};
+            var p = d.createElement('p');
+            p.className = 'period-inline-meta';
+            p.textContent = 'Total sumber: ' + (sum.totalSource || 0) + ' · Akan dibawa: ' + (sum.eligibleCount || 0)
+              + ' · Dilewati (sudah ada): ' + (sum.skippedExistingCount || 0)
+              + ' · Dilewati (Final): ' + (sum.skippedFinalCount || 0);
+            box.appendChild(p);
+          }
+          if (byId('period-cf-execute-btn')) {
+            byId('period-cf-execute-btn').disabled = Boolean(res.data.targetLocked) || ((res.data.summary && res.data.summary.eligibleCount) || 0) <= 0;
+          }
+          return res.data;
+        }).catch(function (err) { setBanner_('period-cf-error', (err && err.message) ? err.message : 'Gagal memuat pratinjau carry forward.'); });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Menghitung...', run_)
+        : run_();
+    }
+
+    function runCfExecute_() {
+      if (!state.lastCfPreview) return Promise.resolve(null);
+      setBanner_('period-cf-error', '');
+      var btn = byId('period-cf-execute-btn');
+      var run_ = function () {
+        return global.MukesraAPI.request('executeCarryForward', {
+          sourcePeriodId: state.lastCfPreview.sourcePeriodId,
+          targetPeriodId: state.lastCfPreview.targetPeriodId,
+          processTypes: state.lastCfPreview.processTypes,
+          includeFinal: state.lastCfPreview.includeFinal
+        }).then(function (res) {
+          toast_('success', (res && res.message) || 'Carry forward selesai.');
+          return loadPeriods({ forceRefresh: true }).then(runCfPreview_);
+        }).catch(function (err) { setBanner_('period-cf-error', (err && err.message) ? err.message : 'Gagal menjalankan carry forward.'); });
+      };
+      return (btn && global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function')
+        ? global.MukesraForm.withButtonLoading(btn, 'Menyalin...', run_)
+        : run_();
+    }
+
+    function notifyShellPeriodsChanged_() {
+      if (global.MukesraNavbar && typeof global.MukesraNavbar.setPeriodOptions === 'function') {
+        global.MukesraNavbar.setPeriodOptions(state.periods, state.selectedPeriodId || '');
+      }
+      if (global.MukesraApp && typeof global.MukesraApp.onPeriodsUpdated === 'function') {
+        global.MukesraApp.onPeriodsUpdated(state.periods, state.activePeriod);
+      }
+    }
+
+    function loadPeriods(options) {
+      var api = global.MukesraAPI;
+      if (!api) return Promise.resolve([]);
+      var opts = options || {};
+      return api.request('getPeriodList', {
+        includeCounts: true,
+        forceRefresh: opts.forceRefresh === true
+      }).then(function (res) {
+        var data = (res && res.data) || {};
+        state.periods = Array.isArray(data.items) ? data.items : [];
+        state.detectedOptions = data.detectedOptions || { months: [], quarters: [], semesters: [], years: [], allSummary: null };
+        state.corruptedPeriodIds = Array.isArray(data.corruptedPeriodIds) ? data.corruptedPeriodIds : [];
+        state.activePeriod = data.activePeriod || null;
+        if (state.selectedPeriodId === null && state.activePeriod) {
+          state.selectedPeriodId = state.activePeriod.periodId;
+        }
+        renderActivePeriodCard_();
+        syncQuickSelector_();
+        renderPeriodListTable_();
+        syncCarryForwardSelects_();
+        syncAnalyticsFilterControls_(null, state.detectedOptions.months);
+        notifyShellPeriodsChanged_();
+        return state.periods;
+      }).catch(function (err) {
+        if (!opts.silent) toast_('error', (err && err.message) ? err.message : 'Gagal memuat data periode.');
+        return [];
+      });
+    }
+
+    function bindEvents_() {
+      TAB_KEYS.forEach(function (k) {
+        var btn = byId('period-tab-' + k);
+        if (btn) {
+          btn.addEventListener('click', function () {
+            switchTab_(k);
+            if (k === 'analytics') loadAnalytics();
+            else if (k === 'history') renderPeriodListTable_();
+          });
+        }
+      });
+
+      if (byId('period-quick-scope')) byId('period-quick-scope').addEventListener('change', syncQuickSelector_);
+      if (byId('period-quick-option')) byId('period-quick-option').addEventListener('change', updateQuickPreview_);
+      if (byId('period-quick-custom-start')) byId('period-quick-custom-start').addEventListener('change', updateQuickPreview_);
+      if (byId('period-quick-custom-end')) byId('period-quick-custom-end').addEventListener('change', updateQuickPreview_);
+      if (byId('period-btn-quick-activate')) byId('period-btn-quick-activate').addEventListener('click', runQuickActivate_);
+      if (byId('period-btn-quick-edit-active')) byId('period-btn-quick-edit-active').addEventListener('click', runQuickEditActive_);
+
+      if (byId('period-active-btn-edit')) byId('period-active-btn-edit').addEventListener('click', function () { if (state.activePeriod) openEditPeriod_(state.activePeriod); });
+      if (byId('period-active-btn-close')) byId('period-active-btn-close').addEventListener('click', function () { if (state.activePeriod) closePeriod_(state.activePeriod, byId('period-active-btn-close')); });
+      if (byId('period-active-btn-reopen')) byId('period-active-btn-reopen').addEventListener('click', function () {
+        var btn = byId('period-active-btn-reopen');
+        if (btn && btn._targetPeriod) reopenPeriod_(btn._targetPeriod, btn);
+      });
+
+      var editForm = byId('period-edit-form');
+      if (editForm) editForm.addEventListener('submit', submitEditPeriod_);
+      ['period-edit-scope', 'period-edit-month', 'period-edit-quarter', 'period-edit-semester', 'period-edit-custom-start', 'period-edit-custom-end'].forEach(function (id) {
+        var el = byId(id);
+        if (el) el.addEventListener('change', updateEditPreview_);
+      });
+      if (byId('period-edit-year')) byId('period-edit-year').addEventListener('input', updateEditPreview_);
+      ['period-edit-cancel', 'period-edit-cancel-top'].forEach(function (id) {
+        var el = byId(id);
+        if (el) el.addEventListener('click', closeEditPanel_);
+      });
+
+      var repairBtn = byId('period-btn-repair-labels');
+      if (repairBtn) {
+        repairBtn.addEventListener('click', function () {
+          var run_ = function () {
+            return global.MukesraAPI.request('repairPeriodLabels', {}).then(function (res) {
+              toast_('success', (res && res.message) || 'Format label periode diperbaiki.');
+              return loadPeriods({ forceRefresh: true });
+            }).catch(function (err) { toast_('error', (err && err.message) || 'Gagal memperbaiki label periode.'); });
+          };
+          if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') global.MukesraForm.withButtonLoading(repairBtn, 'Memperbaiki...', run_);
+          else run_();
+        });
+      }
+
+      var mgForm = byId('period-manage-filter-form');
+      var mgSearch = byId('period-manage-search');
+      var mgYear = byId('period-manage-filter-year');
+      var mgStatus = byId('period-manage-filter-status');
+      var mgClear = byId('period-manage-clear-btn');
+      var applyManage_ = function () {
+        state.manageFilters.search = mgSearch ? mgSearch.value : '';
+        state.manageFilters.year = mgYear ? mgYear.value : '';
+        state.manageFilters.status = mgStatus ? mgStatus.value : '';
+        state.managePage = 1;
+        renderPeriodListTable_();
+      };
+      if (mgForm) mgForm.addEventListener('submit', function (e) { if (e && e.preventDefault) e.preventDefault(); applyManage_(); });
+      if (mgSearch) mgSearch.addEventListener('input', syncManageFilterControls_);
+      if (mgYear) mgYear.addEventListener('change', applyManage_);
+      if (mgStatus) mgStatus.addEventListener('change', applyManage_);
+      if (mgClear) mgClear.addEventListener('click', function () {
+        if (mgSearch) mgSearch.value = '';
+        if (mgYear) mgYear.value = '';
+        if (mgStatus) mgStatus.value = '';
+        applyManage_();
+      });
+      if (byId('period-manage-page-prev')) byId('period-manage-page-prev').addEventListener('click', function () { if (state.managePage > 1) { state.managePage -= 1; renderPeriodListTable_(); } });
+      if (byId('period-manage-page-next')) byId('period-manage-page-next').addEventListener('click', function () { state.managePage += 1; renderPeriodListTable_(); });
+
+      var rSel = byId('period-analytics-range-type');
+      var yAnSel = byId('period-analytics-year');
+      var anClear = byId('period-analytics-clear-btn');
+      if (rSel) rSel.addEventListener('change', function () {
+        if (rSel.value !== 'ALL' && yAnSel && yAnSel.value === '') state.analyticsYearExplicitAll = false;
+        syncAnalyticsFilterControls_(state.lastAnalytics && state.lastAnalytics.availableYears, state.lastAnalytics && state.lastAnalytics.availablePeriods);
+      });
+      if (yAnSel) yAnSel.addEventListener('change', function () {
+        state.analyticsYearExplicitAll = (yAnSel.value === '');
+        if (rSel && rSel.value === 'MONTH') syncAnalyticsFilterControls_(state.lastAnalytics && state.lastAnalytics.availableYears, state.lastAnalytics && state.lastAnalytics.availablePeriods);
+        else syncAnalyticsClearBtn_();
+      });
+      if (byId('period-analytics-process')) byId('period-analytics-process').addEventListener('change', syncAnalyticsClearBtn_);
+      if (byId('period-analytics-value')) byId('period-analytics-value').addEventListener('change', syncAnalyticsClearBtn_);
+      if (anClear) anClear.addEventListener('click', function () {
+        state.analyticsYearExplicitAll = false;
+        if (rSel) rSel.value = 'ALL';
+        if (yAnSel) yAnSel.value = '';
+        if (byId('period-analytics-process')) byId('period-analytics-process').value = 'ALL';
+        syncAnalyticsFilterControls_(state.lastAnalytics && state.lastAnalytics.availableYears, state.lastAnalytics && state.lastAnalytics.availablePeriods);
+        loadAnalytics({ forceRefresh: false });
+      });
+      if (byId('period-analytics-filter-form')) byId('period-analytics-filter-form').addEventListener('submit', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        loadAnalytics({ forceRefresh: false, useButtonLoading: true });
+      });
+
+      if (byId('period-audit-refresh-btn')) byId('period-audit-refresh-btn').addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var det = byId('period-audit-details');
+        if (det) det.open = true;
+        loadPeriodAuditLogs_();
+      });
+      if (byId('period-audit-details')) byId('period-audit-details').addEventListener('toggle', function () {
+        if (byId('period-audit-details').open) loadPeriodAuditLogs_();
+      });
+
+      if (byId('period-snapshots-close-btn')) byId('period-snapshots-close-btn').addEventListener('click', function () {
+        var panel = byId('period-snapshots-panel');
+        if (panel) panel.hidden = true;
+      });
+      if (byId('period-cf-preview-btn')) byId('period-cf-preview-btn').addEventListener('click', runCfPreview_);
+      if (byId('period-cf-execute-btn')) byId('period-cf-execute-btn').addEventListener('click', runCfExecute_);
+      if (byId('period-btn-refresh')) byId('period-btn-refresh').addEventListener('click', function () {
+        var btn = byId('period-btn-refresh');
+        var run_ = function () {
+          return loadPeriods({ forceRefresh: true }).then(function () {
+            if (state.activeTab === 'analytics') return loadAnalytics({ forceRefresh: true });
+            return null;
+          });
+        };
+        if (global.MukesraForm && typeof global.MukesraForm.withButtonLoading === 'function') global.MukesraForm.withButtonLoading(btn, 'Memuat...', run_);
+        else run_();
+      });
+      if (byId('period-btn-back-dashboard')) byId('period-btn-back-dashboard').addEventListener('click', function () {
+        if (global.MukesraRouter) global.MukesraRouter.navigate('dashboard');
+      });
+    }
+
+    function openPage(tabKey) {
+      var mapped = tabKey === 'manage' ? 'history' : (tabKey === 'carryforward' ? 'history' : (tabKey || 'active'));
+      var section = byId('page-period-section');
+      if (section) section.hidden = false;
+      switchTab_(mapped);
+      loadPeriods({ forceRefresh: false }).then(function () {
+        if (state.activeTab === 'analytics') loadAnalytics();
+      });
+    }
+
+    function registerRoutes_() {
+      var router = global.MukesraRouter;
+      if (!router || typeof router.registerRoute !== 'function') return;
+      router.registerRoute('periods', {
+        title: 'Periode Rekonsiliasi',
+        groupLabel: 'Analisis & Histori',
+        render: function (container, params) {
+          if (container) container.hidden = true;
+          openPage((params && params.tab) || 'active');
+        }
+      });
+      router.registerRoute('settings-periods', {
+        title: 'Periode Rekonsiliasi',
+        groupLabel: 'Analisis & Histori',
+        canAccess: function () { return canManagePeriods_(); },
+        render: function (container, params) {
+          if (container) container.hidden = true;
+          openPage((params && params.tab) || 'active');
+        }
+      });
+      if (typeof router.onRouteChange === 'function') {
+        router.onRouteChange(function (pageId) {
+          if (pageId !== 'periods' && pageId !== 'settings-periods') {
+            var section = byId('page-period-section');
+            if (section) section.hidden = true;
+          }
+        });
+      }
+    }
+
+    function init() {
+      if (state.initialized) return;
+      state.initialized = true;
+      bindEvents_();
+      registerRoutes_();
+    }
+
+    function resetSessionState() {
+      state.periods = [];
+      state.detectedOptions = { months: [], quarters: [], semesters: [], years: [], allSummary: null };
+      state.corruptedPeriodIds = [];
+      state.activePeriod = null;
+      state.selectedPeriodId = null;
+      state.editingPeriod = null;
+      state.lastCfPreview = null;
+      state.lastAnalytics = null;
+      state.analyticsYearExplicitAll = false;
+      state.managePage = 1;
+      state.manageFilters = { search: '', year: '', status: '' };
+      if (byId('page-period-section')) byId('page-period-section').hidden = true;
+      if (byId('period-edit-panel')) byId('period-edit-panel').hidden = true;
+      if (byId('period-snapshots-panel')) byId('period-snapshots-panel').hidden = true;
+      clearEl_(byId('period-list-body'));
+      clearEl_(byId('period-analytics-mount'));
+      var stateBox = byId('period-analytics-state');
+      if (stateBox) { clearEl_(stateBox); stateBox.hidden = true; }
+      clearEl_(byId('period-cf-preview'));
+    }
+
+    global.MukesraPeriod = Object.freeze({
+      init: init,
+      openPage: openPage,
+      loadPeriods: loadPeriods,
+      loadAnalytics: loadAnalytics,
+      renderAnalyticsInto: renderAnalyticsInto,
+      getPeriods: function () { return state.periods.slice(); },
+      getPeriodById: getPeriodById,
+      isPeriodLocked: isPeriodLocked,
+      getDataPeriodMutability: getDataPeriodMutability,
+      isDataPeriodMutable: isDataPeriodMutable,
+      getSelectedPeriodId: function () { return state.selectedPeriodId; },
+      setSelectedPeriodId: function (pid) { state.selectedPeriodId = pid || ''; },
+      resetSessionState: resetSessionState
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

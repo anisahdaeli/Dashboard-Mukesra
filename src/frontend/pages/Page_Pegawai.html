@@ -186,6 +186,7 @@
           <button type="button" id="pegawai-detail-tab-pensiun" class="ui-detail-tab" role="tab" aria-selected="false" data-detail-tab="pensiun">Pensiun</button>
           <button type="button" id="pegawai-detail-tab-mutasi" class="ui-detail-tab" role="tab" aria-selected="false" data-detail-tab="mutasi">Mutasi</button>
           <button type="button" id="pegawai-detail-tab-kp" class="ui-detail-tab" role="tab" aria-selected="false" data-detail-tab="kp">KP</button>
+          <button type="button" id="pegawai-detail-tab-periode" class="ui-detail-tab" role="tab" aria-selected="false" data-detail-tab="periode">Riwayat Periode</button>
         </div>
 
         <div id="pegawai-detail-panel-ringkasan" role="tabpanel">
@@ -215,6 +216,17 @@
             <span id="pegawai-detail-kp-count" class="status-badge status-badge--belum-diverifikasi">0</span>
           </div>
           <div id="pegawai-detail-kp-list" class="ui-card__body"></div>
+        </div>
+
+        <div id="pegawai-detail-panel-periode" class="ui-card" role="tabpanel" hidden>
+          <div class="ui-card__header">
+            <h4 class="ui-card__title">Riwayat Periode Lintas Bulan (6 Tim)</h4>
+            <span id="pegawai-detail-periode-count" class="status-badge status-badge--belum-diverifikasi">0</span>
+          </div>
+          <div class="ui-card__body">
+            <p class="period-inline-meta" style="margin-top: 0;">Matriks perkembangan status verifikasi 6 tim per periode bulan TMT tanpa saling menimpa histori.</p>
+            <div id="pegawai-detail-periode-matrix" class="period-matrix-wrap"></div>
+          </div>
         </div>
 
         <div class="ui-detail-swipe-bar">

@@ -238,11 +238,11 @@ test('4.2-A1: Styles_Layout.html has balanced braces, zero hex literals, and val
   checkStyleIntegrity(read('src/frontend/styles/Styles_Layout.html'), 'styles-layout');
 });
 
-test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (simplified without duplicate Pensiun/Mutasi/KP)', () => {
+test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN, TIM_MUKESRA, and VERIFIKATOR_BMNP (simplified without duplicate Pensiun/Mutasi/KP/Periode)', () => {
   const cases = [
-    ['SUPER_ADMIN', 13, true, true, true],
-    ['ADMIN', 12, true, false, true],
-    ['TIM_MUKESRA', 11, false, false, true],
+    ['SUPER_ADMIN', 12, true, true, true],
+    ['ADMIN', 11, true, false, true],
+    ['TIM_MUKESRA', 10, false, false, true],
     ['VERIFIKATOR_BMNP', 5, false, false, false]
   ];
 
@@ -257,7 +257,7 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
     assert.equal(ids.includes('pegawai'), canData, `${role} pegawai visibility`);
     assert.equal(ids.includes('import'), canData, `${role} import visibility`);
     assert.equal(ids.includes('import-log'), canData, `${role} import-log visibility`);
-    for (const hiddenId of ['pensiun', 'mutasi', 'mutasi-input', 'kp', 'kp-input']) {
+    for (const hiddenId of ['pensiun', 'mutasi', 'mutasi-input', 'kp', 'kp-input', 'settings-periods']) {
       assert.equal(ids.includes(hiddenId), false, `${role} duplicate menu ${hiddenId} must be hidden`);
     }
     const dashBtn = buttons.find((b) => b.getAttribute('data-menu-id') === 'dashboard');

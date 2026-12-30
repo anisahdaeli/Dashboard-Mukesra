@@ -72,7 +72,7 @@ function handleGetMutasiList_(context) {
   );
   var data = { items: result.items };
   if (payload.includeKpi === true) {
-    data.kpi = computeDashboardKpiSummary_();
+    data.kpi = computeDashboardKpiSummary_(readPayloadField_(payload, 'periodId', 'period_id'));
   }
   return createApiSuccessResponse(
     data,

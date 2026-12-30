@@ -38,7 +38,7 @@
       }
     };
 
-    var DETAIL_TABS = ['ringkasan', 'pensiun', 'mutasi', 'kp'];
+    var DETAIL_TABS = ['ringkasan', 'pensiun', 'mutasi', 'kp', 'periode'];
 
     function doc_() {
       return global.document || null;
@@ -434,14 +434,24 @@
       table.setLoading(true);
 
       var q = query || {};
-      return api.request(actionName, {
+      var activePid = '';
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.getSelectedPeriodId === 'function') {
+        activePid = global.MukesraPeriod.getSelectedPeriodId() || '';
+      } else if (global.MukesraAPI && typeof global.MukesraAPI.getActivePeriodId === 'function') {
+        activePid = global.MukesraAPI.getActivePeriodId() || '';
+      }
+      var reqPayload = {
         search: q.search || '',
         filters: q.filters || {},
         sortBy: q.sortBy || 'record_id',
         sortDir: q.sortDir || 'asc',
         page: q.page || 1,
         pageSize: q.pageSize || 25
-      }).then(function (res) {
+      };
+      if (activePid) {
+        reqPayload.periodId = activePid;
+      }
+      return api.request(actionName, reqPayload).then(function (res) {
         var data = res.data || {};
         var pag = (res.meta && res.meta.pagination) || {};
         table.setData(Array.isArray(data.items) ? data.items : [], pag);
@@ -504,6 +514,79 @@
         grid.appendChild(item);
       }
       box.appendChild(grid);
+    }
+
+    function renderEmployeePeriodMatrix_(matrixRows) {
+      var box = byId('pegawai-detail-periode-matrix');
+      var countEl = byId('pegawai-detail-periode-count');
+      var rows = Array.isArray(matrixRows) ? matrixRows : [];
+      if (countEl) countEl.textContent = String(rows.length);
+      var d = doc_();
+      if (!box || !d) return;
+      clearEl_(box);
+
+      if (!rows.length) {
+        var empty = d.createElement('p');
+        empty.className = 'text-muted';
+        empty.style.padding = 'var(--space-3)';
+        empty.textContent = 'Belum ada riwayat lintas periode untuk NIP ini.';
+        box.appendChild(empty);
+        return;
+      }
+
+      var table = d.createElement('table');
+      table.className = 'period-matrix-table';
+      var thead = d.createElement('thead');
+      var hr = d.createElement('tr');
+      ['Periode', 'Layanan', 'BMNP', 'Inspektorat', 'BPK', 'Pusdatin', 'BKPUK', 'Bagian Gaji', 'Progres', 'Status Kunci'].forEach(function (lbl) {
+        var th = d.createElement('th');
+        th.scope = 'col';
+        th.textContent = lbl;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+      table.appendChild(thead);
+
+      var tbody = d.createElement('tbody');
+      var teamOrder = ['BMNP', 'INSPEKTORAT', 'BPK', 'PUSDATIN', 'BKPUK', 'BAGIAN_GAJI'];
+      rows.forEach(function (r) {
+        var tr = d.createElement('tr');
+        var tdPer = d.createElement('td');
+        tdPer.textContent = (r.periodLabel || r.periodId || '-') + (r.quarter ? (' (' + r.quarter + ')') : '');
+        tr.appendChild(tdPer);
+
+        var tdProc = d.createElement('td');
+        tdProc.textContent = String(r.processType || '-');
+        tr.appendChild(tdProc);
+
+        var teams = r.teams || {};
+        teamOrder.forEach(function (tc) {
+          var td = d.createElement('td');
+          var tInfo = teams[tc] || {};
+          var ds = String(tInfo.derivedStatus || 'BELUM_DIVERIFIKASI').toUpperCase();
+          var badge = d.createElement('span');
+          badge.className = 'status-badge status-badge--' + ds.toLowerCase().replace(/_/g, '-');
+          badge.textContent = tInfo.statusLabel || ds;
+          td.appendChild(badge);
+          tr.appendChild(td);
+        });
+
+        var prog = r.verificationProgress || {};
+        var doneCnt = prog.completedCount !== undefined ? prog.completedCount : (prog.checkedCount || 0);
+        var tdProg = d.createElement('td');
+        tdProg.textContent = doneCnt + '/' + (prog.totalTeams || 6) + ' (' + (prog.completionPercent || 0) + '%)';
+        tr.appendChild(tdProg);
+
+        var tdLock = d.createElement('td');
+        var pSt = String(r.periodStatus || '').toUpperCase();
+        tdLock.textContent = (pSt === 'DITUTUP' || pSt === 'ARSIP')
+          ? (r.periodStatusLabel || 'Terkunci')
+          : (String(r.recordStatus || '').toUpperCase() === 'FINAL' ? 'Final / Terkunci' : (r.periodStatusLabel || 'Aktif'));
+        tr.appendChild(tdLock);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      box.appendChild(table);
     }
 
     function renderProcessHistoryCards_(listId, countId, rows, processLabel) {
@@ -723,6 +806,7 @@
         renderProcessHistoryCards_('pegawai-detail-pensiun-list', 'pegawai-detail-pensiun-count', hist.pensiun || [], 'Pensiun');
         renderProcessHistoryCards_('pegawai-detail-mutasi-list', 'pegawai-detail-mutasi-count', hist.mutasi || [], 'Mutasi');
         renderProcessHistoryCards_('pegawai-detail-kp-list', 'pegawai-detail-kp-count', hist.kp || [], 'KP');
+        renderEmployeePeriodMatrix_(detail.periodMatrix || []);
         return detail;
       }).catch(function (err) {
         if (content) content.hidden = true;

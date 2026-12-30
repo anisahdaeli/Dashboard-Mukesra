@@ -290,6 +290,9 @@ function submitTeamVerification_(payload, session) {
     if (!parentInfo) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Data pegawai proses tidak ditemukan: ' + recId, 'recordId');
     }
+    if (typeof assertMutablePeriodAndRecord === 'function' && parentInfo.record.period_id) {
+      assertMutablePeriodAndRecord(session, { periodId: parentInfo.record.period_id, allowFinalizedRecord: true });
+    }
     assertRecordEditableForVerification_(parentInfo.record);
 
     var teamCode = String(p.teamCode || p.team_code || (existing && existing.team_code) || '').trim().toUpperCase();
@@ -476,6 +479,9 @@ function resubmitTeamVerification_(payload, session) {
     var parentInfo = resolveProcessRecordAndSheet_(existing.record_id, p.processType || p.process_type);
     if (!parentInfo) {
       throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Data pegawai proses tidak ditemukan.', 'recordId');
+    }
+    if (typeof assertMutablePeriodAndRecord === 'function' && parentInfo.record.period_id) {
+      assertMutablePeriodAndRecord(session, { periodId: parentInfo.record.period_id, allowFinalizedRecord: true });
     }
     assertRecordEditableForVerification_(parentInfo.record);
 

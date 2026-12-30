@@ -1219,8 +1219,8 @@ function handleImportCommit_(context) {
     var entity = getImportTargetEntity(liveLog.process_type);
     var liveDbCtx = loadImportReconciliationDbContext_(entity.processType);
     var fallbackPeriodId = detectPrimaryPeriodFromItems_(staged.items)
-      || String(liveLog.period_id || '')
-      || String(context.periodId || '')
+      || (APP_PATTERNS.PERIOD_ID.test(String(liveLog.period_id || '')) ? String(liveLog.period_id) : '')
+      || (APP_PATTERNS.PERIOD_ID.test(String(context.periodId || '')) ? String(context.periodId) : '')
       || ('PRD-' + ts.substring(0, 7));
 
     var toInsert = [];
@@ -1371,6 +1371,23 @@ function handleImportCommit_(context) {
           expectedVersion: liveVersion,
           patch: patch
         });
+      }
+    }
+
+    // Guard Fase 8.3: tolak commit import apabila ada record target pada periode yang sudah terkunci (DITUTUP/ARSIP/DRAFT).
+    if (entity.processType !== 'PEGAWAI' && typeof assertMutablePeriodAndRecord === 'function') {
+      var lockedPeriodCheckSet = {};
+      for (var cp1 = 0; cp1 < toInsert.length; cp1++) {
+        var insPid = String((toInsert[cp1] && toInsert[cp1].periodId) || '').trim();
+        if (insPid) lockedPeriodCheckSet[insPid] = true;
+      }
+      for (var cp2 = 0; cp2 < updateSnapshots.length; cp2++) {
+        var updPid = String((updateSnapshots[cp2] && updateSnapshots[cp2].prevRecord && updateSnapshots[cp2].prevRecord.period_id) || '').trim();
+        if (updPid) lockedPeriodCheckSet[updPid] = true;
+      }
+      var checkPids = Object.keys(lockedPeriodCheckSet);
+      for (var cp3 = 0; cp3 < checkPids.length; cp3++) {
+        assertMutablePeriodAndRecord(context.session, { periodId: checkPids[cp3], allowFinalizedRecord: true, allowOutsideActiveIfUnregistered: true });
       }
     }
 
@@ -1877,6 +1894,20 @@ function handleDeleteImportBatchAndRollback_(context) {
       var insertedIds = loadImportRollbackArray_(importId, 'INSERTED_IDS');
       var autoPegawaiIds = loadImportRollbackArray_(importId, 'AUTO_PEGAWAI_IDS');
       var updateSnapshots = loadImportRollbackArray_(importId, 'UPDATED_SNAPSHOTS');
+
+      // Guard Fase 8.3: tolak rollback apabila periode terkait sudah terkunci (DITUTUP/ARSIP/DRAFT).
+      if (entity.processType !== 'PEGAWAI' && typeof assertMutablePeriodAndRecord === 'function') {
+        var rbPeriodSet = {};
+        if (liveLog.period_id) rbPeriodSet[String(liveLog.period_id).trim()] = true;
+        for (var rbp = 0; rbp < updateSnapshots.length; rbp++) {
+          var rbpId = String((updateSnapshots[rbp] && updateSnapshots[rbp].prevRecord && updateSnapshots[rbp].prevRecord.period_id) || '').trim();
+          if (rbpId) rbPeriodSet[rbpId] = true;
+        }
+        var rbPeriodKeys = Object.keys(rbPeriodSet);
+        for (var rbk = 0; rbk < rbPeriodKeys.length; rbk++) {
+          assertMutablePeriodAndRecord(context.session, { periodId: rbPeriodKeys[rbk], allowFinalizedRecord: true });
+        }
+      }
 
       // Guard keamanan: tolak rollback bila record proses sudah berstatus FINAL atau sudah diverifikasi/punya dokumen.
       if (entity.processType !== 'PEGAWAI' && insertedIds.length > 0) {

@@ -256,7 +256,8 @@ Kolom: `role_code` (PK), `role_name`, `team_code`, `description`, `is_verifier`,
 Kolom: `permission_id` (PK), `role_code` (FK), `resource`, `action`, `scope` (`ALL`/`OWN_TEAM`/`READ_ONLY`/`NONE`), `allowed_fields_json`, `is_allowed`.
 
 ### 4.10 `PERIODS`
-Kolom: `period_id` (PK, format `PRD-YYYY-MM` berdasarkan **Bulan TMT**), `year`, `month`, `quarter` (`Q1`–`Q4`), `semester` (`S1`–`S2`), `label`, `period_status` (`DRAFT`/`AKTIF`/`DITUTUP`/`ARSIP`/`DIBUKA_KEMBALI`), `activated_at`, `activated_by`, `closed_at`, `closed_by`, `reopen_reason`, `notes`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`.
+Kolom: `period_id` (PK, `PRD-YYYY-MM` untuk `Bulanan`, `PRD-YYYY-Q1..Q4` untuk `Triwulan`, `PRD-YYYY-S1..S2` untuk `Semester`, `PRD-YYYY-ALL` untuk `Tahunan`), `year`, `month` (*bulan awal rentang*), `quarter` (`Q1`–`Q4`), `semester` (`S1`–`S2`), `label` (**Plain Text `@`**, format baku Indonesia mis. `April 2027` atau `Triwulan 1 2027 (Jan – Mar)` agar kebal Date parsing Sheets), `period_status` (`DRAFT`/`AKTIF`/`DITUTUP`/`ARSIP`/`DIBUKA_KEMBALI`), `activated_at`, `activated_by`, `closed_at`, `closed_by`, `reopen_reason`, `notes`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`.
+- **Metadata Rentang Fleksibel (Zero Schema Migration)**: Disimpan pada sheet `CONFIG` dengan kunci `PERIOD_SCOPE::{periodId}` (JSON `{ scopeType, year, startMonth, endMonth, quarter, semester }`). **Periode Data** di `MASTER_PENSIUN`, `MASTER_MUTASI`, `MASTER_KP`, `VERIFICATION_RECORDS`, dan `DOCUMENT_RECORDS` **tetap berformat bulanan TMT (`PRD-YYYY-MM`)** agar histori per bulan tidak saling menimpa.
 
 ### 4.11 `PERIOD_SNAPSHOTS`
 Kolom: `snapshot_id` (PK), `period_id` (FK), `snapshot_type` (`CLOSE_SUMMARY`/`MANUAL_BACKUP`/`TEAM_SUMMARY`), `process_type`, `summary_json`, `total_records`, `unique_nip_count`, `created_at`, `created_by`.
@@ -360,3 +361,17 @@ Berdasarkan keputusan resmi pengguna (`OPEN-04`), **`SIMPEG 26112026` BUKAN sumb
 - **Struktur Folder Google Drive Privat** di bawah `ScriptProperties.DRIVE_ROOT_FOLDER_ID`:
   `{ROOT}/{Jenis_Layanan}/{Kode_Tim}/{Tahun_TMT}/{NIP}/{Layanan}_{Tim}_{NIP}_{Timestamp}_{NamaFile}`
   Seluruh folder & file wajib disetel `DriveApp.Access.PRIVATE` + `DriveApp.Permission.NONE`.
+
+---
+
+## Pembaruan Fase 8 — Penyelarasan `PERIODS`, `PERIOD_SNAPSHOTS`, Deteksi Otomatis, & Periode Kerja Fleksibel (2026-12-30)
+
+- **Tidak ada sheet baru maupun perubahan kolom** pada 17 sheet kanonik `DB_MUKESRA`. Seluruh fitur Fase 8 menggunakan kembali **`PERIODS`** (wadah periode kerja: `PRD-YYYY-MM`, `PRD-YYYY-Q#`, `PRD-YYYY-S#`, `PRD-YYYY-ALL`, `PRD-ALL`, maupun rentang kustom lintas tahun **`PRD-YYYYMM-YYYYMM`**), **`CONFIG`** (`PERIOD_SCOPE::{periodId}` menyimpan `{ scopeType, year, startYear, endYear, startMonth, endMonth, quarter, semester }`), **`PERIOD_SNAPSHOTS`** (`SNP-{period_id}-XXX`), **`AUDIT_LOG`**, serta kolom `period_id` (selalu bulan TMT `PRD-YYYY-MM`), `source_record_id`, dan `data_source` (`'CARRY_FORWARD'`) di `MASTER_PENSIUN`, `MASTER_MUTASI`, dan `MASTER_KP`.
+- **Format `PERIODS.label`**: Ditetapkan bertipe `DB_COLUMN_TYPES.TEXT` (Plain Text `'@'`) dan selalu dibentuk ulang dari `(tahun, bulan)` menggunakan nama bulan Indonesia baku (`April`, `September`, `November` aman dari auto-parsing `Date` Google Sheets).
+- **Deteksi Otomatis Periode**: `getPeriodList` memindai seluruh `PRD-YYYY-MM` dari `MASTER_PENSIUN`, `MASTER_MUTASI`, dan `MASTER_KP` ke dalam `detectedOptions` (`months`, `quarters`, `semesters`, `years`, `allSummary`). `activateWorkPeriod` melakukan auto-upsert & aktivasi 1-klik tanpa mewajibkan pembuatan manual.
+- **Aturan *Carry Forward* (`OPEN-05`)**:
+  - Default mengecualikan record berstatus `FINAL` (dan selalu mengecualikan `VOID`).
+  - Idempoten berdasarkan pasangan `(targetPeriodId, process_type, nip)` maupun `source_record_id`.
+  - Pointer dokumen aktif (`DOCUMENT_RECORDS.is_current === true`) dikloning metadatanya ke `document_id` baru milik record tujuan (merujuk `drive_file_id` & `document_url` yang sama) agar penggantian/*soft-archive* dokumen di periode tujuan tidak pernah memodifikasi dokumen periode asal.
+- **Snapshot Akhir Periode (`PERIOD_SNAPSHOTS.summary_json`)**: Menyimpan agregat non-PII (`totalRecords`, `uniqueNipCount`, `overall`, `byProcess`, dan capaian 6 tim `byTeam`: `diunggah`, `dalamProses`, `belumAda`, `tidakDiterbitkan`, `perluPerbaikan`, `completionPercent`).
+- **Sinkronisasi Data Eksisting Fase 6/7**: `syncPeriodsFromData` mendaftarkan otomatis setiap `period_id` valid dari tabel proses yang belum ada di `PERIODS` tanpa mengubah baris master/verifikasi.

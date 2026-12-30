@@ -44,7 +44,8 @@
       mutasi: true,
       'mutasi-input': true,
       kp: true,
-      'kp-input': true
+      'kp-input': true,
+      'settings-periods': true
     });
     var GROUP_ORDER = [
       'UTAMA',
@@ -126,7 +127,8 @@
       for (var i = 0; i < buttons.length; i++) {
         var btn = buttons[i];
         var page = btn.getAttribute('data-page') || btn.getAttribute('data-menu-id') || '';
-        var isActive = page === state.activePage;
+        var isActive = page === state.activePage
+          || (page === 'periods' && state.activePage === 'settings-periods');
         if (isActive) {
           if (btn.classList && typeof btn.classList.add === 'function') {
             btn.classList.add('sidebar-link--active');
@@ -169,6 +171,9 @@
         if (copy.menuId === 'import') {
           hasImport = true;
           copy.label = 'Import & Rekonsiliasi';
+        }
+        if (copy.menuId === 'periods') {
+          copy.label = 'Periode Rekonsiliasi';
         }
         if (copy.menuId === 'pegawai') hasPegawai = true;
         if (copy.menuId === 'import-log') hasImportLog = true;

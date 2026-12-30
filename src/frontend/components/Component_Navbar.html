@@ -122,36 +122,76 @@
       setText_('navbar-breadcrumb', group + ' / ' + title);
     }
 
+    function syncPeriodBadgeVisibility_() {
+      var badge = byId('navbar-period-badge');
+      var select = byId('navbar-period-select');
+      var hasOptions = Boolean(state.periodOptions && state.periodOptions.length > 0);
+      if (badge) {
+        // Sembunyikan pill badge ketika dropdown Period Switcher tampil agar tidak ada duplikasi label.
+        badge.hidden = hasOptions;
+      }
+      if (select) {
+        select.hidden = !hasOptions;
+        var baseCls = 'navbar-period-select';
+        var st = (state.activePeriod && state.activePeriod.periodId && state.activePeriod.periodId !== 'ALL')
+          ? String(state.activePeriod.periodStatus || '').toUpperCase()
+          : '';
+        if (st === 'AKTIF') {
+          select.className = baseCls + ' navbar-period-select--active';
+        } else if (st === 'DITUTUP' || st === 'ARSIP') {
+          select.className = baseCls + ' navbar-period-select--locked';
+        } else {
+          select.className = baseCls;
+        }
+      }
+    }
+
     function setActivePeriod(periodSummary) {
       state.activePeriod = periodSummary || null;
       var badge = byId('navbar-period-badge');
       if (badge) {
-        if (!state.activePeriod || !state.activePeriod.label) {
+        if (!state.activePeriod || state.activePeriod.periodId === 'ALL' || (!state.activePeriod.periodId && !state.activePeriod.label)) {
           badge.className = 'status-badge status-badge--belum-diverifikasi';
-          badge.textContent = 'Belum Ada Periode Aktif';
+          badge.textContent = (state.periodOptions && state.periodOptions.length > 0)
+            ? 'Semua Periode'
+            : 'Belum Ada Periode Aktif';
         } else {
           var status = String(state.activePeriod.periodStatus || '').toUpperCase();
+          var baseLabel = state.activePeriod.label || state.activePeriod.periodId;
           if (status === 'AKTIF') {
             badge.className = 'status-badge status-badge--terverifikasi';
-            badge.textContent = state.activePeriod.label + ' · Periode Aktif';
-          } else if (status === 'DITUTUP' || status === 'ARSIP') {
+            badge.textContent = baseLabel + ' · Periode Aktif';
+          } else if (status === 'DITUTUP') {
             badge.className = 'status-badge status-badge--warning';
-            badge.textContent = state.activePeriod.label + ' · ' + status + ' (Read-only)';
+            badge.textContent = baseLabel + ' · Terkunci / Ditutup (Read-only)';
+          } else if (status === 'ARSIP') {
+            badge.className = 'status-badge status-badge--belum-diverifikasi';
+            badge.textContent = baseLabel + ' · ARSIP (Read-only)';
+          } else if (status === 'DIBUKA_KEMBALI') {
+            badge.className = 'status-badge status-badge--dalam-proses';
+            badge.textContent = baseLabel + ' · Dibuka Kembali';
           } else {
             badge.className = 'status-badge status-badge--dalam-proses';
-            badge.textContent = state.activePeriod.label + (status ? (' · ' + status) : '');
+            badge.textContent = baseLabel + (status ? (' · ' + status) : '');
           }
         }
       }
 
       var select = byId('navbar-period-select');
-      if (select && state.activePeriod && state.activePeriod.periodId) {
-        select.value = state.activePeriod.periodId;
+      if (select) {
+        if (state.activePeriod && state.activePeriod.periodId && state.activePeriod.periodId !== 'ALL') {
+          select.value = state.activePeriod.periodId;
+        } else {
+          select.value = '';
+        }
       }
+      syncPeriodBadgeVisibility_();
     }
 
-    function setPeriodOptions(periods, selectedPeriodId) {
+    function setPeriodOptions(periods, selectedPeriodId, options) {
       var select = byId('navbar-period-select');
+      var opts = options || {};
+      var includeAll = opts.includeAllOption !== false;
       state.periodOptions = Array.isArray(periods) ? periods.slice() : [];
       if (!select || !global.document) {
         return;
@@ -161,7 +201,14 @@
       }
       if (!state.periodOptions.length) {
         select.hidden = true;
+        syncPeriodBadgeVisibility_();
         return;
+      }
+      if (includeAll) {
+        var optAll = global.document.createElement('option');
+        optAll.value = '';
+        optAll.textContent = 'Semua Periode';
+        select.appendChild(optAll);
       }
       for (var i = 0; i < state.periodOptions.length; i++) {
         var p = state.periodOptions[i];
@@ -170,13 +217,19 @@
         }
         var opt = global.document.createElement('option');
         opt.value = p.periodId;
-        opt.textContent = (p.label || p.periodId) + (p.periodStatus ? (' (' + p.periodStatus + ')') : '');
+        var st = String(p.periodStatus || '').toUpperCase();
+        var stLbl = st === 'AKTIF' ? 'Aktif'
+          : (st === 'DITUTUP' ? 'Terkunci'
+            : (st === 'ARSIP' ? 'Arsip'
+              : (st === 'DIBUKA_KEMBALI' ? 'Dibuka Kembali' : (p.statusLabel || st))));
+        opt.textContent = (p.label || p.periodId) + (stLbl ? (' · ' + stLbl) : '');
         select.appendChild(opt);
       }
-      select.hidden = state.periodOptions.length <= 1;
-      if (selectedPeriodId) {
-        select.value = selectedPeriodId;
+      select.hidden = state.periodOptions.length === 0;
+      if (selectedPeriodId !== undefined && selectedPeriodId !== null) {
+        select.value = String(selectedPeriodId);
       }
+      syncPeriodBadgeVisibility_();
     }
 
     function setUnreadNotifications(count) {
@@ -264,11 +317,20 @@
           }
           if (found) {
             setActivePeriod(found);
+          } else {
+            setActivePeriod(null);
           }
           if (typeof state.onPeriodChange === 'function') {
             state.onPeriodChange(selectedId, found);
           }
         });
+      }
+    }
+
+    function setPeriodSwitcherVisible(visible) {
+      var wrap = byId('navbar-period-wrap');
+      if (wrap) {
+        wrap.hidden = !visible;
       }
     }
 
@@ -278,6 +340,7 @@
       setPageMeta: setPageMeta,
       setActivePeriod: setActivePeriod,
       setPeriodOptions: setPeriodOptions,
+      setPeriodSwitcherVisible: setPeriodSwitcherVisible,
       setUnreadNotifications: setUnreadNotifications,
       getActivePeriod: function () { return state.activePeriod; },
       onMenuToggle: function (fn) { state.onMenuToggle = typeof fn === 'function' ? fn : null; },

@@ -97,6 +97,9 @@
       lastDurationMs: {},
       displayedDataVersion: null,
       pendingServerVersion: null,
+      selectedPeriodId: '',
+      periodFilterUserExplicit: false,
+      periodOptions: [],
       syncTimerId: null,
       syncInFlight: false,
       syncStatusTimerId: null,
@@ -104,6 +107,22 @@
       kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, tidakBerlaku: 0, perluPerbaikan: 0, belumDiverifikasi: 0 }
     };
     var SYNC_INTERVAL_MS = 45000;
+    // Dropdown Period Switcher di Navbar hanya tampil di halaman yang bergantung filter periode.
+    var PERIOD_SWITCHER_VISIBLE_PAGES = Object.freeze({
+      dashboard: true,
+      reports: true,
+      pensiun: true,
+      mutasi: true,
+      kp: true
+    });
+
+    function syncNavbarPeriodSwitcherVisibility_(pageId) {
+      if (!global.MukesraNavbar || typeof global.MukesraNavbar.setPeriodSwitcherVisible !== 'function') {
+        return;
+      }
+      var key = String(pageId || 'dashboard').trim().toLowerCase();
+      global.MukesraNavbar.setPeriodSwitcherVisible(Boolean(PERIOD_SWITCHER_VISIBLE_PAGES[key]));
+    }
     var pensionsFormHomeParent_ = null;
     var pensionsFormHomeNext_ = null;
 
@@ -411,8 +430,10 @@
         }
       }
 
+      var activePid = state.selectedPeriodId || '';
       var reqPromise = isAuth
         ? api.request(meta.action, {
+          periodId: activePid,
           search: q.search || '',
           filters: q.filters || {},
           sortBy: q.sortBy || 'record_id',
@@ -424,6 +445,7 @@
         })
         : api.request('getPublicMonitoringDashboard', {
           processType: meta.processType,
+          periodId: activePid,
           search: q.search || '',
           filters: q.filters || {},
           sortBy: q.sortBy || 'record_id',
@@ -461,8 +483,30 @@
           state.kpiLoaded = true;
           updateKpiDisplay_(data.kpi);
         }
-        if (!isAuth && data.activePeriod && global.MukesraNavbar) {
-          global.MukesraNavbar.setActivePeriod(data.activePeriod);
+        if (!isAuth && global.MukesraNavbar) {
+          if (Array.isArray(data.availablePeriods)) {
+            state.periodOptions = data.availablePeriods;
+            if (typeof global.MukesraNavbar.setPeriodOptions === 'function') {
+              global.MukesraNavbar.setPeriodOptions(data.availablePeriods, state.selectedPeriodId || '');
+            }
+          }
+          if (!state.periodFilterUserExplicit && !state.selectedPeriodId && data.activePeriod && data.activePeriod.periodId) {
+            state.selectedPeriodId = data.activePeriod.periodId;
+            if (typeof global.MukesraNavbar.setPeriodOptions === 'function') {
+              global.MukesraNavbar.setPeriodOptions(state.periodOptions, state.selectedPeriodId);
+            }
+            global.MukesraNavbar.setActivePeriod(data.activePeriod);
+            state.tabLoaded = {};
+            state.defaultTabCache = {};
+            state.kpiLoaded = false;
+            return loadDashboardTab_(meta.key, q, true, opts);
+          }
+          if (state.selectedPeriodId) {
+            var selPub = findPeriodOption_(state.selectedPeriodId);
+            global.MukesraNavbar.setActivePeriod(selPub || data.activePeriod || null);
+          } else if (data.activePeriod && !state.periodOptions.length) {
+            global.MukesraNavbar.setActivePeriod(data.activePeriod);
+          }
         }
         var itemsArr = Array.isArray(data.items) ? data.items : [];
         if (isDefaultQuery) {
@@ -507,6 +551,18 @@
         userTeamCode: isAuth ? ((user && user.teamCode) || '') : '',
         periodStatus: (activePeriod && activePeriod.periodStatus) || 'AKTIF',
         periodLabel: (activePeriod && activePeriod.label) || '',
+        canEditCell: isAuth ? function (ctx) {
+          var row = ctx && ctx.row;
+          var rCode = String((ctx && ctx.roleCode) || '').toUpperCase();
+          var uTeam = String((ctx && ctx.userTeamCode) || '').toUpperCase();
+          var tTeam = String((ctx && ctx.teamCode) || '').toUpperCase();
+          if (row && row.period_id && global.MukesraPeriod && typeof global.MukesraPeriod.isDataPeriodMutable === 'function') {
+            if (!global.MukesraPeriod.isDataPeriodMutable(row.period_id)) return false;
+          }
+          if (rCode === 'SUPER_ADMIN') return true;
+          if (rCode.indexOf('VERIFIKATOR_') === 0) return Boolean(uTeam && uTeam === tTeam);
+          return false;
+        } : null,
         hideNipColumn: !isAuth,
         hideExport: !isAuth,
         hideDetailAction: !isAuth,
@@ -745,6 +801,30 @@
       roleActions.appendChild(btnImport);
       section.appendChild(roleActions);
 
+      var pubAnalyticsPanel = d.createElement('div');
+      pubAnalyticsPanel.id = 'dash-public-analytics-panel';
+      pubAnalyticsPanel.className = 'period-public-analytics-panel';
+      pubAnalyticsPanel.hidden = true;
+      var pubAnHeader = d.createElement('div');
+      pubAnHeader.className = 'ui-card__header';
+      pubAnHeader.style.padding = '0 0 var(--space-3) 0';
+      var pubAnTitle = d.createElement('h4');
+      pubAnTitle.className = 'ui-card__title';
+      pubAnTitle.textContent = 'Ringkasan Analisis Lintas Periode (Mode Publik)';
+      pubAnHeader.appendChild(pubAnTitle);
+      var pubAnClose = d.createElement('button');
+      pubAnClose.type = 'button';
+      pubAnClose.id = 'dash-btn-close-public-analytics';
+      pubAnClose.className = 'ui-btn ui-btn--outline ui-btn--sm';
+      pubAnClose.textContent = 'Tutup';
+      pubAnClose.addEventListener('click', function () { pubAnalyticsPanel.hidden = true; });
+      pubAnHeader.appendChild(pubAnClose);
+      pubAnalyticsPanel.appendChild(pubAnHeader);
+      var pubAnBody = d.createElement('div');
+      pubAnBody.id = 'dash-public-analytics-body';
+      pubAnalyticsPanel.appendChild(pubAnBody);
+      section.appendChild(pubAnalyticsPanel);
+
       // Tab Dashboard Utama: Master Pensiun (default) -> Master Mutasi -> Master KP
       var tabsBar = d.createElement('div');
       tabsBar.className = 'dash-tabs-bar';
@@ -779,6 +859,21 @@
       syncBadge.setAttribute('aria-live', 'polite');
       syncBadge.hidden = true;
       tabsRight.appendChild(syncBadge);
+
+      var periodAnBtn = d.createElement('button');
+      periodAnBtn.type = 'button';
+      periodAnBtn.id = 'dash-btn-period-analytics';
+      periodAnBtn.className = 'ui-btn ui-btn--ghost ui-btn--sm';
+      periodAnBtn.textContent = 'Analisis Lintas Periode';
+      periodAnBtn.addEventListener('click', function () {
+        var isAuthNow = Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated());
+        if (isAuthNow && global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
+          global.MukesraRouter.navigate('periods', { tab: 'analytics' });
+          return;
+        }
+        togglePublicPeriodAnalytics_();
+      });
+      tabsRight.appendChild(periodAnBtn);
 
       var refreshBtn = d.createElement('button');
       refreshBtn.type = 'button';
@@ -958,9 +1053,14 @@
       state.lastDurationMs = {};
       state.displayedDataVersion = null;
       state.pendingServerVersion = null;
+      state.selectedPeriodId = '';
+      state.periodFilterUserExplicit = false;
+      state.periodOptions = [];
       state.activeDashTab = 'pensiun';
       state.showingLoginForm = false;
       setStaleBannerVisible_(false);
+      var pubAnPanel = byId('dash-public-analytics-panel');
+      if (pubAnPanel) pubAnPanel.hidden = true;
       var syncBadge = byId('dash-sync-status');
       if (syncBadge) syncBadge.hidden = true;
       if (global.MukesraModal && typeof global.MukesraModal.close === 'function') {
@@ -987,6 +1087,9 @@
       if (global.MukesraVerification && typeof global.MukesraVerification.resetSessionState === 'function') {
         global.MukesraVerification.resetSessionState();
       }
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.resetSessionState === 'function') {
+        global.MukesraPeriod.resetSessionState();
+      }
       var authErr = byId('auth-error');
       if (authErr) {
         authErr.textContent = '';
@@ -994,6 +1097,121 @@
       }
       var healthRes = byId('health-check-result');
       if (healthRes) healthRes.textContent = '';
+    }
+
+    function findPeriodOption_(periodId) {
+      if (!periodId) return null;
+      for (var i = 0; i < state.periodOptions.length; i++) {
+        if (state.periodOptions[i].periodId === periodId) return state.periodOptions[i];
+      }
+      return null;
+    }
+
+    function applySelectedPeriodContext_(periodId, periodObj) {
+      state.periodFilterUserExplicit = true;
+      state.selectedPeriodId = periodId || '';
+      var obj = periodObj || findPeriodOption_(state.selectedPeriodId);
+      if (global.MukesraAPI && typeof global.MukesraAPI.setActivePeriodId === 'function') {
+        global.MukesraAPI.setActivePeriodId(state.selectedPeriodId || null);
+      }
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.setSelectedPeriodId === 'function') {
+        global.MukesraPeriod.setSelectedPeriodId(state.selectedPeriodId);
+      }
+      var pStatus = obj ? String(obj.periodStatus || '').toUpperCase() : 'AKTIF';
+      var isLocked = pStatus === 'DITUTUP' || pStatus === 'ARSIP' || pStatus === 'DRAFT' || pStatus === 'TERDETEKSI';
+      DASH_TABS.forEach(function (t) {
+        var tbl = state.dashTables[t.key];
+        if (tbl && typeof tbl.setPeriodContext === 'function') {
+          tbl.setPeriodContext(obj || { periodStatus: 'AKTIF', label: '' });
+        }
+      });
+      ['dash-btn-add-pensiun', 'dash-btn-add-mutasi', 'dash-btn-add-kp'].forEach(function (btnId) {
+        var el = byId(btnId);
+        if (el) el.disabled = isLocked;
+      });
+      state.tabLoaded = {};
+      state.defaultTabCache = {};
+      state.kpiLoaded = false;
+      loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: false });
+    }
+
+    function togglePublicPeriodAnalytics_() {
+      var panel = byId('dash-public-analytics-panel');
+      var body = byId('dash-public-analytics-body');
+      var api = global.MukesraAPI;
+      if (!panel || !body || !api) return Promise.resolve(null);
+      if (!panel.hidden) {
+        panel.hidden = true;
+        return Promise.resolve(null);
+      }
+      panel.hidden = false;
+      clearEl_(body);
+      if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(body, { rows: 3 });
+      return api.request('getPublicPeriodAnalytics', {
+        rangeType: 'ALL',
+        processType: 'ALL'
+      }, { sessionToken: null }).then(function (res) {
+        clearEl_(body);
+        if (global.MukesraPeriod && typeof global.MukesraPeriod.renderAnalyticsInto === 'function') {
+          global.MukesraPeriod.renderAnalyticsInto(body, (res && res.data) || {});
+        }
+        return res;
+      }).catch(function (err) {
+        clearEl_(body);
+        var msg = (err && err.message) ? err.message : 'Gagal memuat ringkasan lintas periode.';
+        if (global.MukesraLoading) global.MukesraLoading.renderErrorState(body, { message: msg });
+        return null;
+      });
+    }
+
+    function onPeriodsUpdated(periods, activePeriod) {
+      state.periodOptions = Array.isArray(periods) ? periods.slice() : [];
+      var prevPid = state.selectedPeriodId;
+      if (!state.periodFilterUserExplicit && activePeriod && activePeriod.periodId) {
+        state.selectedPeriodId = activePeriod.periodId;
+      } else if (state.selectedPeriodId && !findPeriodOption_(state.selectedPeriodId)) {
+        state.selectedPeriodId = (activePeriod && activePeriod.periodId) ? activePeriod.periodId : '';
+      }
+      var cur = findPeriodOption_(state.selectedPeriodId);
+      if (global.MukesraAPI && typeof global.MukesraAPI.setActivePeriodId === 'function') {
+        global.MukesraAPI.setActivePeriodId(state.selectedPeriodId || null);
+      }
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.setSelectedPeriodId === 'function') {
+        global.MukesraPeriod.setSelectedPeriodId(state.selectedPeriodId || '');
+      }
+      if (global.MukesraNavbar) {
+        if (typeof global.MukesraNavbar.setPeriodOptions === 'function') {
+          global.MukesraNavbar.setPeriodOptions(state.periodOptions, state.selectedPeriodId || '');
+        }
+        if (cur) {
+          global.MukesraNavbar.setActivePeriod(cur);
+        } else if (state.selectedPeriodId === '' && state.periodOptions.length > 0) {
+          global.MukesraNavbar.setActivePeriod(null);
+        } else if (activePeriod) {
+          global.MukesraNavbar.setActivePeriod(activePeriod);
+        }
+      }
+      var pStatus = cur ? String(cur.periodStatus || '').toUpperCase() : 'AKTIF';
+      var isLocked = pStatus === 'DITUTUP' || pStatus === 'ARSIP' || pStatus === 'DRAFT' || pStatus === 'TERDETEKSI';
+      DASH_TABS.forEach(function (t) {
+        var tbl = state.dashTables[t.key];
+        if (tbl && typeof tbl.setPeriodContext === 'function') {
+          tbl.setPeriodContext(cur || { periodStatus: 'AKTIF', label: '' });
+        }
+      });
+      ['dash-btn-add-pensiun', 'dash-btn-add-mutasi', 'dash-btn-add-kp'].forEach(function (btnId) {
+        var el = byId(btnId);
+        if (el) el.disabled = isLocked;
+      });
+      state.tabLoaded = {};
+      state.defaultTabCache = {};
+      state.kpiLoaded = false;
+      if (prevPid !== state.selectedPeriodId) {
+        var dashWs = byId('dashboard-workspace');
+        if (dashWs && !dashWs.hidden) {
+          loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: false });
+        }
+      }
     }
 
     function syncAuthToShell_(user, role, contextMeta) {
@@ -1058,6 +1276,7 @@
         var moduleView = byId('router-module-view');
         if (moduleView) moduleView.hidden = true;
         if (workspace) workspace.hidden = false;
+        syncNavbarPeriodSwitcherVisibility_('dashboard');
         if (sessionChanged || !state.dashTables.pensiun) {
           rebuildAllDashTables_(false, null, null, null);
         }
@@ -1083,10 +1302,22 @@
         rebuildAllDashTables_(true, role, user, activePeriod);
       }
 
+      if (!state.periodFilterUserExplicit && activePeriod && activePeriod.periodId) {
+        state.selectedPeriodId = activePeriod.periodId;
+        if (global.MukesraAPI && typeof global.MukesraAPI.setActivePeriodId === 'function') {
+          global.MukesraAPI.setActivePeriodId(activePeriod.periodId);
+        }
+      }
+
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.loadPeriods === 'function') {
+        global.MukesraPeriod.loadPeriods({ silent: true });
+      }
+
       var targetPage = state.bootstrap.initialPage || 'dashboard';
       if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
         global.MukesraRouter.navigate(targetPage, {}, { replace: true, silent: true });
       }
+      syncNavbarPeriodSwitcherVisibility_(targetPage);
       if (workspace && targetPage === 'dashboard') {
         workspace.hidden = false;
       }
@@ -1102,19 +1333,24 @@
       if (global.MukesraModal && typeof global.MukesraModal.init === 'function') global.MukesraModal.init();
       if (global.MukesraSidebar && typeof global.MukesraSidebar.init === 'function') global.MukesraSidebar.init();
       if (global.MukesraNavbar && typeof global.MukesraNavbar.init === 'function') {
-        global.MukesraNavbar.init({ onLoginClick: openLoginOverlay_ });
+        global.MukesraNavbar.init({
+          onLoginClick: openLoginOverlay_,
+          onPeriodChange: applySelectedPeriodContext_
+        });
       }
       if (global.MukesraRouter && typeof global.MukesraRouter.init === 'function') global.MukesraRouter.init();
       if (global.MukesraMasterData && typeof global.MukesraMasterData.init === 'function') global.MukesraMasterData.init();
       if (global.MukesraMasterForms && typeof global.MukesraMasterForms.init === 'function') global.MukesraMasterForms.init();
       if (global.MukesraImport && typeof global.MukesraImport.init === 'function') global.MukesraImport.init();
       if (global.MukesraVerification && typeof global.MukesraVerification.init === 'function') global.MukesraVerification.init();
+      if (global.MukesraPeriod && typeof global.MukesraPeriod.init === 'function') global.MukesraPeriod.init();
 
       var cancelLoginBtn = byId('auth-cancel-login');
       if (cancelLoginBtn) cancelLoginBtn.addEventListener('click', closeLoginOverlay_);
 
       if (global.MukesraRouter && typeof global.MukesraRouter.onRouteChange === 'function') {
         global.MukesraRouter.onRouteChange(function (pageId) {
+          syncNavbarPeriodSwitcherVisibility_(pageId);
           var ep = getEntryPanel_();
           if (ep) ep.hidden = true;
           if (pageId === 'dashboard' && global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated()) {
@@ -1164,6 +1400,9 @@
       },
       checkForUpdates: checkForUpdates,
       stopRealtimeSync: stopRealtimeSync,
+      onPeriodsUpdated: onPeriodsUpdated,
+      applySelectedPeriodContext: applySelectedPeriodContext_,
+      getSelectedPeriodId: function () { return state.selectedPeriodId; },
       getDataVersion: function () { return state.displayedDataVersion; },
       openLoginOverlay: openLoginOverlay_,
       closeLoginOverlay: closeLoginOverlay_,
