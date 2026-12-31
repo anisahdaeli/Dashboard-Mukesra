@@ -117,7 +117,7 @@ test('5.1-A1: Master_Pegawai.gs has zero direct GAS I/O calls', () => {
 
 test('5.1-B1: createMasterPegawai, searchPegawaiByNip, listMasterPegawai, and duplicate NIP rejection', () => {
   const { call, login } = createEnv();
-  const mukTok = login('mukesra.koord');
+  const mukTok = login('admin.data1');
   const verifTok = login('bmnp.verif1');
 
   // Invalid NIP rejected (non-18 digit & numeric)
@@ -190,7 +190,7 @@ test('5.1-C1: updateMasterPegawai enforces VERSION_CONFLICT, forbids changing NI
 
 test('5.6-D1: getPegawaiDetail returns 360° history (Pensiun/Mutasi/KP) and enforces read-only flags for Verifikator', () => {
   const { call, login } = createEnv();
-  const mukTok = login('mukesra.koord');
+  const mukTok = login('admin.data1');
   const verifTok = login('bmnp.verif1');
 
   call('createMasterPegawai', { nip: '197203031997031001', nama: 'Pegawai Lengkap', pangkatGolongan: 'III/c' }, mukTok);

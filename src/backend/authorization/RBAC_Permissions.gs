@@ -47,6 +47,7 @@ var RBAC_ACTIONS = Object.freeze({
   VIEW: 'VIEW',
   CREATE: 'CREATE',
   UPDATE: 'UPDATE',
+  DELETE: 'DELETE',
   VERIFY: 'VERIFY',
   REQUEST_REVISION: 'REQUEST_REVISION',
   UPLOAD: 'UPLOAD',
@@ -167,25 +168,28 @@ var RBAC_CANONICAL_RULES_ = (function () {
     // 1. Dashboard (1)
     buildRule(R.DASHBOARD, A.VIEW, viewAllReadVerifiers),
 
-    // 2. Master Pegawai (3)
+    // 2. Master Pegawai (3) — tulis eksklusif ADMIN & SUPER_ADMIN
     buildRule(R.MASTER_PEGAWAI, A.VIEW, viewAllReadVerifiers),
-    buildRule(R.MASTER_PEGAWAI, A.CREATE, writeNonVerifiers),
-    buildRule(R.MASTER_PEGAWAI, A.UPDATE, writeNonVerifiers),
+    buildRule(R.MASTER_PEGAWAI, A.CREATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_PEGAWAI, A.UPDATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
 
-    // 3. Master Pensiun (3)
+    // 3. Master Pensiun (4) — tulis & hapus eksklusif ADMIN & SUPER_ADMIN
     buildRule(R.MASTER_PENSIUN, A.VIEW, viewAllReadVerifiers),
-    buildRule(R.MASTER_PENSIUN, A.CREATE, writeNonVerifiers),
-    buildRule(R.MASTER_PENSIUN, A.UPDATE, writeNonVerifiers),
+    buildRule(R.MASTER_PENSIUN, A.CREATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_PENSIUN, A.UPDATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_PENSIUN, A.DELETE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
 
-    // 4. Master Mutasi (3)
+    // 4. Master Mutasi (4) — tulis & hapus eksklusif ADMIN & SUPER_ADMIN
     buildRule(R.MASTER_MUTASI, A.VIEW, viewAllReadVerifiers),
-    buildRule(R.MASTER_MUTASI, A.CREATE, writeNonVerifiers),
-    buildRule(R.MASTER_MUTASI, A.UPDATE, writeNonVerifiers),
+    buildRule(R.MASTER_MUTASI, A.CREATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_MUTASI, A.UPDATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_MUTASI, A.DELETE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
 
-    // 5. Master KP — provisional OPEN-02 (3)
+    // 5. Master KP — provisional OPEN-02 (4) — tulis & hapus eksklusif ADMIN & SUPER_ADMIN
     buildRule(R.MASTER_KP, A.VIEW, viewAllReadVerifiers),
-    buildRule(R.MASTER_KP, A.CREATE, writeNonVerifiers),
-    buildRule(R.MASTER_KP, A.UPDATE, writeNonVerifiers),
+    buildRule(R.MASTER_KP, A.CREATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_KP, A.UPDATE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
+    buildRule(R.MASTER_KP, A.DELETE, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
 
     // 6. Verification Engine (6)
     buildRule(R.VERIFICATION, A.VIEW, viewAllReadVerifiers),
@@ -211,8 +215,8 @@ var RBAC_CANONICAL_RULES_ = (function () {
     // 8. SK Documents (1)
     buildRule(R.SK_DOCUMENTS, A.UPLOAD, writeNonVerifiers),
 
-    // 9. Import Mutasi & Pensiun (2)
-    buildRule(R.IMPORT_MUTASI, A.IMPORT, writeNonVerifiers),
+    // 9. Import Mutasi & Pensiun (2) — eksklusif ADMIN & SUPER_ADMIN
+    buildRule(R.IMPORT_MUTASI, A.IMPORT, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
     buildRule(R.IMPORT_PENSIUN, A.IMPORT, mapRoles(ADMIN_ONLY, S.ALL, ALL_FIELDS)),
 
     // 10. Periods (3)
@@ -326,7 +330,7 @@ function getCanonicalRolesDefinitions() {
   return [
     { role_code: 'SUPER_ADMIN', role_name: 'Super Admin', team_code: '', description: 'Mengelola keseluruhan sistem, konfigurasi, pengguna, role, periode, reopen, dan audit log.', is_verifier: false, is_active: true },
     { role_code: 'ADMIN', role_name: 'Admin', team_code: '', description: 'Mengelola master data, import/rekonsiliasi Excel, pengguna (non-Super Admin), dan reopen.', is_verifier: false, is_active: true },
-    { role_code: 'TIM_MUKESRA', role_name: 'Tim Mukesra', team_code: '', description: 'Mengelola proses Pensiun/Mutasi/KP, import Mutasi, monitoring, finalisasi, dan laporan.', is_verifier: false, is_active: true },
+    { role_code: 'TIM_MUKESRA', role_name: 'Tim Mukesra', team_code: '', description: 'Akses baca Master Data (read-only), verifikasi, monitoring, finalisasi, dan laporan (tanpa akses Import & tulis/hapus Master).', is_verifier: false, is_active: true },
     { role_code: 'VERIFIKATOR_BMNP', role_name: 'Verifikator BMNP', team_code: 'BMNP', description: 'Verifikasi Surat Bebas BMN.', is_verifier: true, is_active: true },
     { role_code: 'VERIFIKATOR_INSPEKTORAT', role_name: 'Verifikator Inspektorat', team_code: 'INSPEKTORAT', description: 'Verifikasi Surat Bebas Temuan.', is_verifier: true, is_active: true },
     { role_code: 'VERIFIKATOR_BPK', role_name: 'Verifikator BPK', team_code: 'BPK', description: 'Verifikasi Surat Bebas TGR.', is_verifier: true, is_active: true },

@@ -316,3 +316,49 @@ function listDocumentHistoryForRecord_(recordId, teamCode) {
   });
   return rows;
 }
+
+/**
+ * Memindahkan daftar file Google Drive ke Trash (dipakai saat hard-delete nominasi oleh Admin/Super Admin).
+ * Aman dijalankan di lingkungan Node mock (bila DriveApp tidak tersedia, mengembalikan skippedRuntime: true).
+ *
+ * @param {Array<string>} driveFileIds Daftar ID file Google Drive.
+ * @return {{trashedCount: number, failedIds: Array<string>, skippedRuntime: boolean}}
+ */
+function trashPrivateDriveFilesByIds_(driveFileIds) {
+  var uniqueIds = [];
+  var seen = {};
+  var list = Array.isArray(driveFileIds) ? driveFileIds : [];
+  for (var i = 0; i < list.length; i++) {
+    var fid = String(list[i] || '').trim();
+    if (!fid || seen[fid]) continue;
+    seen[fid] = true;
+    uniqueIds.push(fid);
+  }
+  if (uniqueIds.length === 0) {
+    return { trashedCount: 0, failedIds: [], skippedRuntime: false };
+  }
+  if (typeof DriveApp === 'undefined' || !DriveApp || typeof DriveApp.getFileById !== 'function') {
+    return { trashedCount: 0, failedIds: [], skippedRuntime: true };
+  }
+
+  var trashedCount = 0;
+  var failedIds = [];
+  for (var j = 0; j < uniqueIds.length; j++) {
+    var id = uniqueIds[j];
+    try {
+      var file = DriveApp.getFileById(id);
+      if (file && typeof file.setTrashed === 'function') {
+        file.setTrashed(true);
+        trashedCount += 1;
+      } else {
+        failedIds.push(id);
+      }
+    } catch (err) {
+      failedIds.push(id);
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[DRIVE_TRASH_ERR] Gagal memindahkan berkas ke Trash:', sanitizeDriveErrMessage_(err && err.message));
+      }
+    }
+  }
+  return { trashedCount: trashedCount, failedIds: failedIds, skippedRuntime: false };
+}

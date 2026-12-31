@@ -17,9 +17,49 @@
     };
 
     var sessionToken = null;
+    var sessionEpoch = 0;
     var activePeriodId = null;
     var clientRequestSeq = 0;
     var authErrorListeners = [];
+    var WRITE_ACTIONS_INVALIDATE = {
+      createPensiun: true,
+      updatePensiun: true,
+      createMutasi: true,
+      updateMutasi: true,
+      createKP: true,
+      updateKP: true,
+      createPegawai: true,
+      updatePegawai: true,
+      submitVerification: true,
+      requestRevision: true,
+      resubmitVerification: true,
+      finalizeRecord: true,
+      reopenRecord: true,
+      uploadDocument: true,
+      registerDocumentLink: true,
+      replaceDocument: true,
+      importCommit: true,
+      deleteImportLog: true,
+      activatePeriod: true,
+      activateWorkPeriod: true,
+      updatePeriod: true,
+      closePeriod: true,
+      archivePeriod: true,
+      reopenPeriod: true,
+      deletePeriod: true,
+      executeCarryForward: true,
+      repairPeriodLabels: true,
+      createUser: true,
+      updateUser: true,
+      toggleUserStatus: true,
+      markNotificationRead: true,
+      markAllNotificationsRead: true
+    };
+    var AUTH_LIFECYCLE_ACTIONS = {
+      loginUser: true,
+      logoutUser: true,
+      getSessionContext: true
+    };
 
     function pad3(num) {
       var str = String(num);
@@ -56,8 +96,24 @@
       return Boolean(global && global.google && global.google.script && global.google.script.run);
     }
 
+    function bumpSessionEpoch() {
+      sessionEpoch += 1;
+      if (global.MukesraStore && typeof global.MukesraStore.clearAll === 'function') {
+        global.MukesraStore.clearAll();
+      }
+      return sessionEpoch;
+    }
+
+    function getSessionEpoch() {
+      return sessionEpoch;
+    }
+
     function setSessionToken(token) {
-      sessionToken = (typeof token === 'string' && token.trim()) ? token.trim() : null;
+      var next = (typeof token === 'string' && token.trim()) ? token.trim() : null;
+      if (next !== sessionToken) {
+        sessionToken = next;
+        bumpSessionEpoch();
+      }
     }
 
     function getSessionToken() {
@@ -66,6 +122,7 @@
 
     function clearSessionToken() {
       sessionToken = null;
+      bumpSessionEpoch();
     }
 
     function setActivePeriodId(periodId) {
@@ -138,7 +195,10 @@
         );
       }
 
-      var envelope = buildRequestEnvelope(action.trim(), payload, opts);
+      var actionName = action.trim();
+      var envelope = buildRequestEnvelope(actionName, payload, opts);
+      var reqEpoch = sessionEpoch;
+      var trackEpoch = !AUTH_LIFECYCLE_ACTIONS[actionName] && opts.ignoreEpoch !== true;
       var timeoutMs = (typeof opts.timeoutMs === 'number') ? opts.timeoutMs : DEFAULT_TIMEOUT_MS;
 
       return new Promise(function (resolve, reject) {
@@ -181,7 +241,23 @@
                 return;
               }
 
+              if (trackEpoch && reqEpoch !== sessionEpoch) {
+                finish(
+                  reject,
+                  createClientError('SESSION_SUPERSEDED', 'Respons dari sesi sebelumnya diabaikan.', null)
+                );
+                return;
+              }
+
               if (response.success === true) {
+                if (global.MukesraStore) {
+                  var nextVer = (response.meta && response.meta.dataVersion) ? String(response.meta.dataVersion) : null;
+                  if (WRITE_ACTIONS_INVALIDATE[actionName] && typeof global.MukesraStore.onWriteSuccess === 'function') {
+                    global.MukesraStore.onWriteSuccess(nextVer);
+                  } else if (nextVer && typeof global.MukesraStore.syncDataVersion === 'function') {
+                    global.MukesraStore.syncDataVersion(nextVer);
+                  }
+                }
                 finish(resolve, response);
                 return;
               }
@@ -286,6 +362,8 @@
       setSessionToken: setSessionToken,
       getSessionToken: getSessionToken,
       clearSessionToken: clearSessionToken,
+      getSessionEpoch: getSessionEpoch,
+      bumpSessionEpoch: bumpSessionEpoch,
       setActivePeriodId: setActivePeriodId,
       getActivePeriodId: getActivePeriodId,
       onAuthError: onAuthError,

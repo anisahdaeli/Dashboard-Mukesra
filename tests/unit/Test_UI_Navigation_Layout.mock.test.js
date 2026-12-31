@@ -246,7 +246,7 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
   const cases = [
     ['SUPER_ADMIN', 9, true, true, true],
     ['ADMIN', 8, true, false, true],
-    ['TIM_MUKESRA', 7, false, false, true],
+    ['TIM_MUKESRA', 6, false, false, false],
     ['VERIFIKATOR_BMNP', 4, false, false, false]
   ];
 
@@ -265,7 +265,7 @@ test('4.2-B1: Sidebar filters menus accurately by RBAC across SUPER_ADMIN, ADMIN
     }
     assert.equal(ids.includes('settings-users'), canUsers, `${role} settings-users visibility`);
     assert.equal(ids.includes('settings-rbac'), canRbac, `${role} settings-rbac visibility`);
-    assert.equal(ids.includes('pegawai'), canData, `${role} pegawai visibility`);
+    assert.equal(ids.includes('pegawai'), role !== 'VERIFIKATOR_BMNP', `${role} pegawai visibility`);
     assert.equal(ids.includes('import'), canData, `${role} import visibility`);
     assert.equal(ids.includes('import-log'), false, `${role} import-log must be removed from sidebar`);
     assert.equal(ids.includes('settings-status'), false, `${role} settings-status must be removed from sidebar`);

@@ -44,7 +44,7 @@ function registerMasterPegawaiRoutes() {
     requiresAuth: true,
     resource: 'MASTER_PEGAWAI',
     permissionAction: 'CREATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     skipPeriodCheck: true,
     skipRecordLockCheck: true,
     override: true,
@@ -56,7 +56,7 @@ function registerMasterPegawaiRoutes() {
     requiresAuth: true,
     resource: 'MASTER_PEGAWAI',
     permissionAction: 'UPDATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     skipPeriodCheck: true,
     skipRecordLockCheck: true,
     override: true,
@@ -483,6 +483,7 @@ function handleUpdateMasterPegawai_(context) {
 
   var actor = (context.session && context.session.username) || 'SYSTEM';
   var actorRole = (context.session && context.session.roleCode) || '';
+  patch.data_source = String(existing.data_source || '').trim().toUpperCase() === 'MANUAL' ? 'MANUAL' : 'MANUAL_EDITED';
   patch.updated_at = getWibTimestamp();
   patch.updated_by = actor;
 
@@ -653,8 +654,14 @@ function handleGetPegawaiDetail_(context) {
       permissions: {
         canEditPegawai: canManageMaster,
         canCreatePensiun: evaluateRoleAccess(roleCode, 'MASTER_PENSIUN', 'CREATE').allowed,
+        canEditPensiun: evaluateRoleAccess(roleCode, 'MASTER_PENSIUN', 'UPDATE').allowed,
+        canDeletePensiun: evaluateRoleAccess(roleCode, 'MASTER_PENSIUN', 'DELETE').allowed,
         canCreateMutasi: evaluateRoleAccess(roleCode, 'MASTER_MUTASI', 'CREATE').allowed,
-        canCreateKp: evaluateRoleAccess(roleCode, 'MASTER_KP', 'CREATE').allowed
+        canEditMutasi: evaluateRoleAccess(roleCode, 'MASTER_MUTASI', 'UPDATE').allowed,
+        canDeleteMutasi: evaluateRoleAccess(roleCode, 'MASTER_MUTASI', 'DELETE').allowed,
+        canCreateKp: evaluateRoleAccess(roleCode, 'MASTER_KP', 'CREATE').allowed,
+        canEditKp: evaluateRoleAccess(roleCode, 'MASTER_KP', 'UPDATE').allowed,
+        canDeleteKp: evaluateRoleAccess(roleCode, 'MASTER_KP', 'DELETE').allowed
       }
     },
     'Detail pegawai berhasil diambil',

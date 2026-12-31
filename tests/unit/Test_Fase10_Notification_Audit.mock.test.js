@@ -513,8 +513,12 @@ test('10.3: Pengingat faktual (Single Source of Truth), OPEN-05-SLA nonaktif, & 
   const dash = callApi(ctx, 'getDashboardSummary', { periodId: 'PRD-2026-12' }, 'tok-admin');
   assert.equal(dash.success, true);
 
-  const mon = callApi(ctx, 'getActivityMonitoring', { periodId: 'PRD-2026-12' }, 'tok-admin');
+  const mon = callApi(ctx, 'getActivityMonitoring', { periodId: 'PRD-2026-12' }, 'tok-bmnp');
   assert.equal(mon.success, true);
+  assert.equal(mon.data.scope, 'OWN_TEAM');
+  const monAdmin = callApi(ctx, 'getActivityMonitoring', { periodId: 'PRD-2026-12' }, 'tok-admin');
+  assert.equal(monAdmin.success, false);
+  assert.equal(errCode(monAdmin), 'RBAC_FORBIDDEN');
 
   // Angka Perlu Perbaikan dan beban antrean 6 tim cocok 100% dengan Dashboard Utama
   assert.equal(mon.data.reminders.revisionReminder.count, dash.data.kpi.perluPerbaikan);
@@ -631,10 +635,10 @@ test('UI/UX 7 Poin: Fullscreen, ikon+tooltip, pensil sel tim, popover notifikasi
   assert.equal(bmnpPerf.data.items.length, 1);
   assert.equal(bmnpPerf.data.items[0].teamCode, 'BMNP');
 
-  // Admin melihat kedua tim
+  // Admin ditolak mengakses getTeamPerformanceLogs (khusus 6 role Verifikator)
   const adminPerf = callApi(ctx, 'getTeamPerformanceLogs', {}, 'tok-admin');
-  assert.equal(adminPerf.success, true);
-  assert.equal(adminPerf.data.items.length, 2);
+  assert.equal(adminPerf.success, false);
+  assert.equal(errCode(adminPerf), 'RBAC_FORBIDDEN');
 
   // Verifikasi RBAC getVerificationQueue: Admin boleh, Verifikator ditolak
   const vQueue = ctx.authorizeApiRequest(

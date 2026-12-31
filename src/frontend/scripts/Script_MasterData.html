@@ -61,6 +61,17 @@
       }
     }
 
+    function canViewPegawai_() {
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.hasPermission === 'function') {
+        return rbac.hasPermission('MASTER_PEGAWAI', 'VIEW');
+      }
+      var auth = global.MukesraAuth;
+      var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      var code = role ? String(role.roleCode || '').toUpperCase() : '';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN' || code === 'TIM_MUKESRA';
+    }
+
     function canManageMaster_() {
       var rbac = global.MukesraRBAC;
       if (rbac && typeof rbac.hasPermission === 'function') {
@@ -70,7 +81,7 @@
       var auth = global.MukesraAuth;
       var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
       var code = role ? String(role.roleCode || '').toUpperCase() : '';
-      return code === 'SUPER_ADMIN' || code === 'ADMIN' || code === 'TIM_MUKESRA';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN';
     }
 
     function getRoleCtx_() {
@@ -338,6 +349,63 @@
       ]
     };
 
+    function openDeleteProcessModal_(key, row, actionName, table) {
+      if (!row || !global.MukesraModal || !global.MukesraAPI) return Promise.resolve(null);
+      var serviceLabelMap = {
+        pensiun: { label: 'Master Pensiun', deleteAction: 'deletePensiun' },
+        mutasi: { label: 'Master Mutasi', deleteAction: 'deleteMutasi' },
+        kp: { label: 'Master KP', deleteAction: 'deleteKP' }
+      };
+      var meta = serviceLabelMap[key];
+      if (!meta) return Promise.resolve(null);
+
+      var verMap = (row.verifications && typeof row.verifications === 'object') ? row.verifications : {};
+      var verifiedCount = 0;
+      var docCount = 0;
+      Object.keys(verMap).forEach(function (tc) {
+        var v = verMap[tc] || {};
+        if (v.isChecked === true || v.verifiedBy || v.needsRevision === true || v.activeDocumentId || v.documentUrl) {
+          verifiedCount += 1;
+        }
+        if (v.activeDocumentId || v.documentUrl) {
+          docCount += 1;
+        }
+      });
+
+      var warnLine = (verifiedCount > 0 || docCount > 0)
+        ? ('PERINGATAN: ' + verifiedCount + ' tim sudah memiliki aktivitas verifikasi dan ' + docCount + ' dokumen aktif akan ikut DIHAPUS PERMANEN (file Google Drive dipindahkan ke Trash). ')
+        : 'Seluruh 6 baris verifikasi awal untuk nominasi ini akan ikut dihapus permanen. ';
+
+      return global.MukesraModal.confirm({
+        title: 'Hapus Permanen Nominasi ' + meta.label,
+        message: 'Hapus permanen data ' + (row.nama || '-') + ' (NIP ' + (row.nip || '-') + ', periode ' + (row.period_id || '-') + ') dari ' + meta.label + '? '
+          + warnLine
+          + 'Tindakan ini TIDAK memengaruhi Master Pegawai maupun layanan lain dan tercatat di Audit Log.',
+        requireReason: true,
+        minReasonLength: 5,
+        reasonLabel: 'Alasan Penghapusan Nominasi (Wajib)',
+        confirmLabel: 'Hapus Permanen',
+        confirmVariant: 'danger'
+      }).then(function (res) {
+        if (!res || !res.confirmed) return null;
+        return global.MukesraAPI.request(meta.deleteAction, {
+          recordId: row.record_id,
+          reason: res.reason
+        }).then(function (delRes) {
+          if (global.MukesraToast) global.MukesraToast.success(delRes.message || 'Nominasi berhasil dihapus permanen.');
+          var q = (table && typeof table.getState === 'function') ? table.getState() : null;
+          ignoreHandledRejection_(loadProcessList_(key, actionName, q));
+          if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') {
+            global.MukesraApp.refreshTab(key, { forceRefresh: true });
+          }
+          return delRes;
+        }).catch(function (err) {
+          if (global.MukesraToast) global.MukesraToast.error((err && err.message) || 'Gagal menghapus nominasi.');
+          return null;
+        });
+      });
+    }
+
     function ensureProcessTable_(key, mountId, title, subtitle, actionName, columns) {
       if (state.tables[key]) {
         return state.tables[key];
@@ -363,6 +431,21 @@
         compactTeamCells: true,
         onDetailClick: function (row) {
           openPegawaiDetail({ nip: row.nip, pegawaiId: row.pegawai_id });
+        },
+        onEditClick: function (row) {
+          if (!global.MukesraMasterForms) return;
+          var fn = key === 'pensiun'
+            ? global.MukesraMasterForms.openEditPensiun
+            : (key === 'mutasi' ? global.MukesraMasterForms.openEditMutasi : global.MukesraMasterForms.openEditKp);
+          if (typeof fn === 'function') {
+            fn(row, function () {
+              var q = (table && typeof table.getState === 'function') ? table.getState() : null;
+              ignoreHandledRejection_(loadProcessList_(key, actionName, q));
+            });
+          }
+        },
+        onDeleteClick: function (row) {
+          openDeleteProcessModal_(key, row, actionName, table);
         },
         onTeamAction: function (row, teamCode) {
           if (global.MukesraVerification && typeof global.MukesraVerification.openModal === 'function') {
@@ -912,9 +995,11 @@
       router.registerRoute('pegawai', {
         title: 'Master Pegawai',
         groupLabel: 'Master Data',
-        canAccess: function () { return canManageMaster_(); },
+        canAccess: function () { return canViewPegawai_(); },
         render: function (container) {
           showOnlySection_(container, 'page-pegawai-section');
+          var btnPegCreate = byId('pegawai-btn-create');
+          if (btnPegCreate) btnPegCreate.hidden = !canManageMaster_();
           ignoreHandledRejection_(loadMasterPegawai(1));
         }
       });
@@ -972,6 +1057,7 @@
       router.registerRoute('mutasi-input', {
         title: 'Input Mutasi',
         groupLabel: 'Mutasi',
+        canAccess: function () { return canManageMaster_(); },
         render: function (container, params) {
           showOnlySection_(container, 'page-mutasi-input-section');
           if (params && params.nip && global.MukesraMasterForms && typeof global.MukesraMasterForms.prefillMutasiNip === 'function') {
@@ -1003,6 +1089,7 @@
         title: 'Input KP',
         groupLabel: 'Kenaikan Pangkat',
         openDecision: 'OPEN-02',
+        canAccess: function () { return canManageMaster_(); },
         render: function (container, params) {
           showOnlySection_(container, 'page-kp-input-section');
           if (params && params.nip && global.MukesraMasterForms && typeof global.MukesraMasterForms.prefillKpNip === 'function') {

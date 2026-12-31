@@ -3,8 +3,8 @@
 | Informasi Dokumen | Keterangan |
 | --- | --- |
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-03`, `OPEN-05`, `OPEN-06`) |
-| **Tanggal Pembaruan** | 22 Desember 2026 |
-| **Status** | `ACCEPTED` untuk pengembangan (catatan terbuka: `OPEN-06-IMPORT`, `OPEN-03-PROD`) |
+| **Tanggal Pembaruan** | 31 Desember 2026 |
+| **Status** | `ACCEPTED` untuk pengembangan (`OPEN-06-IMPORT` selesai; tersisa `OPEN-03-PROD`) |
 | **Pemilik Dokumen** | Agent 02 (Authentication) & Agent 03 (Authorization/RBAC) |
 
 ---
@@ -77,7 +77,7 @@ Data berikut **100% dummy sintetis** untuk di-seed pada sheet `USERS` di environ
 | --- | --- | --- | --- |
 | 1 | `SUPER_ADMIN` | Super Admin | Mengelola keseluruhan sistem, konfigurasi, pengguna, role, periode, reopen, audit log |
 | 2 | `ADMIN` | Admin | Mengelola master data, import/rekonsiliasi Excel, pengguna (non-Super Admin), reopen |
-| 3 | `TIM_MUKESRA` | Tim Mukesra | Mengelola proses administrasi Pensiun/Mutasi/KP, import Mutasi, monitoring, finalisasi, laporan |
+| 3 | `TIM_MUKESRA` | Tim Mukesra | Monitoring, verifikasi dokumen/kelengkapan, finalisasi, kelola periode, laporan (*read-only* pada Master Data, tanpa akses Import) |
 | 4 | `VERIFIKATOR_BMNP` | Verifikator BMNP | Verifikasi Surat Bebas BMN |
 | 5 | `VERIFIKATOR_INSPEKTORAT` | Verifikator Inspektorat | Verifikasi Surat Bebas Temuan |
 | 6 | `VERIFIKATOR_BPK` | Verifikator BPK | Verifikasi Surat Bebas TGR |
@@ -95,10 +95,11 @@ Legenda: ✅ Diizinkan | ❌ Tidak Diizinkan | ⚠️ Sesuai Batasan Role/Tim | 
 | --- | :---: | :---: | :---: | :---: |
 | Melihat Dashboard Utama | ✅ | ✅ | ✅ | ✅ |
 | Melihat Master Data (Pensiun/Mutasi/KP) | ✅ | ✅ | ✅ | ✅ *(Read-Only penuh lintas kolom)* |
-| Input Manual Pensiun / Mutasi / KP | ✅ | ✅ | ✅ | ❌ |
-| Edit Master Data (Identitas/Admin) | ✅ | ✅ | ✅ | ❌ |
-| **Import Excel Mutasi** *(resmi Bab 2.2.C)* | ✅ | ✅ | ✅ | ❌ |
-| **Import Excel Pensiun / Umum** | ✅ | ✅ | `OPEN-06-IMPORT` *(default sementara: ❌)* | ❌ |
+| Input Manual Pensiun / Mutasi / KP | ✅ | ✅ | ❌ | ❌ |
+| Edit Master Data (Identitas/Admin) | ✅ | ✅ | ❌ | ❌ |
+| Hapus Nominasi Master (Pensiun/Mutasi/KP — Hard-Delete Terisolasi) | ✅ | ✅ *(tolak `FINAL`/periode terkunci, wajib alasan)* | ❌ | ❌ |
+| **Import Excel Mutasi** | ✅ | ✅ | ❌ | ❌ |
+| **Import Excel Pensiun / Umum** | ✅ | ✅ | ❌ | ❌ |
 | **Verifikasi Dokumen (Checkbox/Metode/Bukti)** | ⚠️ Sesuai role | ⚠️ Sesuai role *(non-tim)* | ⚠️ Sesuai role *(SK & cek kelengkapan)* | ✅ *(hanya sel tim sendiri)* |
 | Upload/Link Dokumen Verifikasi | ⚠️ Sesuai role | ❌ | ❌ | ✅ *(hanya sel tim sendiri)* |
 | Upload/Link SK Mutasi / SK KP | ✅ | ✅ | ✅ | ❌ |
@@ -111,6 +112,8 @@ Legenda: ✅ Diizinkan | ❌ Tidak Diizinkan | ⚠️ Sesuai Batasan Role/Tim | 
 | Mengubah Konfigurasi Sistem & Role Master | ✅ | ❌ | ❌ | ❌ |
 
 > **Penjelasan Hak Akses Verifikator (`OPEN-06` — `ACCEPTED`)**: Verifikator dapat **melihat** seluruh data pegawai dan status verifikasi tim lain serta **mengekspor** laporan (*read-only*). Pembatasan berlaku ketat pada **aksi ubah (*edit*)**: mereka tidak dapat mengubah data master maupun kolom verifikasi tim lain.
+>
+> **Matriks Kanonik Backend (`RBAC_Permissions.gs`, diperbarui 31 Des 2026)**: Berjumlah **`369` baris (`9 role × 41 operasi`)** dengan penambahan `RBAC_ACTIONS.DELETE` pada `MASTER_PENSIUN`, `MASTER_MUTASI`, dan `MASTER_KP`. `OPEN-06-IMPORT` resmi dikunci eksklusif untuk **`ADMIN` & `SUPER_ADMIN`** (`TIM_MUKESRA` *read-only* pada seluruh Master Data dan tidak mengakses `Import & Rekonsiliasi`).
 
 ---
 

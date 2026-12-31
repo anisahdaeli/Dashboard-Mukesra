@@ -43,7 +43,7 @@ function registerMasterKpRoutes() {
     requiresAuth: true,
     resource: 'MASTER_KP',
     permissionAction: 'CREATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     skipRecordLockCheck: true,
     override: true,
     description: 'Menambahkan transaksi KP baru [Provisional OPEN-02] dengan auto-fill NIP.',
@@ -54,10 +54,20 @@ function registerMasterKpRoutes() {
     requiresAuth: true,
     resource: 'MASTER_KP',
     permissionAction: 'UPDATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Memperbarui transaksi KP [Provisional OPEN-02] (optimistic locking).',
     handler: handleUpdateKp_
+  });
+
+  registerApiRoute('deleteKP', {
+    requiresAuth: true,
+    resource: 'MASTER_KP',
+    permissionAction: 'DELETE',
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
+    override: true,
+    description: 'Hapus permanen (hard-delete) nominasi KP terisolasi beserta verifikasi & dokumen terkait.',
+    handler: handleDeleteKp_
   });
 }
 
@@ -75,9 +85,13 @@ function handleGetKpList_(context) {
     APP_SHEET_NAMES.MASTER_KP,
     APP_PROCESS_TYPES.KP,
     payload,
-    ['record_id', 'nip', 'nama', 'unit_kerja', 'jenis_kp', 'golongan_lama', 'golongan_baru', 'no_sk_kp']
+    ['record_id', 'nip', 'nama', 'unit_kerja', 'jenis_kp', 'golongan_lama', 'golongan_baru', 'no_sk_kp'],
+    { session: context && context.session, includeSmartDataset: payload.includeSmartDataset === true }
   );
   var data = { items: result.items, provisional: MASTER_KP_PROVISIONAL_META_ };
+  if (result.smartDataset) {
+    data.smartDataset = result.smartDataset;
+  }
   if (payload.includeKpi === true) {
     var kpPid = readPayloadField_(payload, 'periodId', 'period_id');
     if (typeof computeUnifiedDashboardMetrics_ === 'function') {
@@ -253,16 +267,42 @@ function handleUpdateKp_(context) {
   var rawKet = readPayloadField_(payload, 'keterangan', 'keterangan');
   if (rawKet !== undefined) patch.keterangan = sanitizeOptionalString_(rawKet, 500);
 
+  var newPeriodId = '';
+  var rawTmtKp = readPayloadField_(payload, 'tmtKp', 'tmt_kp');
+  if (rawTmtKp !== undefined && String(rawTmtKp).trim() !== '') {
+    var tmtNext = assertValidOrThrow(validateIsoDate(rawTmtKp, true, 'tmtKp'));
+    if (tmtNext !== String(existing.tmt_kp || '')) {
+      patch.tmt_kp = tmtNext;
+      var derivedPid = derivePeriodIdFromTmt(tmtNext);
+      if (derivedPid !== String(existing.period_id || '')) {
+        assertMutablePeriodAndRecord(context.session, { periodId: derivedPid, allowFinalizedRecord: true });
+        assertNoDuplicateNipInPeriod_(APP_SHEET_NAMES.MASTER_KP, derivedPid, APP_PROCESS_TYPES.KP, existing.nip, recordId);
+        patch.period_id = derivedPid;
+        newPeriodId = derivedPid;
+      }
+    }
+  }
+
   if (Object.keys(patch).length === 0) {
     throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Tidak ada kolom perubahan yang dikirim.', null);
   }
 
   var actor = (context.session && context.session.username) || 'SYSTEM';
   var actorRole = (context.session && context.session.roleCode) || '';
-  patch.updated_at = getWibTimestamp();
+  var ts = getWibTimestamp();
+  patch.data_source = String(existing.data_source || '').trim().toUpperCase() === 'MANUAL' ? 'MANUAL' : 'MANUAL_EDITED';
+  patch.updated_at = ts;
   patch.updated_by = actor;
 
   var updated = dbUpdateRowWithVersion(APP_SHEET_NAMES.MASTER_KP, recordId, validVer, patch);
+  if (newPeriodId) {
+    syncProcessRecordPeriodId_(recordId, newPeriodId, actor, ts);
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_KP);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
+    }
+  }
   writeMasterDataAudit_({
     actorUsername: actor,
     actorRole: actorRole,
@@ -271,8 +311,20 @@ function handleUpdateKp_(context) {
     entityId: recordId,
     nip: existing.nip,
     fieldName: Object.keys(patch).join(','),
-    oldValue: { jenis_kp: existing.jenis_kp, golongan_baru: existing.golongan_baru, no_sk_kp: existing.no_sk_kp },
-    newValue: { jenis_kp: updated.record.jenis_kp, golongan_baru: updated.record.golongan_baru, no_sk_kp: updated.record.no_sk_kp },
+    oldValue: {
+      jenis_kp: existing.jenis_kp,
+      golongan_baru: existing.golongan_baru,
+      no_sk_kp: existing.no_sk_kp,
+      tmt_kp: existing.tmt_kp,
+      period_id: existing.period_id
+    },
+    newValue: {
+      jenis_kp: updated.record.jenis_kp,
+      golongan_baru: updated.record.golongan_baru,
+      no_sk_kp: updated.record.no_sk_kp,
+      tmt_kp: updated.record.tmt_kp,
+      period_id: updated.record.period_id
+    },
     requestId: context.requestId
   });
 
@@ -281,5 +333,17 @@ function handleUpdateKp_(context) {
     'Data KP (Provisional OPEN-02) berhasil diperbarui',
     null,
     context.requestId
+  );
+}
+
+/**
+ * Handler: deleteKP (hard-delete terisolasi khusus ADMIN & SUPER_ADMIN).
+ */
+function handleDeleteKp_(context) {
+  return deleteProcessRecordHardCommon_(
+    APP_SHEET_NAMES.MASTER_KP,
+    APP_PROCESS_TYPES.KP,
+    'tmt_kp',
+    context
   );
 }

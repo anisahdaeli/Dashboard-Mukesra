@@ -319,7 +319,7 @@ function makeMethod8StubZip() {
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
 
-test('S3: Target Data dropdown order is PENSIUN (default), MUTASI, KP, PEGAWAI; TIM_MUKESRA stays MUTASI', () => {
+test('S3: Target Data dropdown order is PENSIUN (default), MUTASI, KP, PEGAWAI; TIM_MUKESRA denied import', async () => {
   const pageHtml = read('src/frontend/pages/Page_Import.html');
   const selectMatch = pageHtml.match(/<select[^>]*id="import-process-type"[^>]*>([\s\S]*?)<\/select>/i);
   assert.ok(selectMatch, 'Dropdown #import-process-type wajib ada');
@@ -339,12 +339,17 @@ test('S3: Target Data dropdown order is PENSIUN (default), MUTASI, KP, PEGAWAI; 
   assert.equal(fe.MukesraImport.getStateSnapshot().processType, 'PENSIUN');
   assert.equal(byId.get('import-process-type').value, 'PENSIUN');
 
-  // Guard UX untuk TIM_MUKESRA tetap mengarahkan ke MUTASI.
+  // TIM_MUKESRA tidak lagi memiliki akses Import & Rekonsiliasi (ditolak di backend API & UI).
   const hTm = makeFrontendHarness(backend);
   hTm.setRole('mukesra.koord');
-  hTm.fe.MukesraImport.openPage(makeMockElement('div'));
-  assert.equal(hTm.fe.MukesraImport.getStateSnapshot().processType, 'MUTASI');
-  assert.equal(hTm.byId.get('import-process-type').value, 'MUTASI');
+  let errCode = '';
+  try {
+    const r = await hTm.fe.MukesraAPI.request('getImportHistory', {});
+    errCode = (r && r.errors && r.errors[0] && r.errors[0].code) || '';
+  } catch (e) {
+    errCode = e.code || e.message || '';
+  }
+  assert.equal(errCode, 'RBAC_FORBIDDEN');
 });
 
 test('S1 & S2: Two Pensiun files + static default BUP locks Excel dropdown, preserves NIP, prevents MISSING_NIP_MAPPING, and previews cleanly', async () => {

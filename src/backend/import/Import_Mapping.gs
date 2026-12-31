@@ -25,8 +25,7 @@ var IMPORT_SOURCE_MODES = Object.freeze({
 
 /** @const {Object<string, string>} */
 var IMPORT_MODES = Object.freeze({
-  INITIAL: 'INITIAL',
-  UPDATE: 'UPDATE'
+  UPSERT: 'UPSERT'
 });
 
 /** @const {string} */
@@ -493,10 +492,8 @@ function suggestColumnMapping(headers, processType, sourceRole) {
  */
 function validateImportMappings(processType, sources, mappingsBySource, options) {
   var opts = (options && typeof options === 'object') ? options : {};
-  var importMode = String(opts.importMode || IMPORT_MODES.INITIAL).trim().toUpperCase() === IMPORT_MODES.UPDATE
-    ? IMPORT_MODES.UPDATE
-    : IMPORT_MODES.INITIAL;
-  var syncExistingOnly = importMode === IMPORT_MODES.UPDATE && opts.syncExistingOnly === true;
+  var importMode = IMPORT_MODES.UPSERT;
+  var syncExistingOnly = opts.syncExistingOnly === true;
   var entity = getImportTargetEntity(processType);
   var srcList = Array.isArray(sources) ? sources : [];
   var maps = (mappingsBySource && typeof mappingsBySource === 'object') ? mappingsBySource : {};
@@ -753,7 +750,7 @@ function validateImportMappings(processType, sources, mappingsBySource, options)
       field: 'mappings',
       sourceId: null,
       message: syncExistingOnly
-        ? 'Mode Update Parsial membutuhkan pemetaan NIP dan minimal satu kolom target yang akan diperbarui.'
+        ? 'Opsi "Hanya perbarui data NIP yang sudah ada" membutuhkan pemetaan NIP dan minimal satu kolom target yang akan diperbarui.'
         : 'Mode Pendukung/Enrichment membutuhkan NIP dan minimal satu field pelengkap yang dipetakan.'
     });
   }

@@ -89,6 +89,72 @@
       return null;
     }
 
+    var VERIFIER_ONLY_CUSTOM_PAGES = Object.freeze({
+      'team-monitoring': true
+    });
+    var AUTHENTICATED_AUX_PAGES = Object.freeze({
+      'pegawai-detail': true,
+      notifications: true
+    });
+    var CATALOG_GUARDED_PAGES = Object.freeze({
+      dashboard: true,
+      pensiun: true,
+      mutasi: true,
+      'mutasi-input': true,
+      kp: true,
+      'kp-input': true,
+      verification: true,
+      pegawai: true,
+      import: true,
+      reports: true,
+      periods: true,
+      'settings-users': true,
+      'settings-rbac': true,
+      'settings-periods': true,
+      'settings-audit': true
+    });
+    var STANDALONE_SECTION_PAGE_MAP = Object.freeze([
+      Object.freeze({ id: 'page-verification-section', pages: Object.freeze(['verification']) }),
+      Object.freeze({ id: 'monitoring-page-root', pages: Object.freeze(['team-monitoring']) }),
+      Object.freeze({ id: 'reports-page-root', pages: Object.freeze(['reports']) }),
+      Object.freeze({ id: 'page-period-section', pages: Object.freeze(['periods', 'settings-periods']) }),
+      Object.freeze({ id: 'page-import-section', pages: Object.freeze(['import']) }),
+      Object.freeze({ id: 'rbac-users-section', pages: Object.freeze(['settings-users']) }),
+      Object.freeze({ id: 'audit-page-root', pages: Object.freeze(['settings-audit']) }),
+      Object.freeze({ id: 'page-pegawai-section', pages: Object.freeze(['pegawai']) }),
+      Object.freeze({ id: 'page-pensiun-section', pages: Object.freeze(['pensiun']) }),
+      Object.freeze({ id: 'page-mutasi-section', pages: Object.freeze(['mutasi']) }),
+      Object.freeze({ id: 'page-mutasi-input-section', pages: Object.freeze(['mutasi-input']) }),
+      Object.freeze({ id: 'page-kp-section', pages: Object.freeze(['kp']) }),
+      Object.freeze({ id: 'page-kp-input-section', pages: Object.freeze(['kp-input']) })
+    ]);
+
+    function getActiveRoleCode_() {
+      var auth = global.MukesraAuth;
+      if (!auth) return '';
+      var role = typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
+      var user = typeof auth.getCurrentUser === 'function' ? auth.getCurrentUser() : null;
+      return String((role && role.roleCode) || (user && user.roleCode) || '').trim().toUpperCase();
+    }
+
+    function menuCheck_(pageId) {
+      var rbac = global.MukesraRBAC;
+      if (rbac && typeof rbac.canAccessMenu === 'function') {
+        return Boolean(rbac.canAccessMenu(pageId));
+      }
+      return Boolean(findMenuByPage_(pageId));
+    }
+
+    function hideAllStandaloneSections_(activePage) {
+      var cur = String(activePage || '').toLowerCase();
+      for (var i = 0; i < STANDALONE_SECTION_PAGE_MAP.length; i++) {
+        var entry = STANDALONE_SECTION_PAGE_MAP[i];
+        if (entry.pages.indexOf(cur) !== -1) continue;
+        var el = byId(entry.id);
+        if (el) setHidden_(el, true);
+      }
+    }
+
     function canAccessPage(pageId) {
       var auth = global.MukesraAuth;
       if (!auth || typeof auth.isAuthenticated !== 'function' || !auth.isAuthenticated()) {
@@ -98,15 +164,29 @@
       if (target === 'import-log') {
         return canAccessPage('import');
       }
-      if (Object.prototype.hasOwnProperty.call(state.customRoutes, target)
-        && typeof state.customRoutes[target].canAccess === 'function') {
-        return Boolean(state.customRoutes[target].canAccess());
+      var custom = Object.prototype.hasOwnProperty.call(state.customRoutes, target)
+        ? state.customRoutes[target]
+        : null;
+      var customOk = function () {
+        return (!custom || typeof custom.canAccess !== 'function') ? true : Boolean(custom.canAccess());
+      };
+
+      if (VERIFIER_ONLY_CUSTOM_PAGES[target]) {
+        var roleCode = getActiveRoleCode_();
+        if (roleCode.indexOf('VERIFIKATOR_') !== 0) return false;
+        return menuCheck_(target) && customOk();
       }
-      var rbac = global.MukesraRBAC;
-      if (rbac && typeof rbac.canAccessMenu === 'function') {
-        return rbac.canAccessMenu(target);
+      if (AUTHENTICATED_AUX_PAGES[target]) {
+        return customOk();
       }
-      return Boolean(findMenuByPage_(target));
+      if (target === 'pegawai') {
+        var hasPegOrImport = menuCheck_('pegawai') || menuCheck_('import');
+        return hasPegOrImport && customOk();
+      }
+      if (CATALOG_GUARDED_PAGES[target]) {
+        return menuCheck_(target) && customOk();
+      }
+      return false;
     }
 
     function ensureModuleViewContainer_() {
@@ -229,8 +309,23 @@
       }
     }
 
+    function replaceHistory_(pageId) {
+      if (global.google && global.google.script && global.google.script.history) {
+        try {
+          if (typeof global.google.script.history.replace === 'function') {
+            global.google.script.history.replace(null, { page: pageId }, '');
+          } else if (typeof global.google.script.history.push === 'function') {
+            global.google.script.history.push(null, { page: pageId }, '');
+          }
+        } catch (e) {
+          // Abaikan jika history API tidak tersedia di lingkungan sandbox/preview.
+        }
+      }
+    }
+
     function pushHistory_(pageId, options) {
       if (options && options.replace) {
+        replaceHistory_(pageId);
         return;
       }
       if (global.google && global.google.script && global.google.script.history
@@ -241,6 +336,14 @@
           // Abaikan jika history API tidak tersedia di lingkungan sandbox/preview.
         }
       }
+    }
+
+    function resetToDefault() {
+      state.currentPage = 'dashboard';
+      setHidden_(byId('router-module-view'), true);
+      setHidden_(byId('rbac-users-section'), true);
+      hideAllStandaloneSections_('dashboard');
+      replaceHistory_('dashboard');
     }
 
     function navigate(pageId, params, options) {
@@ -268,11 +371,18 @@
         return { allowed: false, code: 'RBAC_FORBIDDEN', requestedPage: target, redirectedTo: null };
       }
 
+      if (AUTHENTICATED_AUX_PAGES[target] && Object.prototype.hasOwnProperty.call(state.customRoutes, target)) {
+        state.customRoutes[target].render(ensureModuleViewContainer_(), params || {});
+        return { allowed: true, code: 'OK', page: target, overlay: true };
+      }
+
       state.currentPage = target;
       var entryPanel = getEntryPanel_();
       var dashboardWorkspace = byId('dashboard-workspace');
       var usersSection = byId('rbac-users-section');
       var moduleView = byId('router-module-view');
+
+      hideAllStandaloneSections_(target);
 
       if (target === 'dashboard') {
         setHidden_(usersSection, true);
@@ -346,6 +456,7 @@
       registerRoute: registerRoute,
       canAccessPage: canAccessPage,
       navigate: navigate,
+      resetToDefault: resetToDefault,
       getCurrentPage: function () { return state.currentPage; },
       getRouteMeta: getRouteMeta,
       onRouteChange: onRouteChange

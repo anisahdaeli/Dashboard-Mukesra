@@ -879,29 +879,17 @@
       }
     }
 
-    function loadQueue(requestedPage, opts) {
-      if (!global.MukesraAPI) return Promise.resolve(null);
-      var o = opts || {};
-      var page = (typeof requestedPage === 'number' && requestedPage >= 1) ? requestedPage : state.queuePage;
-      var payload = {
-        periodId: state.periodId || '',
-        search: byId('verif-queue-search') ? byId('verif-queue-search').value.trim() : '',
-        processType: byId('verif-queue-process') ? byId('verif-queue-process').value : '',
-        teamCode: byId('verif-queue-team') ? byId('verif-queue-team').value : '',
-        derivedStatus: byId('verif-queue-status') ? byId('verif-queue-status').value : '',
-        page: page,
-        pageSize: 25,
-        forceRefresh: o.forceRefresh === true
-      };
-      var stateEl = byId('verif-queue-state');
-      if (stateEl) {
-        clearEl_(stateEl);
-        if (global.MukesraLoading && typeof global.MukesraLoading.renderSkeleton === 'function') {
-          global.MukesraLoading.renderSkeleton(stateEl, { rows: 3 });
-        }
-      }
-      return global.MukesraAPI.request('getVerificationQueue', payload).then(function (res) {
-        if (stateEl) clearEl_(stateEl);
+    function makeQueueCacheKey_(payload) {
+      return 'q:' + String(payload.periodId || 'ALL')
+        + ':' + String(payload.search || '')
+        + ':' + String(payload.processType || '')
+        + ':' + String(payload.teamCode || '')
+        + ':' + String(payload.derivedStatus || '')
+        + ':' + String(payload.page || 1)
+        + ':' + String(payload.pageSize || 25);
+    }
+
+    function renderQueueResponse_(res, page) {
         var d = doc_();
         var pag = (res.meta && res.meta.pagination) || {};
         state.queueItems = (res.data && Array.isArray(res.data.items)) ? res.data.items : [];
@@ -1045,6 +1033,43 @@
           });
         }
         return res;
+    }
+
+    function loadQueue(requestedPage, opts) {
+      if (!global.MukesraAPI) return Promise.resolve(null);
+      var o = opts || {};
+      var page = (typeof requestedPage === 'number' && requestedPage >= 1) ? requestedPage : state.queuePage;
+      var payload = {
+        periodId: state.periodId || '',
+        search: byId('verif-queue-search') ? byId('verif-queue-search').value.trim() : '',
+        processType: byId('verif-queue-process') ? byId('verif-queue-process').value : '',
+        teamCode: byId('verif-queue-team') ? byId('verif-queue-team').value : '',
+        derivedStatus: byId('verif-queue-status') ? byId('verif-queue-status').value : '',
+        page: page,
+        pageSize: 25,
+        forceRefresh: o.forceRefresh === true
+      };
+      var cacheKey = makeQueueCacheKey_(payload);
+      var stateEl = byId('verif-queue-state');
+      if (!o.forceRefresh && global.MukesraStore) {
+        var cachedRes = global.MukesraStore.get('verification', cacheKey);
+        if (cachedRes) {
+          if (stateEl) clearEl_(stateEl);
+          return Promise.resolve(renderQueueResponse_(cachedRes, page));
+        }
+      }
+      if (stateEl) {
+        clearEl_(stateEl);
+        if (global.MukesraLoading && typeof global.MukesraLoading.renderSkeleton === 'function') {
+          global.MukesraLoading.renderSkeleton(stateEl, { rows: 3 });
+        }
+      }
+      return global.MukesraAPI.request('getVerificationQueue', payload).then(function (res) {
+        if (stateEl) clearEl_(stateEl);
+        if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+          global.MukesraStore.set('verification', cacheKey, res);
+        }
+        return renderQueueResponse_(res, page);
       }).catch(function (err) {
         if (stateEl) {
           clearEl_(stateEl);

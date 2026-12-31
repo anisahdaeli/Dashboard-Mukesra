@@ -122,7 +122,7 @@ test('5.2-5.5-A1: Master_Pensiun/Mutasi/KP contain zero direct GAS I/O calls', (
 
 test('5.2-B1: Master Pensiun creates PSN ID + 6 VERIFICATION_RECORDS, enforces DUPLICATE_NIP_PROCESS, PERIOD_CLOSED, and FINAL lock', () => {
   const { ctx, call, login } = createEnv();
-  const mukTok = login('mukesra.koord');
+  const mukTok = login('admin.data1');
   const verifTok = login('bpk.verif1');
 
   const peg = call('createMasterPegawai', { nip: '196701011992031001', nama: 'Pegawai Pensiun Uji', unitKerja: 'Unit Lama', lksdm: '3' }, mukTok).data.pegawai;
@@ -172,7 +172,7 @@ test('5.2-B1: Master Pensiun creates PSN ID + 6 VERIFICATION_RECORDS, enforces D
 
 test('5.3-5.4-C1: Master Mutasi auto-fills from MASTER_PEGAWAI (TC-MST-01), validates URL, and rejects unknown NIP', () => {
   const { ctx, call, login } = createEnv();
-  const mukTok = login('mukesra.koord');
+  const mukTok = login('admin.data1');
 
   // Unknown NIP rejected
   assert.equal(call('createMutasi', {
@@ -223,7 +223,7 @@ test('5.3-5.4-C1: Master Mutasi auto-fills from MASTER_PEGAWAI (TC-MST-01), vali
 
 test('5.5-D1: Master KP operates provisionally under OPEN-02 and respects dynamic CONFIG.KP_REQUIRED_TEAMS', () => {
   const { ctx, call, login } = createEnv();
-  const mukTok = login('mukesra.koord');
+  const mukTok = login('admin.data1');
 
   ctx.dbInsertRow('CONFIG', { config_key: 'KP_REQUIRED_TEAMS', config_value: 'BMNP,BKPUK', description: 'Test OPEN-02 dynamic teams' });
   call('createMasterPegawai', { nip: '198505052010012001', nama: 'Pegawai KP Uji', pangkatGolongan: 'III/b', lksdm: '5' }, mukTok);
@@ -324,7 +324,7 @@ test('5.1-5.6-E1: Google Sheets native Date cells serialize cleanly over RPC for
   const callRaw = (action, payload, token) =>
     ctx.dispatchApiRequest({ action, sessionToken: token, payload: payload || {} });
 
-  const mukTok = callRaw('loginUser', { username: 'mukesra.koord', password: PW }, null).data.sessionToken;
+  const mukTok = callRaw('loginUser', { username: 'admin.data1', password: PW }, null).data.sessionToken;
   const bmnpTok = callRaw('loginUser', { username: 'bmnp.verif1', password: PW }, null).data.sessionToken;
   const nip = '197001011995031000';
 

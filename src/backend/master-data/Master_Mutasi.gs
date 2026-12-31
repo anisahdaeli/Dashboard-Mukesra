@@ -36,7 +36,7 @@ function registerMasterMutasiRoutes() {
     requiresAuth: true,
     resource: 'MASTER_MUTASI',
     permissionAction: 'CREATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     skipRecordLockCheck: true,
     override: true,
     description: 'Menambahkan transaksi Mutasi baru (auto-fill dari MASTER_PEGAWAI + 6 verifikasi awal).',
@@ -47,10 +47,20 @@ function registerMasterMutasiRoutes() {
     requiresAuth: true,
     resource: 'MASTER_MUTASI',
     permissionAction: 'UPDATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Memperbarui transaksi Mutasi (optimistic locking, guard FINAL/PERIOD_CLOSED).',
     handler: handleUpdateMutasi_
+  });
+
+  registerApiRoute('deleteMutasi', {
+    requiresAuth: true,
+    resource: 'MASTER_MUTASI',
+    permissionAction: 'DELETE',
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
+    override: true,
+    description: 'Hapus permanen (hard-delete) nominasi Mutasi terisolasi beserta verifikasi & dokumen terkait.',
+    handler: handleDeleteMutasi_
   });
 }
 
@@ -68,9 +78,13 @@ function handleGetMutasiList_(context) {
     APP_SHEET_NAMES.MASTER_MUTASI,
     APP_PROCESS_TYPES.MUTASI,
     payload,
-    ['record_id', 'nip', 'nama', 'unit_kerja_existing', 'instansi_asal', 'instansi_penerima', 'sk_mutasi_url']
+    ['record_id', 'nip', 'nama', 'unit_kerja_existing', 'instansi_asal', 'instansi_penerima', 'sk_mutasi_url'],
+    { session: context && context.session, includeSmartDataset: payload.includeSmartDataset === true }
   );
   var data = { items: result.items };
+  if (result.smartDataset) {
+    data.smartDataset = result.smartDataset;
+  }
   if (payload.includeKpi === true) {
     var mutPid = readPayloadField_(payload, 'periodId', 'period_id');
     if (typeof computeUnifiedDashboardMetrics_ === 'function') {
@@ -255,16 +269,42 @@ function handleUpdateMutasi_(context) {
   var rawKet = readPayloadField_(payload, 'keterangan', 'keterangan');
   if (rawKet !== undefined) patch.keterangan = sanitizeOptionalString_(rawKet, 500);
 
+  var newPeriodId = '';
+  var rawTmtMut = readPayloadField_(payload, 'tmtMutasi', 'tmt_mutasi');
+  if (rawTmtMut !== undefined && String(rawTmtMut).trim() !== '') {
+    var tmtNext = assertValidOrThrow(validateIsoDate(rawTmtMut, true, 'tmtMutasi'));
+    if (tmtNext !== String(existing.tmt_mutasi || '')) {
+      patch.tmt_mutasi = tmtNext;
+      var derivedPid = derivePeriodIdFromTmt(tmtNext);
+      if (derivedPid !== String(existing.period_id || '')) {
+        assertMutablePeriodAndRecord(context.session, { periodId: derivedPid, allowFinalizedRecord: true });
+        assertNoDuplicateNipInPeriod_(APP_SHEET_NAMES.MASTER_MUTASI, derivedPid, APP_PROCESS_TYPES.MUTASI, existing.nip, recordId);
+        patch.period_id = derivedPid;
+        newPeriodId = derivedPid;
+      }
+    }
+  }
+
   if (Object.keys(patch).length === 0) {
     throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Tidak ada kolom perubahan yang dikirim.', null);
   }
 
   var actor = (context.session && context.session.username) || 'SYSTEM';
   var actorRole = (context.session && context.session.roleCode) || '';
-  patch.updated_at = getWibTimestamp();
+  var ts = getWibTimestamp();
+  patch.data_source = String(existing.data_source || '').trim().toUpperCase() === 'MANUAL' ? 'MANUAL' : 'MANUAL_EDITED';
+  patch.updated_at = ts;
   patch.updated_by = actor;
 
   var updated = dbUpdateRowWithVersion(APP_SHEET_NAMES.MASTER_MUTASI, recordId, validVer, patch);
+  if (newPeriodId) {
+    syncProcessRecordPeriodId_(recordId, newPeriodId, actor, ts);
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_MUTASI);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
+    }
+  }
   writeMasterDataAudit_({
     actorUsername: actor,
     actorRole: actorRole,
@@ -273,10 +313,32 @@ function handleUpdateMutasi_(context) {
     entityId: recordId,
     nip: existing.nip,
     fieldName: Object.keys(patch).join(','),
-    oldValue: { instansi_penerima: existing.instansi_penerima, sk_mutasi_url: existing.sk_mutasi_url },
-    newValue: { instansi_penerima: updated.record.instansi_penerima, sk_mutasi_url: updated.record.sk_mutasi_url },
+    oldValue: {
+      instansi_penerima: existing.instansi_penerima,
+      sk_mutasi_url: existing.sk_mutasi_url,
+      tmt_mutasi: existing.tmt_mutasi,
+      period_id: existing.period_id
+    },
+    newValue: {
+      instansi_penerima: updated.record.instansi_penerima,
+      sk_mutasi_url: updated.record.sk_mutasi_url,
+      tmt_mutasi: updated.record.tmt_mutasi,
+      period_id: updated.record.period_id
+    },
     requestId: context.requestId
   });
 
   return createApiSuccessResponse({ record: updated.record }, 'Data Mutasi berhasil diperbarui', null, context.requestId);
+}
+
+/**
+ * Handler: deleteMutasi (hard-delete terisolasi khusus ADMIN & SUPER_ADMIN).
+ */
+function handleDeleteMutasi_(context) {
+  return deleteProcessRecordHardCommon_(
+    APP_SHEET_NAMES.MASTER_MUTASI,
+    APP_PROCESS_TYPES.MUTASI,
+    'tmt_mutasi',
+    context
+  );
 }

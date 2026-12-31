@@ -22,7 +22,7 @@
       activeTab: 'wizard',
       step: 1,
       processType: 'PENSIUN',
-      importMode: 'INITIAL',
+      importMode: 'UPSERT',
       syncExistingOnly: false,
       useMasterPegawaiLookup: true,
       dbPegawaiSourceId: '__DB_MASTER_PEGAWAI__',
@@ -180,7 +180,7 @@
       var auth = global.MukesraAuth;
       var role = auth && typeof auth.getCurrentRole === 'function' ? auth.getCurrentRole() : null;
       var code = role ? String(role.roleCode || '').toUpperCase() : '';
-      return code === 'SUPER_ADMIN' || code === 'ADMIN' || code === 'TIM_MUKESRA';
+      return code === 'SUPER_ADMIN' || code === 'ADMIN';
     }
 
     function getCurrentRoleCode_() {
@@ -1228,7 +1228,7 @@
       });
       if (sumEl) {
         sumEl.textContent = mappedCount + ' / ' + fields.length + ' kolom utama database terpetakan'
-          + (state.importMode === 'UPDATE' && state.syncExistingOnly ? ' (Mode Update Parsial aktif)' : '');
+          + (state.syncExistingOnly ? ' (Hanya perbarui data NIP yang sudah ada)' : '');
         sumEl.className = (fields.length > 0 && mappedCount === fields.length)
           ? 'import-checklist-summary import-checklist-summary--complete'
           : 'import-checklist-summary';
@@ -1442,7 +1442,7 @@
         titleLbl.appendChild(tgtChk);
 
         var lblText = d.createElement('span');
-        var reqMark = (fName === 'nip' || (state.importMode !== 'UPDATE' && !state.syncExistingOnly && f.required)) ? ' *' : '';
+        var reqMark = (fName === 'nip' || (!state.syncExistingOnly && f.required)) ? ' *' : '';
         lblText.textContent = f.label + ' (' + fName + ')' + reqMark;
         titleLbl.appendChild(lblText);
         head.appendChild(titleLbl);
@@ -1903,8 +1903,8 @@
 
       return global.MukesraAPI.request('importInitBatch', {
         processType: state.processType,
-        importMode: state.importMode,
-        syncExistingOnly: state.importMode === 'UPDATE' && state.syncExistingOnly,
+        importMode: 'UPSERT',
+        syncExistingOnly: Boolean(state.syncExistingOnly),
         useMasterPegawaiLookup: state.processType !== 'PEGAWAI' && (Boolean(state.useMasterPegawaiLookup) || lookupFieldsPayload.length > 0),
         masterPegawaiLookupFields: state.processType !== 'PEGAWAI' ? lookupFieldsPayload : null,
         selectedFields: selectedFieldsList.length > 0 ? selectedFieldsList : null,
@@ -2055,25 +2055,36 @@
         kpiBox.appendChild(c);
       });
 
-      var ignoreBar = byId('import-ignore-errors-bar');
+      var errorModeBox = byId('import-error-mode-box');
       var ignoreText = byId('import-ignore-errors-text');
-      var ignoreActiveBox = byId('import-ignore-errors-active-box');
-      var ignoreBanner = byId('import-ignore-errors-banner');
-      var hasErrOrDup = ((s.invalidCount || 0) + (s.duplicateInFileCount || 0)) > 0;
-      if (ignoreBar) {
-        ignoreBar.hidden = !hasErrOrDup || prev.ignoreErrorsMode === true;
+      var radioValid = byId('import-error-mode-valid-only');
+      var radioBypass = byId('import-error-mode-bypass');
+      var warnStep3 = byId('import-bypass-warning-step3');
+      var warnStep4 = byId('import-bypass-warning-step4');
+      var invCount = Number(s.invalidCount) || 0;
+      var dupCount = Number(s.duplicateInFileCount) || 0;
+      var hasErrOrDup = (invCount + dupCount) > 0;
+      var bypassOn = prev.ignoreErrorsMode === true;
+
+      if (errorModeBox) {
+        errorModeBox.hidden = !hasErrOrDup && !bypassOn;
       }
-      if (ignoreText && hasErrOrDup) {
-        ignoreText.textContent = 'Ditemukan ' + (s.invalidCount || 0) + ' baris tidak valid dan ' + (s.duplicateInFileCount || 0) + ' baris duplikat dalam file.';
+      if (ignoreText && (hasErrOrDup || bypassOn)) {
+        ignoreText.textContent = 'Ditemukan ' + invCount + ' baris tidak valid dan ' + dupCount + ' baris duplikat dalam file. Pilih mode penanganan:';
       }
-      if (ignoreActiveBox) {
-        ignoreActiveBox.hidden = prev.ignoreErrorsMode !== true;
+      if (radioValid) radioValid.checked = !bypassOn;
+      if (radioBypass) radioBypass.checked = bypassOn;
+
+      var bypassMsg = bypassOn
+        ? ('PERINGATAN: Mode "Abaikan Error & Tetap Import Semua" sedang AKTIF (' + (s.ignoredErrorsCount || 0) + ' baris bermasalah tetap diikutsertakan saat simpan; record FINAL & periode terkunci tetap aman). Aktivitas ini dicatat di Audit Log & Riwayat Import.')
+        : '';
+      if (warnStep3) {
+        warnStep3.hidden = !bypassOn;
+        warnStep3.textContent = bypassMsg;
       }
-      if (ignoreBanner) {
-        ignoreBanner.hidden = prev.ignoreErrorsMode !== true;
-        ignoreBanner.textContent = prev.ignoreErrorsMode === true
-          ? ('Mode Abaikan Error: AKTIF (' + (s.ignoredErrorsCount || 0) + ' baris peringatan tetap diikutsertakan saat simpan)')
-          : '';
+      if (warnStep4) {
+        warnStep4.hidden = !bypassOn;
+        warnStep4.textContent = bypassMsg;
       }
 
       var nextBtn = byId('import-btn-to-step4');
@@ -2168,6 +2179,30 @@
           pTag.textContent = it.periodId;
           idWrap.appendChild(pTag);
         }
+        if (it.isManualOrigin) {
+          var manBadge = d.createElement('span');
+          manBadge.className = 'import-status-badge import-status-badge--manual';
+          manBadge.textContent = 'Input/Edit Manual';
+          idWrap.appendChild(manBadge);
+        }
+        if (it.isTmtRevision) {
+          var tmtBadge = d.createElement('span');
+          tmtBadge.className = 'import-status-badge import-status-badge--tmt-rev';
+          tmtBadge.textContent = 'Revisi TMT (' + (it.existingPeriodId || '-') + ' → ' + (it.targetPeriodId || it.periodId || '-') + ')';
+          idWrap.appendChild(tmtBadge);
+        }
+        if (Array.isArray(it.otherPeriodIds) && it.otherPeriodIds.length > 0) {
+          var othBadge = d.createElement('span');
+          othBadge.className = 'import-status-badge import-status-badge--default';
+          othBadge.textContent = 'Sudah ada di periode lain: ' + it.otherPeriodIds.join(', ');
+          idWrap.appendChild(othBadge);
+        }
+        if (it.status === 'NOT_FOUND_IN_DB') {
+          var notFoundBadge = d.createElement('span');
+          notFoundBadge.className = 'import-status-badge import-status-badge--same';
+          notFoundBadge.textContent = 'Tidak Ditemukan di DB';
+          idWrap.appendChild(notFoundBadge);
+        }
         if (it.dbPegawaiLookupStatus === 'MATCHED_ENRICHED') {
           var dbBadge = d.createElement('span');
           dbBadge.className = 'import-status-badge import-status-badge--db';
@@ -2194,16 +2229,26 @@
         var decSel = d.createElement('select');
         decSel.className = 'ui-select';
         var opts = [];
-        if (it.status === 'INVALID' || it.status === 'DUPLICATE_IN_FILE' || it.isLockedFinal) {
+        if (it.status === 'INVALID' || it.status === 'DUPLICATE_IN_FILE' || it.status === 'NOT_FOUND_IN_DB' || it.isLockedFinal || it.isLockedSourcePeriod) {
           opts = [{ v: 'SKIP', t: 'SKIP (Terkunci/Invalid)' }];
           decSel.disabled = true;
-        } else if (it.existingRecordId) {
+        } else if (it.isTmtRevision) {
           opts = [
-            { v: 'PENDING_RESOLUTION', t: 'Pilih Tindakan...' },
+            { v: 'USE_INCOMING', t: 'Pindahkan TMT & Sinkronkan Periode (Default)' },
+            { v: 'INSERT', t: 'Buat Record Baru (Periode Baru)' },
             { v: 'USE_DAMUS', t: 'Pertahankan Data Damus' },
-            { v: 'USE_INCOMING', t: 'Gunakan Data Sumber Baru' },
             { v: 'SKIP', t: 'Lewati Baris' }
           ];
+        } else if (it.existingRecordId) {
+          opts = [];
+          if (it.decision === 'PENDING_RESOLUTION') {
+            opts.push({ v: 'PENDING_RESOLUTION', t: 'Pilih Tindakan...' });
+          }
+          opts.push(
+            { v: 'USE_INCOMING', t: 'Gunakan Data Sumber Baru' },
+            { v: 'USE_DAMUS', t: 'Pertahankan Data Damus' },
+            { v: 'SKIP', t: 'Lewati Baris' }
+          );
         } else {
           opts = [
             { v: 'INSERT', t: 'INSERT (Tambah Baru)' },
@@ -2350,14 +2395,17 @@
       var lines = [
         'Import Batch ID: ' + state.preview.importId,
         'Target Sheet: ' + state.preview.targetSheet + ' (' + state.preview.processType + ')',
-        'Skenario Import: ' + ((state.preview.importMode || state.importMode) === 'UPDATE'
-          ? (state.preview.syncExistingOnly ? 'Mode 2 — Update Parsial (Sinkron NIP DB)' : 'Mode 2 — Update Data (Overwrite)')
-          : 'Mode 1 — Import Data Awal'),
+        'Perilaku Import: ' + (state.preview.syncExistingOnly
+          ? 'Hanya perbarui data NIP yang sudah ada (Partial Update)'
+          : 'Upsert Otomatis (Tambah NIP Baru & Perbarui NIP Cocok)'),
         'Akan Ditambahkan (INSERT): ' + (s.readyToInsertCount || 0) + ' baris',
         'Akan Diperbarui (UPDATE): ' + (s.readyToUpdateCount || 0) + ' baris (hanya field yang dipilih; 0% verifikasi/dokumen terhapus)',
         'Akan Dilewati (SKIP/Damus): ' + (s.skippedCount || 0) + ' baris',
-        'Baris Invalid: ' + (s.invalidCount || 0) + ' baris'
-          + (state.preview.ignoreErrorsMode ? (' (ABAIKAN ERROR AKTIF — ' + (s.ignoredErrorsCount || 0) + ' baris tetap diimpor)') : '')
+        'Mode Penanganan Error: ' + (state.preview.ignoreErrorsMode
+          ? ('ABAIKAN ERROR / BYPASS (' + (s.ignoredErrorsCount || 0) + ' baris bermasalah tetap diikutsertakan)')
+          : 'Simpan Data Valid Saja (Lewati Error)'),
+        'Baris Invalid / Duplikat File: ' + (s.invalidCount || 0) + ' / ' + (s.duplicateInFileCount || 0) + ' baris'
+          + ((s.tmtRevisionCount || 0) > 0 ? (' · Revisi TMT Pensiun: ' + s.tmtRevisionCount + ' baris') : '')
       ];
       lines.forEach(function (txt) {
         var p = d.createElement('p');
@@ -2367,6 +2415,14 @@
       box.appendChild(body);
       setBanner_('import-step4-error', '');
       setBanner_('import-commit-result', '');
+      var warnStep4 = byId('import-bypass-warning-step4');
+      if (warnStep4) {
+        var bypassOn = state.preview.ignoreErrorsMode === true;
+        warnStep4.hidden = !bypassOn;
+        warnStep4.textContent = bypassOn
+          ? ('PERINGATAN: Mode "Abaikan Error & Tetap Import Semua" sedang AKTIF (' + (s.ignoredErrorsCount || 0) + ' baris bermasalah akan tetap diimport). Tindakan ini dicatat sebagai mode BYPASS_ERROR di Audit Log & Riwayat Import.')
+          : '';
+      }
       var commitBtn = byId('import-btn-commit');
       if (commitBtn) commitBtn.disabled = state.committing || !state.preview.canCommit;
     }
@@ -2539,7 +2595,7 @@
           ['Target', b.process_type || '-'],
           ['Periode', b.period_id || '-'],
           ['Status', b.status || '-'],
-          ['Mode Import', rm ? (rm.importMode + (rm.syncExistingOnly ? ' (Update Parsial)' : '')) : '-'],
+          ['Mode Import', rm ? (rm.syncExistingOnly ? 'Hanya Update NIP Eksisting (Partial)' : 'Upsert Otomatis (Non-Destructive)') : '-'],
           ['Abaikan Error', rm ? (rm.ignoreErrorsMode ? ('YA (' + (rm.ignoredErrorsCount || 0) + ' baris)') : 'Tidak') : '-'],
           ['Statistik (+ / ~ / Skip)', (b.inserted_count || 0) + ' / ' + (b.updated_count || 0) + ' / ' + (b.skipped_count || 0)],
           ['Snapshot Rollback', data.hasRollbackSnapshot ? 'Tersedia' : 'Tidak tersedia'],
@@ -2660,15 +2716,9 @@
       if (mountContainer) mountContainer.hidden = true;
       var roleCode = getCurrentRoleCode_();
       var procSel = byId('import-process-type');
-      if (roleCode === 'TIM_MUKESRA') {
-        state.processType = 'MUTASI';
-        if (procSel) procSel.value = 'MUTASI';
-        setBanner_('import-rbac-banner', 'Role TIM_MUKESRA aktif: Import Mutasi diizinkan. Import Pensiun/Umum mengikuti keputusan OPEN-06-IMPORT (default: ADMIN/SUPER_ADMIN).');
-      } else {
-        if (!state.processType) state.processType = 'PENSIUN';
-        if (procSel) procSel.value = state.processType;
-        setBanner_('import-rbac-banner', '');
-      }
+      if (!state.processType) state.processType = 'PENSIUN';
+      if (procSel) procSel.value = state.processType;
+      setBanner_('import-rbac-banner', '');
       loadPresetsAndEntities_();
       toggleDbLookupBox_();
       goToStep_(state.step || 1);
@@ -2706,21 +2756,13 @@
         updateChecklistSummary_();
       });
 
-      var modeSel = byId('import-mode');
-      var syncWrap = byId('import-sync-existing-wrap');
       var syncChk = byId('import-sync-existing-only');
-      if (modeSel) modeSel.addEventListener('change', function () {
-        state.importMode = modeSel.value === 'UPDATE' ? 'UPDATE' : 'INITIAL';
-        if (syncWrap) syncWrap.hidden = state.importMode !== 'UPDATE';
-        if (state.importMode !== 'UPDATE' && syncChk) {
-          syncChk.checked = false;
-          state.syncExistingOnly = false;
-        }
-        updateChecklistSummary_();
-      });
       if (syncChk) syncChk.addEventListener('change', function () {
         state.syncExistingOnly = Boolean(syncChk.checked);
         updateChecklistSummary_();
+        if (state.step === 2) {
+          preserveScroll_(byId('page-import-section'), function () { renderMappingStep_(); });
+        }
       });
 
       var pickBtn = byId('import-btn-pick-files');
@@ -2835,20 +2877,15 @@
       if (bSkip) bSkip.addEventListener('click', function () { applyResolution([], 'SKIP_ALL_INVALID').catch(function () {}); });
       var bDamus = byId('import-btn-bulk-keep-damus');
       if (bDamus) bDamus.addEventListener('click', function () { applyResolution([], 'KEEP_DAMUS_ALL_CONFLICTS').catch(function () {}); });
-      var bIgnore = byId('import-btn-ignore-errors');
-      if (bIgnore) bIgnore.addEventListener('click', function () {
-        if (global.MukesraModal && typeof global.MukesraModal.confirm === 'function') {
-          global.MukesraModal.confirm({
-            title: 'Konfirmasi Abaikan Error & Import Semua',
-            message: 'PERINGATAN RISIKO: Baris berstatus INVALID atau duplikat tetap akan dimasukkan ke database saat commit (record FINAL tetap terkunci). Tindakan ini akan dicatat di Import Log & Audit Log. Lanjutkan?',
-            confirmLabel: 'Ya, Abaikan Error & Import Semua',
-            confirmVariant: 'danger'
-          }).then(function (r) {
-            if (r && r.confirmed) {
-              applyResolution([], 'IGNORE_ERRORS_IMPORT_ALL').catch(function () {});
-            }
-          });
-        } else {
+      var radioValidOnly = byId('import-error-mode-valid-only');
+      if (radioValidOnly) radioValidOnly.addEventListener('change', function () {
+        if (radioValidOnly.checked) {
+          applyResolution([], 'DISABLE_IGNORE_ERRORS').catch(function () {});
+        }
+      });
+      var radioBypass = byId('import-error-mode-bypass');
+      if (radioBypass) radioBypass.addEventListener('change', function () {
+        if (radioBypass.checked) {
           applyResolution([], 'IGNORE_ERRORS_IMPORT_ALL').catch(function () {});
         }
       });
@@ -2882,15 +2919,6 @@
         } else {
           doCancel_();
         }
-      });
-
-      var disableIgnoreBtn = byId('import-btn-disable-ignore-errors');
-      if (disableIgnoreBtn) disableIgnoreBtn.addEventListener('click', function () {
-        applyResolution([], 'DISABLE_IGNORE_ERRORS').then(function () {
-          if (global.MukesraToast && typeof global.MukesraToast.info === 'function') {
-            global.MukesraToast.info('Mode Abaikan Error dinonaktifkan. Baris tidak valid/duplikat kembali dilewati.');
-          }
-        }).catch(function () {});
       });
 
       var resetWizBtn = byId('import-btn-reset-wizard');
@@ -2957,8 +2985,8 @@
         var roleCode = getCurrentRoleCode_();
         state.step = 1;
         state.activeTab = 'wizard';
-        state.processType = roleCode === 'TIM_MUKESRA' ? 'MUTASI' : 'PENSIUN';
-        state.importMode = 'INITIAL';
+        state.processType = 'PENSIUN';
+        state.importMode = 'UPSERT';
         state.syncExistingOnly = false;
         state.useMasterPegawaiLookup = true;
         state.sourceDefaults = {};
@@ -2979,10 +3007,10 @@
         state.committing = false;
 
         ['import-step1-error', 'import-step2-error', 'import-step3-error', 'import-step4-error',
-          'import-commit-result', 'import-ignore-errors-banner', 'import-rbac-banner'].forEach(function (id) {
+          'import-commit-result', 'import-bypass-warning-step3', 'import-bypass-warning-step4', 'import-rbac-banner'].forEach(function (id) {
           setBanner_(id, '');
         });
-        ['import-ignore-errors-bar', 'import-ignore-errors-active-box', 'import-upload-progress'].forEach(function (id) {
+        ['import-error-mode-box', 'import-bypass-warning-step3', 'import-bypass-warning-step4', 'import-upload-progress'].forEach(function (id) {
           var el = byId(id);
           if (el) el.hidden = true;
         });
@@ -2992,10 +3020,8 @@
         });
         var procSel = byId('import-process-type');
         if (procSel) procSel.value = state.processType;
-        var modeSel = byId('import-mode');
-        if (modeSel) modeSel.value = 'INITIAL';
         var syncWrap = byId('import-sync-existing-wrap');
-        if (syncWrap) syncWrap.hidden = true;
+        if (syncWrap) syncWrap.hidden = false;
         var syncChk = byId('import-sync-existing-only');
         if (syncChk) syncChk.checked = false;
         var fileInp = byId('import-file-input');

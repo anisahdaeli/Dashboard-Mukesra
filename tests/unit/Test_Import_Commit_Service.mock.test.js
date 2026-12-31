@@ -289,8 +289,8 @@ test('6.5-SEC: RBAC denies VERIFIKATOR on all import actions, denies TIM_MUKESRA
   const afterCancel = call('importCommit', { importId: adminPenPreview.data.importId }, adminToken);
   assert.equal(afterCancel.success, false);
 
-  // 5. TIM_MUKESRA succeeds on MUTASI import
-  const mutPrev = call('importPreview', {
+  // 5. TIM_MUKESRA denied on MUTASI import too (eksklusif ADMIN & SUPER_ADMIN)
+  const mutDeny = call('importPreview', {
     processType: 'MUTASI',
     sources: [{
       sourceId: 'M1', sourceRole: 'MUTASI_EXCEL', fileName: 'mutasi.xlsx', sheetName: 'Mutasi',
@@ -299,15 +299,28 @@ test('6.5-SEC: RBAC denies VERIFIKATOR on all import actions, denies TIM_MUKESRA
     }],
     mappings: { M1: { NIP: 'nip', NAMA: 'nama', TUJUAN: 'instansi_penerima', TMT: 'tmt_mutasi' } }
   }, mukesraToken);
+  assert.equal(mutDeny.success, false);
+  assert.equal(mutDeny.errors[0].code, 'RBAC_FORBIDDEN');
+
+  // 5b. ADMIN succeeds on MUTASI import
+  const mutPrev = call('importPreview', {
+    processType: 'MUTASI',
+    sources: [{
+      sourceId: 'M1', sourceRole: 'MUTASI_EXCEL', fileName: 'mutasi.xlsx', sheetName: 'Mutasi',
+      headers: ['NIP', 'NAMA', 'TUJUAN', 'TMT'],
+      rows: [{ excelRowNumber: 2, values: { NIP: '198801012012011088', NAMA: 'Dummy Mutasi', TUJUAN: 'Kementerian X', TMT: '2027-01-01' } }]
+    }],
+    mappings: { M1: { NIP: 'nip', NAMA: 'nama', TUJUAN: 'instansi_penerima', TMT: 'tmt_mutasi' } }
+  }, adminToken);
   assert.equal(mutPrev.success, true);
-  const mutCom = call('importCommit', { importId: mutPrev.data.importId, autoCreateMissingPegawai: true }, mukesraToken);
+  const mutCom = call('importCommit', { importId: mutPrev.data.importId, autoCreateMissingPegawai: true }, adminToken);
   assert.equal(mutCom.success, true);
   assert.equal(mutCom.data.inserted, 1);
 
-  // 6. Toggle OPEN-06-IMPORT (ALLOW_MUKESRA_IMPORT_PENSIUN = 'true') grants TIM_MUKESRA access to PENSIUN
+  // 6. Legacy toggle ALLOW_MUKESRA_IMPORT_PENSIUN no longer grants TIM_MUKESRA access
   props.set('ALLOW_MUKESRA_IMPORT_PENSIUN', 'true');
   ctx.invalidateRbacCache();
-  const penAllowed = call('importPreview', {
+  const penDenied = call('importPreview', {
     processType: 'PENSIUN',
     sources: [{
       sourceId: 'S2', sourceRole: 'NOMINATIF_PENSIUN', fileName: 'p2.xlsx', sheetName: 'S2',
@@ -316,5 +329,6 @@ test('6.5-SEC: RBAC denies VERIFIKATOR on all import actions, denies TIM_MUKESRA
     }],
     mappings: { S2: { NIP: 'nip', NAMA: 'nama', JENIS: 'jenis_pemberhentian', TMT: 'tmt_pensiun' } }
   }, mukesraToken);
-  assert.equal(penAllowed.success, true);
+  assert.equal(penDenied.success, false);
+  assert.equal(penDenied.errors[0].code, 'RBAC_FORBIDDEN');
 });

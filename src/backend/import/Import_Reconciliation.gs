@@ -17,6 +17,7 @@ var IMPORT_ROW_STATUS = Object.freeze({
   NEW: 'NEW',
   MATCHED_SAME: 'MATCHED_SAME',
   CONFLICT: 'CONFLICT',
+  NOT_FOUND_IN_DB: 'NOT_FOUND_IN_DB',
   DUPLICATE_IN_FILE: 'DUPLICATE_IN_FILE',
   DUPLICATE_CROSS_SOURCE: 'DUPLICATE_CROSS_SOURCE',
   INVALID: 'INVALID'
@@ -255,8 +256,8 @@ function resolveCrossSourceFieldValue_(processType, fieldName, entries) {
  */
 function reconcileImportSources(processType, normalizedSources, mappingsBySource, options) {
   var opts = (options && typeof options === 'object') ? options : {};
-  var importMode = String(opts.importMode || 'INITIAL').trim().toUpperCase() === 'UPDATE' ? 'UPDATE' : 'INITIAL';
-  var syncExistingOnly = importMode === 'UPDATE' && opts.syncExistingOnly === true;
+  var importMode = 'UPSERT';
+  var syncExistingOnly = opts.syncExistingOnly === true;
   var selectedFieldsList = Array.isArray(opts.selectedFields) && opts.selectedFields.length > 0
     ? opts.selectedFields.map(function (f) { return String(f || '').trim(); }).filter(Boolean)
     : null;
@@ -778,12 +779,64 @@ function reconcileImportSources(processType, normalizedSources, mappingsBySource
       }
     }
 
-    // Matching ke record DB eksisting.
+    // Matching ke record DB eksisting (bedakan aturan lintas periode: PENSIUN vs MUTASI/KP).
     var existingRecord = null;
+    var isTmtRevision = false;
+    var existingPeriodId = '';
+    var targetPeriodId = periodId;
+    var isLockedSourcePeriod = false;
+    var otherPeriodIds = [];
     if (entity.processType === 'PEGAWAI') {
       existingRecord = masterPeg;
     } else if (periodId) {
       existingRecord = dbCtx.targetByKey[periodId + '|' + nip] || null;
+      if (!existingRecord && dbCtx.targetByNip && dbCtx.targetByNip[nip] && dbCtx.targetByNip[nip].length > 0) {
+        var otherRecs = dbCtx.targetByNip[nip];
+        if (entity.processType === 'PENSIUN') {
+          // Satu pegawai umumnya pensiun satu kali -> beda bulan TMT dianggap revisi jadwal TMT.
+          var picked = otherRecs[otherRecs.length - 1];
+          for (var opi = otherRecs.length - 1; opi >= 0; opi--) {
+            if (String(otherRecs[opi].record_status || '').toUpperCase() !== APP_RECORD_STATUS.FINAL) {
+              picked = otherRecs[opi];
+              break;
+            }
+          }
+          existingRecord = picked;
+          isTmtRevision = true;
+          existingPeriodId = String(picked.period_id || '').trim();
+          targetPeriodId = periodId;
+          if (existingPeriodId && dbCtx.periodsById && dbCtx.periodsById[existingPeriodId]) {
+            var srcPerStatus = String(dbCtx.periodsById[existingPeriodId].period_status || '').toUpperCase();
+            if (APP_MUTABLE_PERIOD_STATUSES.indexOf(srcPerStatus) === -1) {
+              isLockedSourcePeriod = true;
+            }
+          }
+          if (!isLockedSourcePeriod && existingPeriodId && typeof evaluateDataPeriodMutability_ === 'function') {
+            try {
+              var srcMut = evaluateDataPeriodMutability_(existingPeriodId, { allowOutsideActiveIfUnregistered: true });
+              if (srcMut && srcMut.allowed === false) {
+                isLockedSourcePeriod = true;
+              }
+            } catch (eSrcMut) {
+              // Pertahankan status dari periodsById bila evaluasi gagal di mock parsial.
+            }
+          }
+          policyNotes.push('Revisi TMT Pensiun terdeteksi: periode berubah dari ' + (existingPeriodId || '-') + ' ke ' + periodId + '.');
+        } else {
+          // MUTASI & KP: pegawai wajar mengalami mutasi/KP berkali-kali -> tetap Transaksi Baru (NEW).
+          var seenOther = {};
+          for (var mri = 0; mri < otherRecs.length; mri++) {
+            var mrPid = String(otherRecs[mri].period_id || '').trim();
+            if (mrPid && mrPid !== periodId && !seenOther[mrPid]) {
+              seenOther[mrPid] = true;
+              otherPeriodIds.push(mrPid);
+            }
+          }
+          if (otherPeriodIds.length > 0) {
+            policyNotes.push('NIP sudah terdaftar di periode lain: ' + otherPeriodIds.join(', ') + ' (diproses sebagai transaksi baru).');
+          }
+        }
+      }
     } else if (syncExistingOnly && dbCtx.targetByNip && dbCtx.targetByNip[nip] && dbCtx.targetByNip[nip].length > 0) {
       var matchesByNip = dbCtx.targetByNip[nip];
       if (fallbackPeriodId) {
@@ -799,8 +852,18 @@ function reconcileImportSources(processType, normalizedSources, mappingsBySource
       }
       if (existingRecord && existingRecord.period_id) {
         periodId = String(existingRecord.period_id);
+        existingPeriodId = periodId;
+        targetPeriodId = periodId;
       }
     }
+    if (existingRecord && !existingPeriodId && existingRecord.period_id) {
+      existingPeriodId = String(existingRecord.period_id);
+    }
+
+    var existingDataSource = existingRecord
+      ? String(existingRecord.data_source || '').trim().toUpperCase()
+      : '';
+    var isManualOrigin = existingDataSource === 'MANUAL' || existingDataSource === 'MANUAL_EDITED';
 
     var isLockedFinal = Boolean(
       existingRecord && String(existingRecord.record_status || '').toUpperCase() === APP_RECORD_STATUS.FINAL
@@ -886,6 +949,13 @@ function reconcileImportSources(processType, normalizedSources, mappingsBySource
         : null,
       existingVersion: existingRecord ? (Number(existingRecord.version) || 1) : null,
       existingRecordStatus: existingRecord ? (existingRecord.record_status || '') : null,
+      existingDataSource: existingDataSource,
+      isManualOrigin: isManualOrigin,
+      isTmtRevision: isTmtRevision,
+      existingPeriodId: existingPeriodId,
+      targetPeriodId: targetPeriodId,
+      isLockedSourcePeriod: isLockedSourcePeriod,
+      otherPeriodIds: otherPeriodIds,
       isLockedFinal: isLockedFinal,
       pegawaiExistsInMaster: Boolean(masterPeg),
       pegawaiId: masterPeg ? masterPeg.pegawai_id : '',
@@ -913,18 +983,26 @@ function reconcileImportSources(processType, normalizedSources, mappingsBySource
     if (syncExistingOnly && !existingRecord) {
       syncNotFoundSkippedCount += 1;
       item.syncNotFound = true;
-      item.status = IMPORT_ROW_STATUS.MATCHED_SAME;
+      item.status = IMPORT_ROW_STATUS.NOT_FOUND_IN_DB;
       item.decision = IMPORT_DECISIONS.SKIP;
-      item.policyNotes.push('NIP tidak ditemukan di database; dilewati karena opsi Sinkronkan ke data NIP yang di database aktif.');
+      item.policyNotes.push('NIP tidak ditemukan di database; dilewati karena opsi "Hanya perbarui data NIP yang sudah ada" aktif.');
     } else if (!valRes.valid) {
       item.status = IMPORT_ROW_STATUS.INVALID;
       item.decision = IMPORT_DECISIONS.SKIP;
+    } else if (isTmtRevision) {
+      item.status = IMPORT_ROW_STATUS.CONFLICT;
+      if (isLockedFinal || isLockedSourcePeriod) {
+        item.decision = IMPORT_DECISIONS.SKIP;
+      } else {
+        // Default revisi TMT Pensiun: Pindahkan TMT & sinkronkan period_id + VERIFICATION_RECORDS.
+        item.decision = IMPORT_DECISIONS.USE_INCOMING;
+      }
     } else if (crossSourceConflicts.length > 0 || hasDbConflict) {
       item.status = IMPORT_ROW_STATUS.CONFLICT;
-      if (isLockedFinal) {
+      if (isLockedFinal || isLockedSourcePeriod) {
         item.decision = IMPORT_DECISIONS.SKIP;
-      } else if (importMode === 'UPDATE' && crossSourceConflicts.length === 0) {
-        // Mode Update Data: overwrite otomatis disiapkan untuk NIP yang cocok (tetap tampil diff & bisa di-override).
+      } else if (crossSourceConflicts.length === 0) {
+        // Alur tunggal Upsert Non-Destructive: otomatis gunakan data file terbaru (tetap tampil badge & bisa di-override di Langkah 3).
         item.decision = IMPORT_DECISIONS.USE_INCOMING;
       } else {
         item.decision = IMPORT_DECISIONS.PENDING_RESOLUTION;
@@ -1015,6 +1093,9 @@ function buildReconciliationEnvelope_(entity, items, extraMeta) {
     readyToUpdateCount: 0,
     skippedCount: 0,
     lockedFinalCount: 0,
+    tmtRevisionCount: 0,
+    manualOriginCount: 0,
+    notFoundInDbCount: 0,
     enrichedCount: 0,
     primaryOnlyCount: 0,
     dbPegawaiEnrichedCount: 0,
@@ -1033,6 +1114,8 @@ function buildReconciliationEnvelope_(entity, items, extraMeta) {
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     if (it.isLockedFinal) summary.lockedFinalCount += 1;
+    if (it.isTmtRevision) summary.tmtRevisionCount += 1;
+    if (it.isManualOrigin) summary.manualOriginCount += 1;
     if (it.enrichmentStatus === 'ENRICHED') summary.enrichedCount += 1;
     else if (it.enrichmentStatus === 'NOT_FOUND_IN_ENRICHMENT') summary.primaryOnlyCount += 1;
     if (it.dbPegawaiLookupStatus === 'MATCHED_ENRICHED') summary.dbPegawaiEnrichedCount += 1;
@@ -1050,6 +1133,8 @@ function buildReconciliationEnvelope_(entity, items, extraMeta) {
     } else if (it.status === IMPORT_ROW_STATUS.MATCHED_SAME) {
       summary.matchedSameCount += 1;
       summary.validCount += 1;
+    } else if (it.status === IMPORT_ROW_STATUS.NOT_FOUND_IN_DB) {
+      summary.notFoundInDbCount += 1;
     } else if (it.status === IMPORT_ROW_STATUS.DUPLICATE_CROSS_SOURCE) {
       summary.duplicateCrossSourceCount += 1;
       summary.validCount += 1;
@@ -1071,7 +1156,7 @@ function buildReconciliationEnvelope_(entity, items, extraMeta) {
         fieldDiffs: it.fieldDiffs.filter(function (d) { return d.changed || d.hasCrossSourceConflict; }),
         crossSourceConflicts: it.crossSourceConflicts
       });
-      if (!it.isLockedFinal && it.decision === IMPORT_DECISIONS.PENDING_RESOLUTION) {
+      if (!it.isLockedFinal && !it.isLockedSourcePeriod && it.decision === IMPORT_DECISIONS.PENDING_RESOLUTION) {
         summary.remainingConflicts += 1;
       }
     } else if (it.status === IMPORT_ROW_STATUS.INVALID) {
@@ -1101,7 +1186,7 @@ function buildReconciliationEnvelope_(entity, items, extraMeta) {
     processType: entity.processType,
     targetSheet: entity.targetSheet,
     openDecision: entity.openDecision,
-    importMode: extra.importMode || 'INITIAL',
+    importMode: extra.importMode || 'UPSERT',
     syncExistingOnly: extra.syncExistingOnly === true,
     selectedFields: Array.isArray(extra.selectedFields) ? extra.selectedFields : null,
     useMasterPegawaiLookup: extra.useMasterPegawaiLookup === true,

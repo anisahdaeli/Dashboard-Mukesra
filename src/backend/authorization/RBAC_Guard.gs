@@ -44,65 +44,82 @@ var RBAC_KNOWN_ROUTE_POLICIES_ = Object.freeze({
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
+  createMasterPegawai: Object.freeze({
+    resource: 'MASTER_PEGAWAI',
+    action: 'CREATE',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
+  updateMasterPegawai: Object.freeze({
+    resource: 'MASTER_PEGAWAI',
+    action: 'UPDATE',
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
+    skipPeriodCheck: true,
+    skipRecordLockCheck: true
+  }),
   getPegawaiDetail: Object.freeze({ resource: 'MASTER_PEGAWAI', action: 'VIEW', skipPeriodCheck: true, skipRecordLockCheck: true }),
 
-  // Master Pensiun, Mutasi, & KP (API_CONTRACT 3.4)
+  // Master Pensiun, Mutasi, & KP (API_CONTRACT 3.4 — tulis & hapus eksklusif ADMIN & SUPER_ADMIN)
   getPensiunList: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'VIEW' }),
   getPensiunDetail: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'VIEW' }),
-  createPensiun: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'CREATE', skipRecordLockCheck: true }),
-  updatePensiun: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'UPDATE' }),
+  createPensiun: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'CREATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  updatePensiun: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'UPDATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
+  deletePensiun: Object.freeze({ resource: 'MASTER_PENSIUN', action: 'DELETE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
 
   getMutasiList: Object.freeze({ resource: 'MASTER_MUTASI', action: 'VIEW' }),
   getMutasiDetail: Object.freeze({ resource: 'MASTER_MUTASI', action: 'VIEW' }),
-  createMutasi: Object.freeze({ resource: 'MASTER_MUTASI', action: 'CREATE', skipRecordLockCheck: true }),
-  updateMutasi: Object.freeze({ resource: 'MASTER_MUTASI', action: 'UPDATE' }),
+  createMutasi: Object.freeze({ resource: 'MASTER_MUTASI', action: 'CREATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  updateMutasi: Object.freeze({ resource: 'MASTER_MUTASI', action: 'UPDATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
+  deleteMutasi: Object.freeze({ resource: 'MASTER_MUTASI', action: 'DELETE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
 
   getKPList: Object.freeze({ resource: 'MASTER_KP', action: 'VIEW' }),
   getKPDetail: Object.freeze({ resource: 'MASTER_KP', action: 'VIEW' }),
-  createKP: Object.freeze({ resource: 'MASTER_KP', action: 'CREATE', skipRecordLockCheck: true }),
-  updateKP: Object.freeze({ resource: 'MASTER_KP', action: 'UPDATE' }),
+  createKP: Object.freeze({ resource: 'MASTER_KP', action: 'CREATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  updateKP: Object.freeze({ resource: 'MASTER_KP', action: 'UPDATE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
+  deleteKP: Object.freeze({ resource: 'MASTER_KP', action: 'DELETE', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']) }),
 
-  // Import & Rekonsiliasi (API_CONTRACT 3.5 — dynamic IMPORT_MUTASI vs IMPORT_PENSIUN)
-  parseImportFile: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  // Import & Rekonsiliasi (API_CONTRACT 3.5 — eksklusif ADMIN & SUPER_ADMIN)
+  parseImportFile: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
   listImportMappingPresets: Object.freeze({
     resource: 'IMPORT_MUTASI',
     action: 'IMPORT',
-    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
-  saveImportMappingPreset: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  saveImportMappingPreset: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
   deleteImportMappingPreset: Object.freeze({
     resource: 'IMPORT_MUTASI',
     action: 'IMPORT',
-    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
-  importInitBatch: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
-  importUploadChunk: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
-  importFinalizePreview: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: false, skipRecordLockCheck: true }),
-  getImportPreviewPage: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
-  importPreview: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
-  resolveImportConflicts: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
-  importCommit: Object.freeze({ dynamic: 'IMPORT', skipRecordLockCheck: true }),
-  cancelImportBatch: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importInitBatch: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importUploadChunk: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importFinalizePreview: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: false, skipRecordLockCheck: true }),
+  getImportPreviewPage: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
+  importPreview: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  resolveImportConflicts: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  importCommit: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipRecordLockCheck: true }),
+  cancelImportBatch: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
   getImportHistory: Object.freeze({
     resource: 'IMPORT_MUTASI',
     action: 'IMPORT',
-    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
   getImportBatchDetail: Object.freeze({
     resource: 'IMPORT_MUTASI',
     action: 'IMPORT',
-    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA']),
+    allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
     skipPeriodCheck: true,
     skipRecordLockCheck: true
   }),
-  updateImportLogMetadata: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
-  deleteImportBatchAndRollback: Object.freeze({ dynamic: 'IMPORT', skipPeriodCheck: true, skipRecordLockCheck: true }),
+  updateImportLogMetadata: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
+  deleteImportBatchAndRollback: Object.freeze({ dynamic: 'IMPORT', allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']), skipPeriodCheck: true, skipRecordLockCheck: true }),
 
   // Verification Workflow (API_CONTRACT 3.6 + Fase 7)
   getVerificationQueue: Object.freeze({
@@ -829,7 +846,7 @@ function resolveRouteGuardPolicy_(routeDef, payload) {
     return {
       resource: proc === APP_PROCESS_TYPES.MUTASI ? RBAC_RESOURCES.IMPORT_MUTASI : RBAC_RESOURCES.IMPORT_PENSIUN,
       action: RBAC_ACTIONS.IMPORT,
-      allowedRoles: null,
+      allowedRoles: Object.freeze(['SUPER_ADMIN', 'ADMIN']),
       skipPeriodCheck: known.skipPeriodCheck === true,
       skipRecordLockCheck: true,
       error: null

@@ -46,11 +46,26 @@ var DB_PUBLIC_CACHE_AFFECTING_SHEETS_ = Object.freeze([
 /** @const {number} */
 var DB_CACHE_MAX_BYTES_ = 95000;
 /** @const {number} */
-var DB_CHUNK_MAX_BYTES_ = 85000;
+var DB_CHUNK_MAX_BYTES_ = 60000;
 /** @const {number} */
-var DB_MAX_CACHE_CHUNKS_ = 12;
+var DB_MAX_CACHE_CHUNKS_ = 48;
 /** @const {number} */
-var DB_OPERATIONAL_CACHE_TTL_SECONDS_ = 240;
+var DB_OPERATIONAL_CACHE_TTL_SECONDS_ = 21600;
+/** @const {number} */
+var DB_GZIP_THRESHOLD_BYTES_ = 180000;
+/** @const {Array<string>} */
+var DB_CORE_EDIT_SYNC_SHEETS_ = Object.freeze([
+  'MASTER_PEGAWAI',
+  'MASTER_PENSIUN',
+  'MASTER_MUTASI',
+  'MASTER_KP',
+  'VERIFICATION_RECORDS',
+  'DOCUMENT_RECORDS',
+  'PERIODS',
+  'CONFIG'
+]);
+/** @const {Array<string>} */
+var DB_PARTITION_PROCESS_TYPES_ = Object.freeze(['PENSIUN', 'MUTASI', 'KP']);
 
 /** @type {Object<string, Array<Object>>} Tier-1 per-execution memory cache. */
 var DB_EXEC_SHEET_CACHE_ = {};
@@ -804,6 +819,27 @@ function invalidateDbSheetCache(sheetName) {
         }
       }
       cache.remove(baseKey);
+      // Hapus pula partisi cache per process_type bila ada.
+      if (tgt === 'VERIFICATION_RECORDS' || tgt === 'DOCUMENT_RECORDS') {
+        for (var ptIdx = 0; ptIdx < DB_PARTITION_PROCESS_TYPES_.length; ptIdx++) {
+          var partKey = baseKey + '__' + DB_PARTITION_PROCESS_TYPES_[ptIdx];
+          try {
+            var partMetaRaw = cache.get(partKey);
+            if (partMetaRaw && partMetaRaw.charAt(0) === '{') {
+              var partMeta = JSON.parse(partMetaRaw);
+              if (partMeta && partMeta.__chunked === true && partMeta.count > 0) {
+                for (var pc = 0; pc < partMeta.count; pc++) {
+                  cache.remove(partKey + '_C' + pc);
+                }
+              }
+            }
+            cache.remove(partKey);
+          } catch (partErr) {
+            // Abaikan error pembersihan partisi.
+          }
+          delete DB_EXEC_SHEET_CACHE_[tgt + '__' + DB_PARTITION_PROCESS_TYPES_[ptIdx]];
+        }
+      }
       removed.push(tgt);
     } catch (err) {
       // Kegagalan CacheService tidak boleh mengganggu operasi database utama.
@@ -1278,31 +1314,129 @@ function getScriptCacheSafe_() {
   }
 }
 
-/**
- * @param {string} sheetName Nama sheet cacheable.
- * @return {?Array<Object>}
- */
-function readReferenceCache_(sheetName) {
-  var cache = getScriptCacheSafe_();
-  if (!cache) {
-    return null;
+function compressCachePayloadIfSupported_(jsonStr) {
+  if (!jsonStr || jsonStr.length < DB_GZIP_THRESHOLD_BYTES_) {
+    return jsonStr;
   }
-  var baseKey = getReferenceCacheKey_(sheetName);
+  if (typeof Utilities === 'undefined' || !Utilities
+    || typeof Utilities.gzip !== 'function'
+    || typeof Utilities.ungzip !== 'function'
+    || typeof Utilities.newBlob !== 'function'
+    || typeof Utilities.base64Encode !== 'function') {
+    return jsonStr;
+  }
   try {
-    var cached = cache.get(baseKey);
-    if (!cached) {
+    var gzBlob = Utilities.gzip(Utilities.newBlob(jsonStr, 'application/json', 'cache.json'));
+    var b64 = Utilities.base64Encode(gzBlob.getBytes());
+    if (b64 && b64.length + 24 < jsonStr.length) {
+      return JSON.stringify({ __gz: 1, b64: b64 });
+    }
+  } catch (eGz) {
+    // Fallback tanpa kompresi bila environment tidak mendukung gzip.
+  }
+  return jsonStr;
+}
+
+function decompressCachePayloadIfNeeded_(rawStr) {
+  if (!rawStr) return null;
+  var parsed = JSON.parse(rawStr);
+  if (parsed && parsed.__gz === 1 && typeof parsed.b64 === 'string') {
+    if (typeof Utilities === 'undefined' || !Utilities
+      || typeof Utilities.ungzip !== 'function'
+      || typeof Utilities.newBlob !== 'function'
+      || typeof Utilities.base64Decode !== 'function') {
       return null;
     }
-    var parsed = JSON.parse(cached);
-    if (Array.isArray(parsed)) {
-      return parsed;
+    var bytes = Utilities.base64Decode(parsed.b64);
+    var unzipped = Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'cache.json.gz'));
+    return JSON.parse(unzipped.getDataAsString('UTF-8'));
+  }
+  return parsed;
+}
+
+function encodeRecordsToMatrixCache_(sheetName, records) {
+  var headers = null;
+  try {
+    headers = getDbSheetHeaders(sheetName);
+  } catch (eH) {
+    headers = null;
+  }
+  if (!Array.isArray(headers) || !headers.length) {
+    return JSON.stringify(records);
+  }
+  var matrixRows = new Array(records.length);
+  for (var i = 0; i < records.length; i++) {
+    var rec = records[i] || {};
+    var rowArr = new Array(headers.length);
+    for (var c = 0; c < headers.length; c++) {
+      var val = rec[headers[c]];
+      rowArr[c] = (val === undefined) ? '' : val;
     }
-    if (parsed && parsed.__chunked === true && parsed.count > 0) {
+    matrixRows[i] = rowArr;
+  }
+  return JSON.stringify({ __matrix: 1, h: headers, r: matrixRows });
+}
+
+function decodeMatrixCacheToRecords_(parsed) {
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (parsed && parsed.__matrix === 1 && Array.isArray(parsed.h) && Array.isArray(parsed.r)) {
+    var headers = parsed.h;
+    var rows = parsed.r;
+    var out = new Array(rows.length);
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i] || [];
+      var obj = {};
+      for (var c = 0; c < headers.length; c++) {
+        obj[headers[c]] = (row[c] === undefined) ? '' : row[c];
+      }
+      out[i] = obj;
+    }
+    return out;
+  }
+  return null;
+}
+
+function writeChunkedCacheKey_(cache, baseKey, rawPayload, ttl) {
+  var payload = compressCachePayloadIfSupported_(rawPayload);
+  if (payload.length <= DB_CHUNK_MAX_BYTES_) {
+    cache.put(baseKey, payload, ttl);
+    return;
+  }
+  var count = Math.ceil(payload.length / DB_CHUNK_MAX_BYTES_);
+  if (count > DB_MAX_CACHE_CHUNKS_) {
+    return;
+  }
+  var batch = {};
+  for (var i = 0; i < count; i++) {
+    batch[baseKey + '_C' + i] = payload.substring(i * DB_CHUNK_MAX_BYTES_, (i + 1) * DB_CHUNK_MAX_BYTES_);
+  }
+  batch[baseKey] = JSON.stringify({ __chunked: true, count: count });
+  if (typeof cache.putAll === 'function') {
+    cache.putAll(batch, ttl);
+  } else {
+    var bKeys = Object.keys(batch);
+    for (var bk = 0; bk < bKeys.length; bk++) {
+      cache.put(bKeys[bk], batch[bKeys[bk]], ttl);
+    }
+  }
+}
+
+function readChunkedCacheKey_(cache, baseKey) {
+  var cached = cache.get(baseKey);
+  if (!cached) {
+    return null;
+  }
+  var joined = cached;
+  if (cached.charAt(0) === '{' && cached.indexOf('"__chunked":true') !== -1) {
+    var meta = JSON.parse(cached);
+    if (meta && meta.__chunked === true && meta.count > 0) {
       var chunkKeys = [];
-      for (var i = 0; i < parsed.count; i++) {
+      for (var i = 0; i < meta.count; i++) {
         chunkKeys.push(baseKey + '_C' + i);
       }
-      var joined = '';
+      joined = '';
       if (typeof cache.getAll === 'function') {
         var map = cache.getAll(chunkKeys) || {};
         for (var k = 0; k < chunkKeys.length; k++) {
@@ -1317,10 +1451,24 @@ function readReferenceCache_(sheetName) {
           joined += String(pSingle);
         }
       }
-      var arr = JSON.parse(joined);
-      return Array.isArray(arr) ? arr : null;
     }
+  }
+  var decoded = decompressCachePayloadIfNeeded_(joined);
+  return decodeMatrixCacheToRecords_(decoded);
+}
+
+/**
+ * @param {string} sheetName Nama sheet cacheable.
+ * @return {?Array<Object>}
+ */
+function readReferenceCache_(sheetName) {
+  var cache = getScriptCacheSafe_();
+  if (!cache) {
     return null;
+  }
+  var baseKey = getReferenceCacheKey_(sheetName);
+  try {
+    return readChunkedCacheKey_(cache, baseKey);
   } catch (err) {
     return null;
   }
@@ -1340,31 +1488,213 @@ function writeReferenceCache_(sheetName, records) {
     ? DB_CONFIG_CONSTANTS.REFERENCE_CACHE_TTL_SECONDS
     : DB_OPERATIONAL_CACHE_TTL_SECONDS_;
   try {
-    var payload = JSON.stringify(records);
-    if (payload.length <= DB_CHUNK_MAX_BYTES_) {
-      cache.put(baseKey, payload, ttl);
-      return;
-    }
-    var count = Math.ceil(payload.length / DB_CHUNK_MAX_BYTES_);
-    if (count > DB_MAX_CACHE_CHUNKS_) {
-      return;
-    }
-    var batch = {};
-    for (var i = 0; i < count; i++) {
-      batch[baseKey + '_C' + i] = payload.substring(i * DB_CHUNK_MAX_BYTES_, (i + 1) * DB_CHUNK_MAX_BYTES_);
-    }
-    batch[baseKey] = JSON.stringify({ __chunked: true, count: count });
-    if (typeof cache.putAll === 'function') {
-      cache.putAll(batch, ttl);
-    } else {
-      var bKeys = Object.keys(batch);
-      for (var bk = 0; bk < bKeys.length; bk++) {
-        cache.put(bKeys[bk], batch[bKeys[bk]], ttl);
-      }
-    }
+    var payload = encodeRecordsToMatrixCache_(sheetName, records);
+    writeChunkedCacheKey_(cache, baseKey, payload, ttl);
   } catch (err) {
     // Kegagalan simpan cache tidak memengaruhi hasil baca.
   }
+}
+
+/**
+ * Membaca partisi cache VERIFICATION_RECORDS atau DOCUMENT_RECORDS per process_type (PENSIUN/MUTASI/KP).
+ * Mengurangi beban deserialisasi pada tab layanan tunggal.
+ *
+ * @param {string} sheetName 'VERIFICATION_RECORDS' | 'DOCUMENT_RECORDS'.
+ * @param {string} processType 'PENSIUN' | 'MUTASI' | 'KP'.
+ * @param {Object=} options { useCache?: boolean }.
+ * @return {Array<Object>}
+ */
+function dbFindPartitionedByProcess_(sheetName, processType, options) {
+  var proc = String(processType || '').trim().toUpperCase();
+  var opts = (options && typeof options === 'object') ? options : {};
+  var useCache = opts.useCache !== false;
+  if (DB_PARTITION_PROCESS_TYPES_.indexOf(proc) === -1) {
+    return dbFindAll(sheetName, { useCache: useCache });
+  }
+  var memKey = sheetName + '__' + proc;
+  var cache = getScriptCacheSafe_();
+  var partKey = getReferenceCacheKey_(sheetName) + '__' + proc;
+
+  if (useCache) {
+    if (Object.prototype.hasOwnProperty.call(DB_EXEC_SHEET_CACHE_, memKey)) {
+      DB_EXEC_CACHE_STATS_.hits += 1;
+      return DB_EXEC_SHEET_CACHE_[memKey].map(cloneShallowObject_);
+    }
+    if (cache) {
+      try {
+        var cachedPart = readChunkedCacheKey_(cache, partKey);
+        if (cachedPart !== null) {
+          DB_EXEC_SHEET_CACHE_[memKey] = cachedPart;
+          DB_EXEC_CACHE_STATS_.hits += 1;
+          return cachedPart.map(cloneShallowObject_);
+        }
+      } catch (ePart) {
+        // Fallback ke dbFindAll penuh.
+      }
+    }
+  }
+
+  var allRows = dbFindAll(sheetName, { useCache: useCache });
+  var filtered = [];
+  for (var i = 0; i < allRows.length; i++) {
+    var r = allRows[i];
+    if (!r) continue;
+    if (sheetName === 'DOCUMENT_RECORDS' && r.is_current !== true) continue;
+    var rProc = String(r.process_type || '').toUpperCase();
+    if (!rProc || rProc === proc) {
+      filtered.push(r);
+    }
+  }
+  if (useCache) {
+    DB_EXEC_SHEET_CACHE_[memKey] = filtered;
+    if (cache) {
+      try {
+        var encoded = encodeRecordsToMatrixCache_(sheetName, filtered);
+        writeChunkedCacheKey_(cache, partKey, encoded, DB_OPERATIONAL_CACHE_TTL_SECONDS_);
+      } catch (eW) {
+        // Best-effort.
+      }
+    }
+  }
+  return filtered.map(cloneShallowObject_);
+}
+
+function dbFindVerificationsByProcess(processType, options) {
+  return dbFindPartitionedByProcess_('VERIFICATION_RECORDS', processType, options);
+}
+
+function dbFindCurrentDocumentsByProcess(processType, options) {
+  return dbFindPartitionedByProcess_('DOCUMENT_RECORDS', processType, options);
+}
+
+/**
+ * Menghangatkan banyak sheet sekaligus dalam 1 panggilan HTTP Google Sheets API v4 (batchGet).
+ * Jika Advanced Service `Sheets` belum aktif atau gagal, otomatis fallback ke SpreadsheetApp (dbFindAll).
+ *
+ * @param {Array<string>} sheetNames Daftar nama sheet kanonik.
+ * @param {Object=} options { forceRefresh?: boolean }.
+ * @return {{source: string, loadedSheets: Array<string>}}
+ */
+function dbWarmSheetsBatch(sheetNames, options) {
+  var opts = (options && typeof options === 'object') ? options : {};
+  var forceRefresh = opts.forceRefresh === true;
+  var names = Array.isArray(sheetNames) ? sheetNames : [];
+  var missing = [];
+
+  for (var i = 0; i < names.length; i++) {
+    var name = String(names[i] || '').trim();
+    if (!name || !isAnyCacheableSheet_(name)) continue;
+    if (forceRefresh) {
+      delete DB_EXEC_SHEET_CACHE_[name];
+      missing.push(name);
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(DB_EXEC_SHEET_CACHE_, name)) {
+      continue;
+    }
+    var cached = readReferenceCache_(name);
+    if (cached !== null) {
+      DB_EXEC_SHEET_CACHE_[name] = cached;
+      DB_EXEC_CACHE_STATS_.hits += 1;
+      continue;
+    }
+    missing.push(name);
+  }
+
+  if (missing.length === 0) {
+    return { source: 'CACHE', loadedSheets: [] };
+  }
+
+  if (typeof Sheets !== 'undefined' && Sheets
+    && Sheets.Spreadsheets && Sheets.Spreadsheets.Values
+    && typeof Sheets.Spreadsheets.Values.batchGet === 'function') {
+    try {
+      var ssId = (typeof getDbSpreadsheetId === 'function')
+        ? getDbSpreadsheetId()
+        : getDbSpreadsheet().getId();
+      var ranges = missing.map(function (sName) { return sName + '!A2:ZZ'; });
+      var resp = Sheets.Spreadsheets.Values.batchGet(ssId, {
+        ranges: ranges,
+        valueRenderOption: 'FORMATTED_VALUE',
+        dateTimeRenderOption: 'FORMATTED_STRING'
+      });
+      var valueRanges = (resp && Array.isArray(resp.valueRanges)) ? resp.valueRanges : [];
+      if (valueRanges.length === missing.length) {
+        var loadedBatch = [];
+        for (var v = 0; v < missing.length; v++) {
+          var sKey = missing[v];
+          var headers = getDbSheetHeaders(sKey);
+          var rawRows = (valueRanges[v] && Array.isArray(valueRanges[v].values)) ? valueRanges[v].values : [];
+          var parsedRecords = [];
+          for (var rIdx = 0; rIdx < rawRows.length; rIdx++) {
+            var rawRow = rawRows[rIdx] || [];
+            if (rawRow.length < headers.length) {
+              while (rawRow.length < headers.length) rawRow.push('');
+            }
+            if (isCompletelyEmptyRow_(rawRow)) continue;
+            parsedRecords.push(deserializeRowToRecord(sKey, rawRow));
+          }
+          DB_EXEC_SHEET_CACHE_[sKey] = parsedRecords;
+          writeReferenceCache_(sKey, parsedRecords);
+          DB_EXEC_CACHE_STATS_.misses += 1;
+          loadedBatch.push(sKey);
+        }
+        return { source: 'SHEETS_API_V4_BATCHGET', loadedSheets: loadedBatch };
+      }
+    } catch (eApi) {
+      // Fallback aman ke SpreadsheetApp di bawah.
+    }
+  }
+
+  for (var f = 0; f < missing.length; f++) {
+    dbFindAll(missing[f], { useCache: !forceRefresh });
+  }
+  return { source: 'SPREADSHEET_APP_FALLBACK', loadedSheets: missing };
+}
+
+/**
+ * Handler ringan sinkronisasi edit manual di Google Sheets (dipanggil oleh onEdit(e) di Code.gs).
+ * Hanya menginvalidasi cache dan menaikkan data_version untuk sheet data inti.
+ *
+ * @param {Object=} e Event onEdit dari Google Sheets.
+ * @return {{synced: boolean, sheetName: string}}
+ */
+function handleSpreadsheetManualEditSync(e) {
+  var sheetName = '';
+  try {
+    if (e && e.range && typeof e.range.getSheet === 'function') {
+      var sh = e.range.getSheet();
+      sheetName = (sh && typeof sh.getName === 'function') ? String(sh.getName() || '').trim().toUpperCase() : '';
+    }
+  } catch (err) {
+    sheetName = '';
+  }
+  if (!sheetName || DB_CORE_EDIT_SYNC_SHEETS_.indexOf(sheetName) === -1) {
+    return { synced: false, sheetName: sheetName };
+  }
+  invalidateDbSheetCache(sheetName);
+  return { synced: true, sheetName: sheetName };
+}
+
+/**
+ * Helper opsional DEV untuk memasang installable trigger onEdit pada spreadsheet database.
+ * Tidak dipanggil otomatis pada runtime normal.
+ *
+ * @return {{installed: boolean, reason: string}}
+ */
+function installSpreadsheetEditSyncTriggerDev() {
+  if (typeof ScriptApp === 'undefined' || !ScriptApp || typeof ScriptApp.newTrigger !== 'function') {
+    return { installed: false, reason: 'ScriptApp tidak tersedia di lingkungan ini.' };
+  }
+  var ssId = getDbSpreadsheet().getId();
+  var existing = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < existing.length; i++) {
+    if (existing[i].getHandlerFunction && existing[i].getHandlerFunction() === 'onEdit') {
+      return { installed: false, reason: 'Trigger onEdit sudah terpasang.' };
+    }
+  }
+  ScriptApp.newTrigger('onEdit').forSpreadsheet(ssId).onEdit().create();
+  return { installed: true, reason: 'Trigger installable onEdit berhasil dipasang.' };
 }
 
 /**

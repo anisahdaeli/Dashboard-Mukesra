@@ -339,7 +339,18 @@
         if (copy.menuId === 'pegawai') hasPegawai = true;
         visibleMenus.push(copy);
       }
-      if (hasImport && !hasPegawai) {
+      var canViewPegawai = false;
+      if (global.MukesraRBAC && typeof global.MukesraRBAC.hasPermission === 'function') {
+        canViewPegawai = global.MukesraRBAC.hasPermission('MASTER_PEGAWAI', 'CREATE')
+          || global.MukesraRBAC.hasPermission('MASTER_PEGAWAI', 'UPDATE')
+          || global.MukesraRBAC.hasPermission('VERIFICATION', 'FINALIZE');
+      } else {
+        var authObj = global.MukesraAuth;
+        var roleObj = authObj && typeof authObj.getCurrentRole === 'function' ? authObj.getCurrentRole() : null;
+        var roleStr = roleObj ? String(roleObj.roleCode || '').toUpperCase() : '';
+        canViewPegawai = roleStr === 'SUPER_ADMIN' || roleStr === 'ADMIN' || roleStr === 'TIM_MUKESRA';
+      }
+      if ((hasImport || canViewPegawai) && !hasPegawai) {
         visibleMenus.push({
           menuId: 'pegawai',
           page: 'pegawai',

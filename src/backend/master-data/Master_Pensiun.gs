@@ -47,7 +47,7 @@ function registerMasterPensiunRoutes() {
     requiresAuth: true,
     resource: 'MASTER_PENSIUN',
     permissionAction: 'CREATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     skipRecordLockCheck: true,
     override: true,
     description: 'Menambahkan transaksi Pensiun baru & 6 baris VERIFICATION_RECORDS awal.',
@@ -58,10 +58,20 @@ function registerMasterPensiunRoutes() {
     requiresAuth: true,
     resource: 'MASTER_PENSIUN',
     permissionAction: 'UPDATE',
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Memperbarui transaksi Pensiun (optimistic locking, guard FINAL/PERIOD_CLOSED).',
     handler: handleUpdatePensiun_
+  });
+
+  registerApiRoute('deletePensiun', {
+    requiresAuth: true,
+    resource: 'MASTER_PENSIUN',
+    permissionAction: 'DELETE',
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
+    override: true,
+    description: 'Hapus permanen (hard-delete) nominasi Pensiun terisolasi beserta verifikasi & dokumen terkait.',
+    handler: handleDeletePensiun_
   });
 
   registerApiRoute('getPublicMonitoringDashboard', {
@@ -373,6 +383,250 @@ function removeUnverifiedInitialVerificationsForRecordsBatch_(recordIds) {
 }
 
 /**
+ * Menyinkronkan kolom period_id pada VERIFICATION_RECORDS dan DOCUMENT_RECORDS milik satu record_id
+ * saat tanggal TMT (dan period_id) pada record induk diubah.
+ *
+ * @param {string} recordId Primary key record proses.
+ * @param {string} newPeriodId Period ID baru (PRD-YYYY-MM).
+ * @param {string} actorUsername Pelaku perubahan.
+ * @param {string} timestamp Timestamp ISO WIB.
+ * @return {{verificationUpdates: Array<Object>, documentUpdates: Array<Object>, verificationCount: number, documentCount: number}}
+ */
+function syncProcessRecordPeriodId_(recordId, newPeriodId, actorUsername, timestamp) {
+  var cleanId = String(recordId || '').trim();
+  var nextPid = String(newPeriodId || '').trim();
+  if (!cleanId || !nextPid) {
+    return { verificationUpdates: [], documentUpdates: [], verificationCount: 0, documentCount: 0 };
+  }
+
+  var verificationUpdates = [];
+  var verRows = dbFindByField(APP_SHEET_NAMES.VERIFICATION_RECORDS, 'record_id', cleanId, { useCache: false });
+  for (var v = 0; v < verRows.length; v++) {
+    var vr = verRows[v];
+    if (!vr || !vr.verification_id) continue;
+    var oldVerPid = String(vr.period_id || '');
+    if (oldVerPid === nextPid) continue;
+    dbUpdateRow(APP_SHEET_NAMES.VERIFICATION_RECORDS, vr.verification_id, {
+      period_id: nextPid,
+      updated_at: timestamp,
+      updated_by: actorUsername
+    });
+    verificationUpdates.push({ id: String(vr.verification_id), oldPeriodId: oldVerPid, newPeriodId: nextPid });
+  }
+
+  var documentUpdates = [];
+  var docRows = dbFindByField(APP_SHEET_NAMES.DOCUMENT_RECORDS, 'record_id', cleanId, { useCache: false });
+  for (var d = 0; d < docRows.length; d++) {
+    var dr = docRows[d];
+    if (!dr || !dr.document_id) continue;
+    var oldDocPid = String(dr.period_id || '');
+    if (oldDocPid === nextPid) continue;
+    dbUpdateRow(APP_SHEET_NAMES.DOCUMENT_RECORDS, dr.document_id, {
+      period_id: nextPid
+    });
+    documentUpdates.push({ id: String(dr.document_id), oldPeriodId: oldDocPid, newPeriodId: nextPid });
+  }
+
+  return {
+    verificationUpdates: verificationUpdates,
+    documentUpdates: documentUpdates,
+    verificationCount: verificationUpdates.length,
+    documentCount: documentUpdates.length
+  };
+}
+
+/**
+ * Mengembalikan period_id lama pada VERIFICATION_RECORDS & DOCUMENT_RECORDS dari snapshot rollback import.
+ *
+ * @param {Array<Object>} periodSyncSnapshots Daftar snapshot dari _IMPORT_ROLLBACK_LOG.
+ * @return {number} Total baris yang dipulihkan.
+ */
+function restoreProcessRecordPeriodIdSnapshots_(periodSyncSnapshots) {
+  var list = Array.isArray(periodSyncSnapshots) ? periodSyncSnapshots : [];
+  var restored = 0;
+  for (var pss = 0; pss < list.length; pss++) {
+    var pSnap = list[pss] || {};
+    var vUpds = Array.isArray(pSnap.verificationUpdates) ? pSnap.verificationUpdates : [];
+    for (var vu = 0; vu < vUpds.length; vu++) {
+      if (vUpds[vu] && vUpds[vu].id && vUpds[vu].oldPeriodId) {
+        try {
+          dbUpdateRow(APP_SHEET_NAMES.VERIFICATION_RECORDS, vUpds[vu].id, { period_id: vUpds[vu].oldPeriodId });
+          restored += 1;
+        } catch (eV) {}
+      }
+    }
+    var dUpds = Array.isArray(pSnap.documentUpdates) ? pSnap.documentUpdates : [];
+    for (var du = 0; du < dUpds.length; du++) {
+      if (dUpds[du] && dUpds[du].id && dUpds[du].oldPeriodId) {
+        try {
+          dbUpdateRow(APP_SHEET_NAMES.DOCUMENT_RECORDS, dUpds[du].id, { period_id: dUpds[du].oldPeriodId });
+          restored += 1;
+        } catch (eD) {}
+      }
+    }
+  }
+  return restored;
+}
+
+/**
+ * Helper bersama hard-delete penuh dan terisolasi untuk nominasi Master Pensiun, Mutasi, atau KP.
+ * - Khusus ADMIN & SUPER_ADMIN (ditegakkan RBAC_Guard & handler).
+ * - Menolak record FINAL atau periode terkunci.
+ * - Menghapus baris target + seluruh VERIFICATION_RECORDS + DOCUMENT_RECORDS + Trash file Drive.
+ * - Tidak pernah memengaruhi MASTER_PEGAWAI maupun layanan lain.
+ * - Menyimpan snapshot ringkas ke AUDIT_LOG, meng-invalidate cache & menaikkan data_version.
+ *
+ * @param {string} sheetName Sheet target proses.
+ * @param {string} processType PENSIUN | MUTASI | KP.
+ * @param {string} tmtFieldName Nama kolom TMT utama.
+ * @param {Object} context Konteks request API.
+ * @return {Object} API success response.
+ */
+function deleteProcessRecordHardCommon_(sheetName, processType, tmtFieldName, context) {
+  var payload = (context && context.payload) || {};
+  var recordId = sanitizeOptionalString_(readPayloadField_(payload, 'recordId', 'record_id'), 50);
+  if (!recordId) {
+    throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'recordId wajib diisi.', 'recordId');
+  }
+  var reason = sanitizeOptionalString_(readPayloadField_(payload, 'reason', 'reason'), 500);
+  if (!reason || reason.length < 5) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Alasan penghapusan nominasi wajib diisi minimal 5 karakter.',
+      'reason'
+    );
+  }
+
+  var existing = dbFindById(sheetName, recordId, { useCache: false });
+  if (!existing) {
+    throw createApiException(
+      API_ERROR_CODES.VALIDATION_ERROR,
+      'Data ' + processType + ' tidak ditemukan: ' + recordId,
+      'recordId'
+    );
+  }
+  assertMutablePeriodAndRecord(context.session, { recordId: recordId, processType: processType });
+
+  var actor = (context.session && context.session.username) || 'SYSTEM';
+  var actorRole = (context.session && context.session.roleCode) || '';
+
+  var delSummary = withDbScriptLock(function () {
+    var live = dbFindById(sheetName, recordId, { useCache: false });
+    if (!live) {
+      throw createApiException(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'Data ' + processType + ' tidak lagi ditemukan: ' + recordId,
+        'recordId'
+      );
+    }
+    if (String(live.record_status || '').toUpperCase() === APP_RECORD_STATUS.FINAL) {
+      throw createApiException(
+        API_ERROR_CODES.RECORD_FINALIZED_LOCKED,
+        'Record ' + recordId + ' berstatus FINAL dan dikunci. Lakukan Buka Kunci terlebih dahulu.',
+        'recordId'
+      );
+    }
+
+    var verRows = dbFindByField(APP_SHEET_NAMES.VERIFICATION_RECORDS, 'record_id', recordId, { useCache: false });
+    var verIds = [];
+    var verifiedTeamsCount = 0;
+    for (var v = 0; v < verRows.length; v++) {
+      var vr = verRows[v];
+      if (!vr || !vr.verification_id) continue;
+      verIds.push(String(vr.verification_id));
+      var touched = vr.is_checked === true
+        || Boolean(String(vr.active_document_id || '').trim())
+        || Boolean(String(vr.document_url || '').trim())
+        || Boolean(String(vr.verified_by || '').trim())
+        || vr.needs_revision === true;
+      if (touched) verifiedTeamsCount += 1;
+    }
+
+    var docRows = dbFindByField(APP_SHEET_NAMES.DOCUMENT_RECORDS, 'record_id', recordId, { useCache: false });
+    var docIds = [];
+    var driveFileIds = [];
+    for (var d = 0; d < docRows.length; d++) {
+      var dr = docRows[d];
+      if (!dr || !dr.document_id) continue;
+      docIds.push(String(dr.document_id));
+      var dfid = String(dr.drive_file_id || '').trim();
+      if (dfid) driveFileIds.push(dfid);
+    }
+
+    var trashRes = { trashedCount: 0, failedIds: [], skippedRuntime: false };
+    if (driveFileIds.length > 0 && typeof trashPrivateDriveFilesByIds_ === 'function') {
+      trashRes = trashPrivateDriveFilesByIds_(driveFileIds);
+    }
+
+    var deletedDocumentsCount = 0;
+    if (docIds.length > 0) {
+      var docDel = dbHardDeleteRowsByIds(APP_SHEET_NAMES.DOCUMENT_RECORDS, docIds);
+      deletedDocumentsCount = docDel.deletedCount || 0;
+    }
+
+    var deletedVerificationsCount = 0;
+    if (verIds.length > 0) {
+      var verDel = dbHardDeleteRowsByIds(APP_SHEET_NAMES.VERIFICATION_RECORDS, verIds);
+      deletedVerificationsCount = verDel.deletedCount || 0;
+    }
+
+    dbHardDeleteRowsByIds(sheetName, [recordId]);
+
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(sheetName);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
+    }
+
+    return {
+      deleted: true,
+      recordId: recordId,
+      processType: processType,
+      nip: String(live.nip || ''),
+      nama: String(live.nama || ''),
+      periodId: String(live.period_id || ''),
+      tmt: String(live[tmtFieldName] || ''),
+      verifiedTeamsCount: verifiedTeamsCount,
+      deletedVerificationsCount: deletedVerificationsCount,
+      deletedDocumentsCount: deletedDocumentsCount,
+      driveFilesTrashedCount: trashRes.trashedCount || 0,
+      driveTrashFailedIds: trashRes.failedIds || []
+    };
+  });
+
+  writeMasterDataAudit_({
+    actorUsername: actor,
+    actorRole: actorRole,
+    actionType: 'DELETE',
+    entityType: sheetName,
+    entityId: recordId,
+    nip: delSummary.nip,
+    fieldName: 'DELETE_' + processType,
+    oldValue: {
+      record_id: recordId,
+      nip: delSummary.nip,
+      nama: delSummary.nama,
+      process_type: processType,
+      period_id: delSummary.periodId,
+      tmt: delSummary.tmt,
+      verifiedTeamsCount: delSummary.verifiedTeamsCount,
+      documentsCount: delSummary.deletedDocumentsCount,
+      driveFilesTrashedCount: delSummary.driveFilesTrashedCount
+    },
+    newValue: { deleted: true },
+    reason: reason,
+    requestId: context.requestId
+  });
+
+  return createApiSuccessResponse(
+    delSummary,
+    'Nominasi ' + processType + ' (' + recordId + ') berhasil dihapus permanen.',
+    null,
+    context.requestId
+  );
+}
+
+/**
  * Menghitung status agregat turunan record dari 6 baris verifikasi tim.
  *
  * @param {Array<Object>} verList Daftar VERIFICATION_RECORDS milik satu record.
@@ -468,7 +722,9 @@ function joinProcessRecordsWithVerifications_(records, processType, options) {
   }
 
   if (!grouped) {
-    var allVer = dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: useCache });
+    var allVer = (processType && typeof dbFindVerificationsByProcess === 'function')
+      ? dbFindVerificationsByProcess(processType, { useCache: useCache })
+      : dbFindAll(APP_SHEET_NAMES.VERIFICATION_RECORDS, { useCache: useCache });
     grouped = {};
     for (var j = 0; j < allVer.length; j++) {
       var v = allVer[j];
@@ -480,7 +736,9 @@ function joinProcessRecordsWithVerifications_(records, processType, options) {
 
   var activeDocByKey = {};
   try {
-    var allDocs = dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: useCache });
+    var allDocs = (processType && typeof dbFindCurrentDocumentsByProcess === 'function')
+      ? dbFindCurrentDocumentsByProcess(processType, { useCache: useCache })
+      : dbFindAll(APP_SHEET_NAMES.DOCUMENT_RECORDS, { useCache: useCache });
     for (var di = 0; di < allDocs.length; di++) {
       var dr = allDocs[di];
       if (!dr || dr.is_current !== true || !idSet[dr.record_id]) continue;
@@ -600,7 +858,27 @@ function getProcessRecordDetailCommon_(sheetName, processType, recordId, session
  * @param {Object} joinedRow
  * @return {Object}
  */
-function slimProcessListItem_(joinedRow) {
+/** @const {number} */
+var SMART_DATASET_MAX_ROWS_ = 2500;
+
+/**
+ * Merampingkan dan meredaksi satu baris record proses hasil join sesuai RBAC role aktif.
+ * - Verifikator: no_hp dihapus; catatan internal, URL, & ID dokumen 5 tim lain dikosongkan.
+ * - Admin / Super Admin / Tim Mukesra: kolom operasional tetap utuh (tanpa metadata internal teknis).
+ *
+ * @param {Object} joinedRow
+ * @param {Object=} session Konteks sesi aktif opsional.
+ * @return {Object}
+ */
+function slimProcessListItem_(joinedRow, session) {
+  var roleCode = String((session && session.roleCode) || '').trim().toUpperCase();
+  var isVerifier = (typeof isVerifierRole === 'function')
+    ? isVerifierRole(roleCode)
+    : (roleCode.indexOf('VERIFIKATOR_') === 0);
+  var ownTeam = isVerifier
+    ? String((session && session.teamCode) || (typeof getTeamCodeForRole === 'function' ? getTeamCodeForRole(roleCode) : '') || '').trim().toUpperCase()
+    : '';
+
   var dropKeys = {
     created_by: true,
     updated_at: true,
@@ -611,6 +889,9 @@ function slimProcessListItem_(joinedRow) {
     sk_mutasi_doc_id: true,
     sk_kp_doc_id: true
   };
+  if (isVerifier) {
+    dropKeys.no_hp = true;
+  }
   var out = {};
   var keys = Object.keys(joinedRow || {});
   for (var i = 0; i < keys.length; i++) {
@@ -624,22 +905,23 @@ function slimProcessListItem_(joinedRow) {
   for (var t = 0; t < tKeys.length; t++) {
     var tk = tKeys[t];
     var v = rawVer[tk] || {};
+    var redactTeamDetails = isVerifier && String(tk || '').toUpperCase() !== ownTeam;
     slimVer[tk] = {
       verificationId: v.verificationId,
       teamCode: v.teamCode,
       documentTypeCode: v.documentTypeCode || '',
       isChecked: v.isChecked === true,
       fulfillmentMethod: v.fulfillmentMethod || '',
-      evidenceRef: v.evidenceRef || '',
-      activeDocumentId: v.activeDocumentId || '',
-      activeFilename: v.activeFilename || '',
-      activeDocVersion: Number(v.activeDocVersion) || 0,
-      documentUrl: v.documentUrl || '',
+      evidenceRef: redactTeamDetails ? '' : (v.evidenceRef || ''),
+      activeDocumentId: redactTeamDetails ? '' : (v.activeDocumentId || ''),
+      activeFilename: redactTeamDetails ? '' : (v.activeFilename || ''),
+      activeDocVersion: redactTeamDetails ? 0 : (Number(v.activeDocVersion) || 0),
+      documentUrl: redactTeamDetails ? '' : (v.documentUrl || ''),
       needsRevision: v.needsRevision === true,
       derivedStatus: v.derivedStatus || APP_DERIVED_VERIFICATION_STATUS.BELUM_DIVERIFIKASI,
-      notes: v.notes || '',
-      verifiedBy: v.verifiedBy || '',
-      verifiedAt: v.verifiedAt || '',
+      notes: redactTeamDetails ? '' : (v.notes || ''),
+      verifiedBy: redactTeamDetails ? '' : (v.verifiedBy || ''),
+      verifiedAt: redactTeamDetails ? '' : (v.verifiedAt || ''),
       version: Number(v.version) || 1
     };
   }
@@ -741,6 +1023,11 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
       rawRows = rawRows.filter(function (r) { return Boolean(periodFilterSet[String(r.period_id || '')]); });
     }
   }
+
+  var periodBaseRows = rawRows;
+  var wantSmartDataset = p.includeSmartDataset === true || opts.includeSmartDataset === true;
+  var smartDataset = null;
+  var sessionObj = opts.session || null;
 
   var recStatusFilter = sanitizeOptionalString_(readPayloadField_(f, 'recordStatus', 'record_status'), 30).toUpperCase();
   if (recStatusFilter) {
@@ -845,9 +1132,39 @@ function queryProcessListCommon_(sheetName, processType, payload, searchFields, 
   var totalItems = joined.length;
   var startIdx = (pag.page - 1) * pag.pageSize;
   var pageItems = joined.slice(startIdx, startIdx + pag.pageSize);
-  var items = slim ? pageItems.map(slimProcessListItem_) : pageItems;
+  var items = slim
+    ? pageItems.map(function (item) { return slimProcessListItem_(item, sessionObj); })
+    : pageItems;
+
+  if (wantSmartDataset) {
+    if (periodBaseRows.length <= SMART_DATASET_MAX_ROWS_) {
+      var baseJoined = (periodBaseRows === rawRows && !derivedFilter && !teamStatusFilter)
+        ? joined
+        : joinProcessRecordsWithVerifications_(periodBaseRows, processType, {
+          useCache: useCache,
+          verByRecordMap: opts.verByRecordMap || null
+        });
+      var smartItems = slim
+        ? baseJoined.map(function (item) { return slimProcessListItem_(item, sessionObj); })
+        : baseJoined;
+      smartDataset = {
+        enabled: true,
+        totalRows: smartItems.length,
+        maxRows: SMART_DATASET_MAX_ROWS_,
+        items: smartItems
+      };
+    } else {
+      smartDataset = {
+        enabled: false,
+        totalRows: periodBaseRows.length,
+        maxRows: SMART_DATASET_MAX_ROWS_
+      };
+    }
+  }
+
   return {
     items: items,
+    smartDataset: smartDataset,
     meta: createPaginationMeta(pag.page, pag.pageSize, totalItems)
   };
 }
@@ -866,9 +1183,13 @@ function handleGetPensiunList_(context) {
     APP_SHEET_NAMES.MASTER_PENSIUN,
     APP_PROCESS_TYPES.PENSIUN,
     payload,
-    ['record_id', 'nip', 'nama', 'unit_kerja', 'instansi_asal', 'jenis_pemberhentian', 'no_sk_pensiun']
+    ['record_id', 'nip', 'nama', 'unit_kerja', 'instansi_asal', 'jenis_pemberhentian', 'no_sk_pensiun'],
+    { session: context && context.session, includeSmartDataset: payload.includeSmartDataset === true }
   );
   var data = { items: result.items };
+  if (result.smartDataset) {
+    data.smartDataset = result.smartDataset;
+  }
   if (payload.includeKpi === true) {
     var pidReq = readPayloadField_(payload, 'periodId', 'period_id');
     if (typeof computeUnifiedDashboardMetrics_ === 'function') {
@@ -1036,16 +1357,42 @@ function handleUpdatePensiun_(context) {
   var rawKet = readPayloadField_(payload, 'keterangan', 'keterangan');
   if (rawKet !== undefined) patch.keterangan = sanitizeOptionalString_(rawKet, 500);
 
+  var newPeriodId = '';
+  var rawTmt = readPayloadField_(payload, 'tmtPensiun', 'tmt_pensiun');
+  if (rawTmt !== undefined && String(rawTmt).trim() !== '') {
+    var tmtNext = assertValidOrThrow(validateIsoDate(rawTmt, true, 'tmtPensiun'));
+    if (tmtNext !== String(existing.tmt_pensiun || '')) {
+      patch.tmt_pensiun = tmtNext;
+      var derivedPid = derivePeriodIdFromTmt(tmtNext);
+      if (derivedPid !== String(existing.period_id || '')) {
+        assertMutablePeriodAndRecord(context.session, { periodId: derivedPid, allowFinalizedRecord: true });
+        assertNoDuplicateNipInPeriod_(APP_SHEET_NAMES.MASTER_PENSIUN, derivedPid, APP_PROCESS_TYPES.PENSIUN, existing.nip, recordId);
+        patch.period_id = derivedPid;
+        newPeriodId = derivedPid;
+      }
+    }
+  }
+
   if (Object.keys(patch).length === 0) {
     throw createApiException(API_ERROR_CODES.VALIDATION_ERROR, 'Tidak ada kolom perubahan yang dikirim.', null);
   }
 
   var actor = (context.session && context.session.username) || 'SYSTEM';
   var actorRole = (context.session && context.session.roleCode) || '';
-  patch.updated_at = getWibTimestamp();
+  var ts = getWibTimestamp();
+  patch.data_source = String(existing.data_source || '').trim().toUpperCase() === 'MANUAL' ? 'MANUAL' : 'MANUAL_EDITED';
+  patch.updated_at = ts;
   patch.updated_by = actor;
 
   var updated = dbUpdateRowWithVersion(APP_SHEET_NAMES.MASTER_PENSIUN, recordId, validVer, patch);
+  if (newPeriodId) {
+    syncProcessRecordPeriodId_(recordId, newPeriodId, actor, ts);
+    if (typeof invalidateDbSheetCache === 'function') {
+      invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PENSIUN);
+      invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
+    }
+  }
   writeMasterDataAudit_({
     actorUsername: actor,
     actorRole: actorRole,
@@ -1054,12 +1401,34 @@ function handleUpdatePensiun_(context) {
     entityId: recordId,
     nip: existing.nip,
     fieldName: Object.keys(patch).join(','),
-    oldValue: { jenis_pemberhentian: existing.jenis_pemberhentian, no_sk_pensiun: existing.no_sk_pensiun },
-    newValue: { jenis_pemberhentian: updated.record.jenis_pemberhentian, no_sk_pensiun: updated.record.no_sk_pensiun },
+    oldValue: {
+      jenis_pemberhentian: existing.jenis_pemberhentian,
+      no_sk_pensiun: existing.no_sk_pensiun,
+      tmt_pensiun: existing.tmt_pensiun,
+      period_id: existing.period_id
+    },
+    newValue: {
+      jenis_pemberhentian: updated.record.jenis_pemberhentian,
+      no_sk_pensiun: updated.record.no_sk_pensiun,
+      tmt_pensiun: updated.record.tmt_pensiun,
+      period_id: updated.record.period_id
+    },
     requestId: context.requestId
   });
 
   return createApiSuccessResponse({ record: updated.record }, 'Data Pensiun berhasil diperbarui', null, context.requestId);
+}
+
+/**
+ * Handler: deletePensiun (hard-delete terisolasi khusus ADMIN & SUPER_ADMIN).
+ */
+function handleDeletePensiun_(context) {
+  return deleteProcessRecordHardCommon_(
+    APP_SHEET_NAMES.MASTER_PENSIUN,
+    APP_PROCESS_TYPES.PENSIUN,
+    'tmt_pensiun',
+    context
+  );
 }
 
 /**
@@ -1197,6 +1566,7 @@ function handleGetPublicMonitoringDashboard_(context) {
   var pubCacheKey = [
     procType,
     maskName ? 'M1' : 'M0',
+    p.includeSmartDataset === true ? 'SD1' : 'SD0',
     String(safePayload.search).trim().toLowerCase(),
     String(safePayload.periodId),
     JSON.stringify(safePayload.filters || {}),
@@ -1308,13 +1678,31 @@ function handleGetPublicMonitoringDashboard_(context) {
       useCache: true,
       slim: false,
       preloadedRows: rowsByType[procType],
-      verByRecordMap: verByRec
+      verByRecordMap: verByRec,
+      includeSmartDataset: p.includeSmartDataset === true
     }
   );
 
   var sanitizedItems = result.items.map(function (row) {
     return sanitizePublicProcessItem_(row, procType, maskName);
   });
+  var pubSmartDataset = null;
+  if (result.smartDataset) {
+    pubSmartDataset = result.smartDataset.enabled
+      ? {
+        enabled: true,
+        totalRows: result.smartDataset.totalRows,
+        maxRows: result.smartDataset.maxRows,
+        items: result.smartDataset.items.map(function (row) {
+          return sanitizePublicProcessItem_(row, procType, maskName);
+        })
+      }
+      : {
+        enabled: false,
+        totalRows: result.smartDataset.totalRows,
+        maxRows: result.smartDataset.maxRows
+      };
+  }
 
   var activePeriod = null;
   var availablePeriods = [];
@@ -1376,7 +1764,8 @@ function handleGetPublicMonitoringDashboard_(context) {
     selectedPeriodId: pubPeriodFilter || '',
     kpi: kpi,
     dashboardSummary: pubDashboardSummary,
-    items: sanitizedItems
+    items: sanitizedItems,
+    smartDataset: pubSmartDataset
   };
 
   if (typeof dbWritePublicCache === 'function') {

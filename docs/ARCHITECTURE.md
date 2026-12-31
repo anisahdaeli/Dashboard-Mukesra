@@ -329,3 +329,21 @@ ID Spreadsheet dan ID Folder Drive disimpan terpusat di `PropertiesService.getSc
 - **Concurrency & LockService**: Seluruh jalur tulis kritikal (`submitVerification`, `uploadDocument`, `finalizeRecord`, `reopenRecord`, `importCommit`, `activateWorkPeriod`, `closePeriod`, `reopenPeriod`, serta upsert `CONFIG` digest opsional di `Notification_Trigger.gs`) dilindungi `withDbScriptLock` dan `VERSION_CONFLICT`.
 - **Caching & Skala**: Teruji pada `12.000` `MASTER_PEGAWAI` + `1.000` `MASTER_PENSIUN` + `6.000` `VERIFICATION_RECORDS`; warm cache `CacheService` menghindari baca ulang tabel besar (hanya verifikasi sesi/status akun) dan terinvalidasi seketika melalui `data_version`.
 - **Catatan Keamanan Pra-PROD**: **`217` fungsi global `.gs` tanpa akhiran `_`** terdokumentasi di [DEPLOYMENT_PRODUCTION.md](DEPLOYMENT_PRODUCTION.md) untuk kajian *hardening* sebelum memperluas akses Web App di luar `MYSELF`.
+
+---
+
+## Penutupan Kebocoran Jalur/Sesi, RAM Store, & Akselerasi Database (2026-12-31)
+
+- **Isolasi Eksklusif `Pusat Monitoring Kinerja` & Penutupan Kebocoran Sesi**:
+  - `team-monitoring`, `getActivityMonitoring`, dan `getTeamPerformanceLogs` dikunci **khusus untuk 6 role `VERIFIKATOR_*`** (`allowedRoles` + `assertVerifierOnlyMonitoring_()` di `Notification_Trigger.gs`, serta `canAccessMonitoring_()` di `Script_Monitoring.html`). `ADMIN`, `SUPER_ADMIN`, `TIM_MUKESRA`, dan Mode Publik ditolak dengan `RBAC_FORBIDDEN` / `AUTH_UNAUTHENTICATED`.
+  - `Script_Router.html` menegakkan `VERIFIER_ONLY_CUSTOM_PAGES`, evaluasi `AND` ketat antara `customRoutes.canAccess` dan `allowedMenus`, serta `resetToDefault()` (reset `currentPage`, sembunyikan section standalone, dan `history.replace` ke `dashboard`).
+  - `Script_API.html` menerapkan `sessionEpoch` (`bumpSessionEpoch` / `SESSION_SUPERSEDED`) untuk membuang respons async usang lintas sesi/role serta invalidasi terarah (`WRITE_ACTIONS_INVALIDATE`) pada operasi tulis.
+- **In-Memory RAM Store (`Script_Store.html`) & Smart Dataset**:
+  - `window.MukesraStore` murni di memori RAM JS (nol `localStorage`/`sessionStorage`/`IndexedDB`), terikat pada `(sessionEpoch, userId, roleCode, dataVersion)`, dan dikosongkan total saat logout/ganti akun.
+  - `Smart Dataset` (`SMART_DATASET_MAX_ROWS_ = 2500` di `Master_Pensiun.gs`): jika jumlah baris per layanan `<= 2500`, backend mengirimkan dataset ter-redaksi per RBAC/Publik untuk pencarian (debounce `135 ms`), filter, sort, drill-down 3 tab, dan pagination lokal instan (`0` RPC) di `Component_Table.html`. Otomatis fallback ke server-side pagination jika `> 2500` baris.
+  - Background prefetch berbasis RBAC (`350 ms` pasca bootstrap) menyiapkan tab `Mutasi`/`KP` dan halaman berizin (`verification` / `team-monitoring` / `reports`).
+- **Akselerasi Pembacaan Google Sheets (`appsscript.json`, `DB_Repository.gs`, `Code.gs`, `Dashboard_Service.gs`)**:
+  - **Sheets API v4 (`Sheets.Spreadsheets.Values.batchGet`)** diaktifkan sebagai Advanced Service dengan fallback otomatis ke `SpreadsheetApp` (`dbWarmSheetsBatch`).
+  - **2D Matrix + Gzip Cache (`CacheService`)**: penyimpanan chunked `[headers, ...rows]` dengan kompresi opsional `Utilities.gzip`/Base64 (TTL `6 jam` / `21600s`, terikat `data_version`) dan **partisi cache per `process_type`** (`__PENSIUN`/`__MUTASI`/`__KP`) untuk `VERIFICATION_RECORDS` & `DOCUMENT_RECORDS`.
+  - **1-RPC Bootstrap (`getWorkspaceBootstrap`)**: menghangatkan 7 sheet inti sekali jalan dan mengembalikan `mode` (`AUTH`/`PUBLIC`), `dataVersion`, periode aktif, `unreadCount`, KPI, dan `smartDataset` tab `Pensiun`.
+  - **`onEdit(e)` Sync (`Code.gs` → `handleSpreadsheetManualEditSync`)**: memantau edit manual pada sheet inti saja (mengabaikan `AUDIT_LOG`, dsb.) untuk menginvalidasi cache sheet terkait dan menaikkan `data_version`.

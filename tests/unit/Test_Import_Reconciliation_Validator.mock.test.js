@@ -165,7 +165,7 @@ test('6.3-A2: classifies MATCHED_SAME, CONFLICT, FINAL lock, DUPLICATE_IN_FILE, 
 
   assert.equal(byNip['197001011995031001'][0].status, 'MATCHED_SAME');
   assert.equal(byNip['197001011995031002'][0].status, 'CONFLICT');
-  assert.equal(byNip['197001011995031002'][0].decision, 'PENDING_RESOLUTION');
+  assert.equal(byNip['197001011995031002'][0].decision, 'USE_INCOMING');
   assert.equal(byNip['197001011995031003'][0].isLockedFinal, true);
   assert.equal(byNip['197001011995031003'][0].decision, 'SKIP');
   assert.equal(byNip['198001012005011005'].length, 2);
@@ -174,9 +174,10 @@ test('6.3-A2: classifies MATCHED_SAME, CONFLICT, FINAL lock, DUPLICATE_IN_FILE, 
   assert.equal(byNip['198201012006011008'][0].status, 'INVALID');
   assert.ok(byNip['198201012006011008'][0].validationErrors.some((e) => e.code === 'PERIOD_CLOSED'));
 
-  // Commit must be blocked while unresolved conflict remains
-  assert.equal(res.canCommit, false);
-  assert.equal(res.summary.remainingConflicts, 1);
+  // Single automatic Upsert flow: non-FINAL single-source conflict defaults to USE_INCOMING (commit unblocked)
+  assert.equal(res.canCommit, true);
+  assert.equal(res.summary.remainingConflicts, 0);
+  assert.equal(res.summary.readyToUpdateCount, 1);
 
   // Attempting to overwrite FINAL record throws RECORD_FINALIZED_LOCKED
   assert.throws(
@@ -184,7 +185,7 @@ test('6.3-A2: classifies MATCHED_SAME, CONFLICT, FINAL lock, DUPLICATE_IN_FILE, 
     (err) => err && err.code === 'RECORD_FINALIZED_LOCKED'
   );
 
-  // Resolving conflict with per-field USE_CUSTOM_FIELDS unblocks commit
+  // Manual override per-field USE_CUSTOM_FIELDS keeps working
   const resolved = ctx.applyConflictResolutions(res, [{
     itemId: byNip['197001011995031002'][0].itemId,
     decision: 'USE_CUSTOM_FIELDS',

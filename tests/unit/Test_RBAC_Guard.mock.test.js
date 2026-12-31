@@ -257,9 +257,10 @@ describe('Modul 3.5 — RBAC_Guard.gs (6-Layer Backend Enforcement)', () => {
       assert.equal(errCode(call('searchPegawaiByNip', { nip: '197001011995031001' }, bmnpTok)), 'RBAC_FORBIDDEN');
       assert.equal(errCode(call('getAuditLogs', {}, bmnpTok)), 'RBAC_FORBIDDEN');
 
-      // TIM_MUKESRA: Import Mutasi OK, Import Pensiun ditolak (OPEN-06-IMPORT default false)
-      assert.equal(call('importPreview', { processType: 'MUTASI' }, mukTok, 'PRD-2027-01').success, true);
+      // TIM_MUKESRA: dilarang Import (termasuk Mutasi) & tulis/hapus Master; ADMIN diizinkan
+      assert.equal(errCode(call('importPreview', { processType: 'MUTASI' }, mukTok, 'PRD-2027-01')), 'RBAC_FORBIDDEN');
       assert.equal(errCode(call('importPreview', { processType: 'PENSIUN' }, mukTok, 'PRD-2027-01')), 'RBAC_FORBIDDEN');
+      assert.equal(call('importPreview', { processType: 'MUTASI' }, adminTok, 'PRD-2027-01').success, true);
       assert.equal(call('importPreview', { processType: 'PENSIUN' }, adminTok, 'PRD-2027-01').success, true);
 
       // Dokumen SK Mutasi: Mukesra OK, Verifikator ditolak; Dokumen BMN: BMNP OK, Mukesra ditolak
@@ -268,9 +269,9 @@ describe('Modul 3.5 — RBAC_Guard.gs (6-Layer Backend Enforcement)', () => {
       assert.equal(call('uploadDocument', { recordId: 'PSN-202701-0001', documentTypeCode: 'DOC_BMN', teamCode: 'BMNP', filename: 'bmn.pdf' }, bmnpTok).success, true);
       assert.equal(errCode(call('uploadDocument', { recordId: 'PSN-202701-0001', documentTypeCode: 'DOC_BMN', teamCode: 'BMNP', filename: 'bmn.pdf' }, mukTok)), 'RBAC_FORBIDDEN');
 
-      // Toggle OPEN-06-IMPORT aktif -> Mukesra boleh import Pensiun
+      // Legacy toggle ALLOW_MUKESRA_IMPORT_PENSIUN tidak lagi mengizinkan TIM_MUKESRA import
       ctx.setEnvironmentConfig({ ALLOW_MUKESRA_IMPORT_PENSIUN: true });
-      assert.equal(call('importPreview', { processType: 'PENSIUN' }, mukTok, 'PRD-2027-01').success, true);
+      assert.equal(errCode(call('importPreview', { processType: 'PENSIUN' }, mukTok, 'PRD-2027-01')), 'RBAC_FORBIDDEN');
     });
   });
 
@@ -307,7 +308,12 @@ describe('Modul 3.5 — RBAC_Guard.gs (6-Layer Backend Enforcement)', () => {
       assert.equal(errCode(call('updatePensiun', {
         recordId: 'PSN-202701-0002',
         nama: 'Coba Ubah Final'
-      }, mukTok)), 'RECORD_FINALIZED_LOCKED');
+      }, adminTok)), 'RECORD_FINALIZED_LOCKED');
+
+      assert.equal(errCode(call('updatePensiun', {
+        recordId: 'PSN-202701-0002',
+        nama: 'Mukesra Ditolak'
+      }, mukTok)), 'RBAC_FORBIDDEN');
 
       // TIM_MUKESRA boleh ajukan reopen, tetapi tidak boleh reopen langsung
       assert.equal(call('requestReopenRecord', { recordId: 'PSN-202701-0002', reason: 'Perlu revisi' }, mukTok).success, true);

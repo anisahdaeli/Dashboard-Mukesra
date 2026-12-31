@@ -42,7 +42,7 @@ var IMPORT_BULK_ACTIONS_ = Object.freeze([
  */
 function validateReconciledItem(item, processType, dbContext, options) {
   var opts = (options && typeof options === 'object') ? options : {};
-  var partialUpdate = String(opts.importMode || '').toUpperCase() === 'UPDATE' && opts.syncExistingOnly === true;
+  var partialUpdate = opts.syncExistingOnly === true;
   var entity = getImportTargetEntity(processType);
   var vals = (item && item.incomingValues) ? item.incomingValues : {};
   var errors = [];
@@ -152,12 +152,19 @@ function validateReconciledItem(item, processType, dbContext, options) {
     }
   }
 
-  // 5. Peringatan record FINAL (tidak error fatal agar baris lain tetap dapat diproses bila di-SKIP).
+  // 5. Peringatan record FINAL atau periode asal revisi TMT terkunci (tidak error fatal agar baris lain tetap dapat diproses bila di-SKIP).
   if (item && item.isLockedFinal === true) {
     warnings.push({
       field: 'record_status',
       code: API_ERROR_CODES.RECORD_FINALIZED_LOCKED,
       message: 'Record ' + (item.existingRecordId || item.nip) + ' sudah berstatus FINAL dan dikunci; perubahan otomatis dilewati (SKIP).'
+    });
+  }
+  if (item && item.isTmtRevision === true && item.isLockedSourcePeriod === true) {
+    warnings.push({
+      field: 'period_id',
+      code: API_ERROR_CODES.PERIOD_CLOSED,
+      message: 'Periode asal ' + (item.existingPeriodId || '') + ' terkunci; pemindahan TMT otomatis dilewati (SKIP). Buka kunci periode terlebih dahulu.'
     });
   }
 
@@ -222,15 +229,15 @@ function applyConflictResolutions(stagedBatch, resolutions, bulkAction) {
           bItem.ignoredError = false;
         }
       } else if (cleanBulk === 'KEEP_DAMUS_ALL_CONFLICTS') {
-        if (bItem.status === IMPORT_ROW_STATUS.CONFLICT && !bItem.isLockedFinal) {
+        if (bItem.status === IMPORT_ROW_STATUS.CONFLICT && !bItem.isLockedFinal && !bItem.isLockedSourcePeriod) {
           bItem.decision = IMPORT_DECISIONS.USE_DAMUS;
           bItem.finalValues = cloneImportShallow_(bItem.damusValues || {});
         }
       } else if (cleanBulk === 'IGNORE_ERRORS_IMPORT_ALL') {
-        if (bItem.isLockedFinal) {
+        if (bItem.isLockedFinal || bItem.isLockedSourcePeriod) {
           continue;
         }
-        if (stagedBatch.importMode === 'UPDATE' && stagedBatch.syncExistingOnly === true && !bItem.existingRecordId) {
+        if (bItem.status === IMPORT_ROW_STATUS.NOT_FOUND_IN_DB || (stagedBatch.syncExistingOnly === true && !bItem.existingRecordId)) {
           bItem.decision = IMPORT_DECISIONS.SKIP;
           continue;
         }
@@ -283,6 +290,15 @@ function applyConflictResolutions(stagedBatch, resolutions, bulkAction) {
       );
     }
 
+    // Proteksi keras: NOT_FOUND_IN_DB pada mode sinkronisasi hanya boleh SKIP.
+    if (target.status === IMPORT_ROW_STATUS.NOT_FOUND_IN_DB && decision !== IMPORT_DECISIONS.SKIP) {
+      throw createApiException(
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'NIP ' + target.nip + ' tidak ditemukan di database pada mode Sinkronkan NIP Eksisting sehingga hanya dapat di-SKIP.',
+        'decision'
+      );
+    }
+
     // Proteksi keras: Record FINAL tidak boleh ditimpa import.
     if (target.isLockedFinal === true
       && (decision === IMPORT_DECISIONS.USE_INCOMING || decision === IMPORT_DECISIONS.USE_CUSTOM_FIELDS || decision === IMPORT_DECISIONS.INSERT)) {
@@ -293,8 +309,22 @@ function applyConflictResolutions(stagedBatch, resolutions, bulkAction) {
       );
     }
 
-    // Proteksi: item yang sudah ada di DB tidak boleh INSERT ulang (harus USE_INCOMING / USE_CUSTOM_FIELDS / USE_DAMUS / SKIP).
-    if (target.existingRecordId && decision === IMPORT_DECISIONS.INSERT) {
+    // Proteksi keras: Periode asal terkunci tidak boleh dipindahkan TMT-nya.
+    if (target.isTmtRevision === true && target.isLockedSourcePeriod === true
+      && (decision === IMPORT_DECISIONS.USE_INCOMING || decision === IMPORT_DECISIONS.USE_CUSTOM_FIELDS)) {
+      throw createApiException(
+        API_ERROR_CODES.PERIOD_CLOSED,
+        'Periode asal ' + (target.existingPeriodId || '') + ' terkunci sehingga pemindahan TMT untuk NIP ' + target.nip + ' ditolak.',
+        'decision'
+      );
+    }
+
+    // Proteksi: item yang sudah ada di DB tidak boleh INSERT ulang, kecuali revisi TMT Pensiun lintas periode ("Buat Baru").
+    var allowCrossPeriodInsert = target.isTmtRevision === true
+      && target.targetPeriodId
+      && target.existingPeriodId
+      && target.targetPeriodId !== target.existingPeriodId;
+    if (target.existingRecordId && decision === IMPORT_DECISIONS.INSERT && !allowCrossPeriodInsert) {
       throw createApiException(
         API_ERROR_CODES.DUPLICATE_NIP_PROCESS,
         'NIP ' + target.nip + ' sudah ada di Damus (' + target.existingRecordId + '). Pilih USE_INCOMING, USE_CUSTOM_FIELDS, USE_DAMUS, atau SKIP.',
@@ -406,7 +436,7 @@ function applyConflictResolutions(stagedBatch, resolutions, bulkAction) {
   }
 
   var rebuilt = buildReconciliationEnvelope_(entity, stagedBatch.items, {
-    importMode: stagedBatch.importMode || 'INITIAL',
+    importMode: stagedBatch.importMode || 'UPSERT',
     syncExistingOnly: stagedBatch.syncExistingOnly === true,
     selectedFields: Array.isArray(stagedBatch.selectedFields) ? stagedBatch.selectedFields : null,
     ignoreErrorsMode: stagedBatch.ignoreErrorsMode === true,

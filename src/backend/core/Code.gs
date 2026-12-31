@@ -169,6 +169,21 @@ function formatWibTimestamp_() {
 }
 
 /**
+ * Simple trigger ringan untuk menyinkronkan data_version saat ada edit manual
+ * pada sheet data inti di Google Spreadsheet (di luar Web App).
+ * Tidak mengakses layanan global GAS langsung dari Code.gs (tetap terisolasi).
+ *
+ * @param {Object=} e Objek event onEdit dari Google Sheets.
+ * @return {?Object}
+ */
+function onEdit(e) {
+  if (typeof handleSpreadsheetManualEditSync === 'function') {
+    return handleSpreadsheetManualEditSync(e);
+  }
+  return null;
+}
+
+/**
  * Melakukan HTML escaping dasar untuk mencegah injeksi HTML/XSS pada respons error.
  *
  * @param {*} value Nilai yang akan di-escape.

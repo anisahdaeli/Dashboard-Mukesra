@@ -1,0 +1,156 @@
+<script>
+  /**
+   * Script_Store.html — In-Memory RAM Store berbasis sessionEpoch & dataVersion.
+   * Prinsip keamanan & performa:
+   * - 100% hanya di memori RAM JS (TIDAK memakai localStorage / sessionStorage / IndexedDB).
+   * - Otomatis dikosongkan total saat logout, sesi berakhir, atau berpindah role/mode.
+   * - Otomatis di-invalidate ketika data_version berubah atau aksi tulis berhasil.
+   * - Zero .innerHTML, zero hex color literals.
+   */
+  (function (global) {
+    'use strict';
+
+    var ctx = {
+      epoch: 0,
+      userId: null,
+      roleCode: '',
+      dataVersion: null
+    };
+    var buckets = {};
+    var stats = { hits: 0, misses: 0, writes: 0, clears: 0 };
+
+    function ensureBucket_(ns) {
+      var name = String(ns || 'default');
+      if (!Object.prototype.hasOwnProperty.call(buckets, name)) {
+        buckets[name] = {};
+      }
+      return buckets[name];
+    }
+
+    function invalidateAllData() {
+      buckets = {};
+    }
+
+    function clearAll() {
+      buckets = {};
+      ctx.userId = null;
+      ctx.roleCode = '';
+      ctx.dataVersion = null;
+      ctx.epoch = (global.MukesraAPI && typeof global.MukesraAPI.getSessionEpoch === 'function')
+        ? global.MukesraAPI.getSessionEpoch()
+        : (ctx.epoch + 1);
+      stats.clears += 1;
+    }
+
+    function syncContext(nextCtx) {
+      var n = nextCtx || {};
+      var nextEpoch = (n.epoch !== undefined) ? Number(n.epoch) : ctx.epoch;
+      var nextUser = (n.userId !== undefined) ? (n.userId === null ? null : String(n.userId)) : ctx.userId;
+      var nextRole = (n.roleCode !== undefined) ? String(n.roleCode || '').toUpperCase() : ctx.roleCode;
+      var sessionChanged = nextEpoch !== ctx.epoch || nextUser !== ctx.userId || nextRole !== ctx.roleCode;
+
+      if (sessionChanged) {
+        buckets = {};
+        ctx.epoch = nextEpoch;
+        ctx.userId = nextUser;
+        ctx.roleCode = nextRole;
+        ctx.dataVersion = n.dataVersion ? String(n.dataVersion) : null;
+        stats.clears += 1;
+        return { cleared: true, versionChanged: false };
+      }
+      if (n.dataVersion && String(n.dataVersion) !== String(ctx.dataVersion || '')) {
+        var hadVer = Boolean(ctx.dataVersion);
+        ctx.dataVersion = String(n.dataVersion);
+        if (hadVer) {
+          invalidateAllData();
+          return { cleared: false, versionChanged: true };
+        }
+      }
+      return { cleared: false, versionChanged: false };
+    }
+
+    function syncDataVersion(nextVer) {
+      if (!nextVer) return false;
+      var v = String(nextVer);
+      if (ctx.dataVersion && ctx.dataVersion !== v) {
+        ctx.dataVersion = v;
+        invalidateAllData();
+        return true;
+      }
+      ctx.dataVersion = v;
+      return false;
+    }
+
+    function onWriteSuccess(nextVer, namespaces) {
+      if (nextVer) {
+        ctx.dataVersion = String(nextVer);
+      }
+      if (Array.isArray(namespaces) && namespaces.length > 0) {
+        for (var i = 0; i < namespaces.length; i++) {
+          invalidate(namespaces[i]);
+        }
+      } else {
+        invalidateAllData();
+      }
+    }
+
+    function get(ns, key) {
+      var k = String(key || '__default__');
+      var name = String(ns || 'default');
+      if (!Object.prototype.hasOwnProperty.call(buckets, name)) {
+        stats.misses += 1;
+        return undefined;
+      }
+      var b = buckets[name];
+      if (!Object.prototype.hasOwnProperty.call(b, k)) {
+        stats.misses += 1;
+        return undefined;
+      }
+      stats.hits += 1;
+      return b[k].value;
+    }
+
+    function set(ns, key, value) {
+      var b = ensureBucket_(ns);
+      b[String(key || '__default__')] = {
+        value: value,
+        savedAt: Date.now(),
+        dataVersion: ctx.dataVersion
+      };
+      stats.writes += 1;
+      return value;
+    }
+
+    function invalidate(ns) {
+      var name = String(ns || '');
+      if (!name) {
+        invalidateAllData();
+        return;
+      }
+      delete buckets[name];
+    }
+
+    function countEntries() {
+      var total = 0;
+      var names = Object.keys(buckets);
+      for (var i = 0; i < names.length; i++) {
+        total += Object.keys(buckets[names[i]]).length;
+      }
+      return total;
+    }
+
+    global.MukesraStore = Object.freeze({
+      syncContext: syncContext,
+      syncDataVersion: syncDataVersion,
+      onWriteSuccess: onWriteSuccess,
+      get: get,
+      set: set,
+      invalidate: invalidate,
+      invalidateAllData: invalidateAllData,
+      clearAll: clearAll,
+      countEntries: countEntries,
+      getContext: function () { return Object.assign({}, ctx); },
+      getStats: function () { return Object.assign({}, stats, { entries: countEntries() }); }
+    });
+  })(typeof window !== 'undefined' ? window : this);
+</script>

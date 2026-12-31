@@ -144,7 +144,7 @@ function createRbacContext(options = {}) {
 
 describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)', () => {
   describe('Grup A: Matriks Kanonik & Katalog Menu', () => {
-    it('A1: tepat 9 role, 342 baris kanonik (9x38), scope valid, JSON valid, ukuran < 95 KB (aman CacheService)', () => {
+    it('A1: tepat 9 role, 369 baris kanonik (9x41), scope valid, JSON valid, ukuran < 95 KB (aman CacheService)', () => {
       const { ctx } = createRbacContext({ seedPermissions: false });
       const roles = toHost(ctx.getOrderedRbacRoleCodes());
       assert.equal(roles.length, 9);
@@ -155,7 +155,7 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       assert.equal(ctx.isVerifierRole('TIM_MUKESRA'), false);
 
       const data = toHost(ctx.getCanonicalRolePermissionsData());
-      assert.equal(data.length, 342);
+      assert.equal(data.length, 369);
       const ids = new Set();
       const tuples = new Set();
       const validScopes = new Set(['ALL', 'OWN_TEAM', 'READ_ONLY', 'NONE']);
@@ -199,22 +199,22 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       const { ctx, spreadsheet } = createRbacContext({ seedPermissions: false });
       const pre = toHost(ctx.getRolePermissionsMatrix());
       assert.equal(pre.source, 'CANONICAL_FALLBACK');
-      assert.equal(pre.total, 342);
+      assert.equal(pre.total, 369);
 
       const permSheet = spreadsheet._sheets.ROLE_PERMISSIONS;
       const writesBefore = permSheet._spy.setValuesCalls;
       const seed1 = toHost(ctx.ensureRolePermissionsSeeded());
-      assert.equal(seed1.inserted, 342);
+      assert.equal(seed1.inserted, 369);
       assert.equal(seed1.skipped, 0);
       assert.equal(permSheet._spy.setValuesCalls - writesBefore, 1);
 
       const seed2 = toHost(ctx.ensureRolePermissionsSeeded());
       assert.equal(seed2.inserted, 0);
-      assert.equal(seed2.skipped, 342);
+      assert.equal(seed2.skipped, 369);
 
       const post = toHost(ctx.getRolePermissionsMatrix());
       assert.equal(post.source, 'SHEET');
-      assert.equal(post.total, 342);
+      assert.equal(post.total, 369);
     });
 
     it('B2: CacheService mencegah baca ulang sheet; perubahan baris sheet otoritatif pasca-invalidasi; role nonaktif ditolak', () => {
@@ -299,8 +299,16 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
     it('C2: TIM_MUKESRA, ADMIN, SUPER_ADMIN, toggle OPEN-06-IMPORT, & proteksi target SUPER_ADMIN', () => {
       const { ctx } = createRbacContext();
 
-      // TIM_MUKESRA
-      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_MUTASI', 'IMPORT').allowed, true);
+      // TIM_MUKESRA: read-only pada Master Data, ditolak pada Import (termasuk Mutasi) & tulis/hapus Master
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_MUTASI', 'IMPORT').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_PENSIUN', 'IMPORT').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_PEGAWAI', 'CREATE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_PEGAWAI', 'UPDATE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_PENSIUN', 'CREATE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_PENSIUN', 'UPDATE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_PENSIUN', 'DELETE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_MUTASI', 'DELETE').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'MASTER_KP', 'DELETE').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'VERIFICATION', 'FINALIZE').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'VERIFICATION', 'REQUEST_REOPEN').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'SK_DOCUMENTS', 'UPLOAD').allowed, true);
@@ -308,11 +316,11 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'VERIFICATION', 'REOPEN').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'PERIODS', 'REOPEN').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'USERS', 'MANAGE').allowed, false);
-      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_PENSIUN', 'IMPORT').allowed, false);
 
-      // Toggle OPEN-06-IMPORT aktif
+      // Toggle legacy ALLOW_MUKESRA_IMPORT_PENSIUN tidak lagi membuka akses Import bagi TIM_MUKESRA
       ctx.setEnvironmentConfig({ ALLOW_MUKESRA_IMPORT_PENSIUN: true });
-      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_PENSIUN', 'IMPORT').allowed, true);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_PENSIUN', 'IMPORT').allowed, false);
+      assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_MUTASI', 'IMPORT').allowed, false);
       ctx.setEnvironmentConfig({ ALLOW_MUKESRA_IMPORT_PENSIUN: false });
       assert.equal(ctx.evaluateRoleAccess('TIM_MUKESRA', 'IMPORT_PENSIUN', 'IMPORT').allowed, false);
 
@@ -320,15 +328,19 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'VERIFICATION', 'REOPEN').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'PERIODS', 'REOPEN').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'IMPORT_PENSIUN', 'IMPORT').allowed, true);
+      assert.equal(ctx.evaluateRoleAccess('ADMIN', 'IMPORT_MUTASI', 'IMPORT').allowed, true);
+      assert.equal(ctx.evaluateRoleAccess('ADMIN', 'MASTER_PENSIUN', 'DELETE').allowed, true);
+      assert.equal(ctx.evaluateRoleAccess('ADMIN', 'MASTER_MUTASI', 'DELETE').allowed, true);
+      assert.equal(ctx.evaluateRoleAccess('ADMIN', 'MASTER_KP', 'DELETE').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'USERS', 'MANAGE').allowed, true);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'VERIFICATION', 'FINALIZE').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'CONFIG', 'MANAGE').allowed, false);
       assert.equal(ctx.evaluateRoleAccess('ADMIN', 'RBAC', 'VIEW').allowed, false);
 
-      // Jumlah menu per role (tanpa Referensi Status — kini 15 item katalog)
+      // Jumlah menu per role (tanpa Referensi Status — kini 15 item katalog; TIM_MUKESRA tanpa import, mutasi-input, kp-input)
       assert.equal(ctx.getAllowedMenusForRole('SUPER_ADMIN').length, 15);
       assert.equal(ctx.getAllowedMenusForRole('ADMIN').length, 14);
-      assert.equal(ctx.getAllowedMenusForRole('TIM_MUKESRA').length, 13);
+      assert.equal(ctx.getAllowedMenusForRole('TIM_MUKESRA').length, 10);
       assert.equal(ctx.getAllowedMenusForRole('SUPER_ADMIN').some((m) => m.menuId === 'settings-status'), false);
       assert.equal(ctx.canAccessPage('ADMIN', 'settings-rbac').allowed, false);
       assert.equal(ctx.canAccessPage('SUPER_ADMIN', 'settings-rbac').allowed, true);
@@ -382,13 +394,13 @@ describe('Modul 3.3 — RBAC_Permissions.gs & RBAC_Service.gs (17 File Backend)'
       const allPerms = call('getRolePermissions', {}, superToken);
       assert.equal(allPerms.success, true);
       assert.equal(allPerms.data.roles.length, 9);
-      assert.equal(allPerms.data.totalPermissions, 342);
+      assert.equal(allPerms.data.totalPermissions, 369);
       assert.equal(allPerms.data.source, 'SHEET');
 
       const onlyBmnp = call('getRolePermissions', { roleCode: 'VERIFIKATOR_BMNP' }, superToken);
       assert.equal(onlyBmnp.success, true);
       assert.equal(onlyBmnp.data.roles.length, 1);
-      assert.equal(onlyBmnp.data.totalPermissions, 38);
+      assert.equal(onlyBmnp.data.totalPermissions, 41);
 
       assert.equal(errCode(call('getRolePermissions', { roleCode: 'INVALID' }, superToken)), 'VALIDATION_ERROR');
       assert.equal(errCode(call('getRolePermissions', {}, adminToken)), 'RBAC_FORBIDDEN');

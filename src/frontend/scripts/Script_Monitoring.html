@@ -53,9 +53,7 @@
     function canAccessMonitoring_() {
       var info = getCurrentSessionInfo_();
       if (!info.authenticated) return false;
-      return info.roleCode.indexOf('VERIFIKATOR_') === 0
-        || info.roleCode === 'SUPER_ADMIN'
-        || info.roleCode === 'ADMIN';
+      return info.roleCode.indexOf('VERIFIKATOR_') === 0;
     }
 
     function makeSummaryCard_(label, value, meta, variant, btnLabel, onAction) {
@@ -146,18 +144,32 @@
       ));
     }
 
-    function loadSummary() {
+    function loadSummary(opts) {
       if (!canAccessMonitoring_() || !global.MukesraAPI) return Promise.resolve(null);
+      var o = opts || {};
+      var cacheKey = 'sum:' + String(state.periodId || 'ALL');
       var statusEl = byId('monitoring-summary-status');
+      if (!o.forceRefresh && global.MukesraStore) {
+        var cachedSum = global.MukesraStore.get('monitoring', cacheKey);
+        if (cachedSum !== undefined) {
+          if (statusEl) clearEl_(statusEl);
+          renderSummaryCards_(cachedSum);
+          return Promise.resolve(cachedSum);
+        }
+      }
       if (statusEl) {
         clearEl_(statusEl);
         if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusEl, { rows: 1 });
       }
       return global.MukesraAPI.request('getActivityMonitoring', {
-        periodId: state.periodId || ''
+        periodId: state.periodId || '',
+        forceRefresh: o.forceRefresh === true
       }).then(function (res) {
         if (statusEl) clearEl_(statusEl);
         var data = (res && res.data) || {};
+        if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+          global.MukesraStore.set('monitoring', cacheKey, data);
+        }
         renderSummaryCards_(data);
         return data;
       }).catch(function (err) {
@@ -275,11 +287,35 @@
       }
     }
 
-    function loadPerformanceLogs(page) {
+    function loadPerformanceLogs(page, opts) {
       if (!canAccessMonitoring_() || !global.MukesraAPI) return Promise.resolve(null);
+      var o = opts || {};
       state.logPage = Math.max(1, Number(page) || 1);
       updateLogClearBtnState_();
+      var logKey = 'log:' + String(state.periodId || 'ALL')
+        + ':' + String(state.logFilters.processType || 'ALL')
+        + ':' + String(state.logFilters.actionType || 'ALL')
+        + ':' + String(state.logFilters.dateFrom || '')
+        + ':' + String(state.logFilters.dateTo || '')
+        + ':' + String(state.logFilters.search || '')
+        + ':' + String(state.logPage)
+        + ':' + String(state.logPageSize);
+      if (state.logFilters.search === '' && state.logFilters.dateFrom === '' && state.logFilters.dateTo === '') {
+        logKey = 'log:' + String(state.periodId || 'ALL')
+          + ':' + String(state.logFilters.processType || 'ALL')
+          + ':' + String(state.logFilters.actionType || 'ALL')
+          + ':::' + String(state.logPage)
+          + ':' + String(state.logPageSize);
+      }
       var statusHost = byId('mon-log-status-host');
+      if (!o.forceRefresh && global.MukesraStore) {
+        var cachedLogs = global.MukesraStore.get('monitoring', logKey);
+        if (cachedLogs !== undefined) {
+          if (statusHost) clearEl_(statusHost);
+          renderLogTable_(cachedLogs.items || [], cachedLogs.pagination || { page: 1, totalPages: 1, totalItems: 0 });
+          return Promise.resolve(cachedLogs);
+        }
+      }
       if (statusHost) {
         clearEl_(statusHost);
         if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 2 });
@@ -292,10 +328,14 @@
         dateFrom: state.logFilters.dateFrom,
         dateTo: state.logFilters.dateTo,
         page: state.logPage,
-        pageSize: state.logPageSize
+        pageSize: state.logPageSize,
+        forceRefresh: o.forceRefresh === true
       }).then(function (res) {
         if (statusHost) clearEl_(statusHost);
         var data = (res && res.data) || {};
+        if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+          global.MukesraStore.set('monitoring', logKey, data);
+        }
         renderLogTable_(data.items || [], data.pagination || { page: 1, totalPages: 1, totalItems: 0 });
         return data;
       }).catch(function (err) {
@@ -365,8 +405,8 @@
           if (rIc) refBtn.appendChild(rIc);
         }
         refBtn.addEventListener('click', function () {
-          loadSummary();
-          loadPerformanceLogs(state.logPage);
+          loadSummary({ forceRefresh: true });
+          loadPerformanceLogs(state.logPage, { forceRefresh: true });
         });
       }
 

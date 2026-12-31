@@ -373,22 +373,42 @@
       renderPreviewTable_(report);
     }
 
-    function loadReport() {
+    function loadReport(opts) {
       var api = global.MukesraAPI;
       var statusHost = byId('reports-status-host');
+      var o = opts || {};
       if (!api) return Promise.resolve(null);
       if (global.MukesraApp && typeof global.MukesraApp.getSelectedPeriodId === 'function') {
         state.periodId = global.MukesraApp.getSelectedPeriodId() || '';
+      }
+      var payload = buildQueryPayload_();
+      var hasObjFilter = payload.filters && Object.keys(payload.filters).length > 0;
+      var repKey = 'rep:' + String(payload.periodId || 'ALL')
+        + ':' + String(payload.processType || 'ALL')
+        + ':' + String(payload.search || '')
+        + (hasObjFilter ? (':' + JSON.stringify(payload.filters)) : '')
+        + ':' + String(payload.page || 1)
+        + ':' + String(payload.pageSize || 25);
+      if (!o.forceRefresh && global.MukesraStore) {
+        var cachedRep = global.MukesraStore.get('reports', repKey);
+        if (cachedRep) {
+          if (statusHost) clearEl_(statusHost);
+          renderReport_((cachedRep && cachedRep.data) || {});
+          return Promise.resolve(cachedRep);
+        }
       }
       var seq = (state.loadSeq += 1);
       if (statusHost) {
         clearEl_(statusHost);
         if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 2 });
       }
-      return api.request('generateReport', buildQueryPayload_())
+      return api.request('generateReport', payload)
         .then(function (res) {
           if (seq !== state.loadSeq) return res;
           if (statusHost) clearEl_(statusHost);
+          if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+            global.MukesraStore.set('reports', repKey, res);
+          }
           renderReport_((res && res.data) || {});
           return res;
         })
@@ -399,7 +419,7 @@
             if (global.MukesraLoading) {
               global.MukesraLoading.renderErrorState(statusHost, {
                 message: (err && err.message) ? err.message : 'Gagal memuat laporan.',
-                onRetry: loadReport
+                onRetry: function () { loadReport({ forceRefresh: true }); }
               });
             }
           }

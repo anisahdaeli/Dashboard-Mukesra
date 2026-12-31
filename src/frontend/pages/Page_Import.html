@@ -43,22 +43,14 @@
               <option value="KP">Master KP (Provisional OPEN-02)</option>
               <option value="PEGAWAI">Master Pegawai</option>
             </select>
-            <div class="ui-field__hint">Tim Mukesra diizinkan import Mutasi; Pensiun/KP/Pegawai mengikuti kebijakan OPEN-06-IMPORT.</div>
-          </div>
-          <div class="ui-field">
-            <label for="import-mode" class="ui-label">Skenario Import<span class="ui-label__required">*</span></label>
-            <select id="import-mode" class="ui-select">
-              <option value="INITIAL">Mode 1 — Import Data Awal (Default)</option>
-              <option value="UPDATE">Mode 2 — Update Data (Timpa data NIP yang cocok)</option>
-            </select>
-            <div class="ui-field__hint">Gunakan Mode 2 jika ingin memperbarui data NIP yang sudah ada di database.</div>
+            <div class="ui-field__hint">Fitur Import &amp; Rekonsiliasi hanya dapat diakses oleh role ADMIN dan SUPER_ADMIN. Default: alur otomatis <strong>Upsert Non-Destructive</strong> (NIP baru ditambah, NIP cocok diperbarui tanpa menghapus data lain).</div>
           </div>
         </div>
 
-        <div id="import-sync-existing-wrap" class="import-sync-box" hidden>
+        <div id="import-sync-existing-wrap" class="import-sync-box">
           <label>
             <input id="import-sync-existing-only" type="checkbox">
-            <strong>Sinkronkan ke NIP yang sudah ada</strong> — hanya perbarui kolom tercentang untuk NIP yang cocok.
+            <strong>Hanya perbarui data NIP yang sudah ada</strong> — lewatkan NIP baru dan izinkan update sebagian kolom (partial update) tanpa mengosongkan kolom lain.
           </label>
         </div>
 
@@ -136,6 +128,7 @@
             <option value="NEW">Data Baru</option>
             <option value="MATCHED_SAME">Sama (Tidak Berubah)</option>
             <option value="CONFLICT">Konflik Data</option>
+            <option value="NOT_FOUND_IN_DB">Tidak Ditemukan di DB</option>
             <option value="DUPLICATE_CROSS_SOURCE">Duplikat Lintas File</option>
             <option value="DUPLICATE_IN_FILE">Duplikat Dalam File</option>
             <option value="INVALID">Tidak Valid (Error)</option>
@@ -146,13 +139,18 @@
           <button type="button" id="import-btn-bulk-keep-damus" class="ui-btn ui-btn--outline ui-btn--sm">Pertahankan Data Damus</button>
         </div>
 
-        <div id="import-ignore-errors-bar" class="import-ignore-errors-bar" hidden>
-          <span id="import-ignore-errors-text">Ditemukan baris error/tidak valid pada pratinjau.</span>
-          <button type="button" id="import-btn-ignore-errors" class="ui-btn ui-btn--danger ui-btn--sm">Abaikan Error &amp; Tetap Import Semua</button>
-        </div>
-        <div id="import-ignore-errors-active-box" class="import-ignore-active-box" role="status" hidden>
-          <span id="import-ignore-errors-banner" class="import-ignore-active-text"></span>
-          <button type="button" id="import-btn-disable-ignore-errors" class="ui-btn ui-btn--outline ui-btn--sm">Nonaktifkan Mode Abaikan Error</button>
+        <div id="import-error-mode-box" class="import-error-mode-box" hidden>
+          <div class="import-error-mode-title" id="import-ignore-errors-text">Ditemukan baris error/duplikat pada pratinjau. Pilih penanganan:</div>
+          <div class="import-error-mode-options" role="radiogroup" aria-label="Pilihan penanganan baris error">
+            <label class="import-radio-option">
+              <input type="radio" id="import-error-mode-valid-only" name="import-error-mode" value="VALID_ONLY" checked>
+              <span><strong>Simpan Data Valid Saja (Lewati Error)</strong> — baris bermasalah otomatis di-SKIP, hanya data valid yang masuk.</span>
+            </label>
+            <label class="import-radio-option">
+              <input type="radio" id="import-error-mode-bypass" name="import-error-mode" value="IGNORE_ERRORS">
+              <span><strong>Abaikan Error &amp; Tetap Import Semua</strong> — bypass validasi agar seluruh baris nominasi tetap diimport (record FINAL &amp; periode terkunci tetap aman).</span>
+            </label>
+          </div>
         </div>
         <div id="import-step3-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
         <div id="import-preview-list" class="import-preview-list"></div>
@@ -164,6 +162,7 @@
           </div>
         </div>
 
+        <div id="import-bypass-warning-step3" class="import-bypass-warning" role="status" hidden></div>
         <div class="import-step-actions">
           <button type="button" id="import-btn-back-step2" class="ui-btn ui-btn--outline ui-btn--sm">Kembali ke Pemetaan</button>
           <button type="button" id="import-btn-to-step4" class="ui-btn ui-btn--primary ui-btn--sm">Lanjut ke Konfirmasi Simpan</button>
@@ -192,6 +191,7 @@
 
         <div id="import-step4-error" class="ui-banner ui-banner--danger" role="alert" hidden></div>
         <div id="import-commit-result" class="ui-banner ui-banner--success" role="status" hidden></div>
+        <div id="import-bypass-warning-step4" class="import-bypass-warning" role="status" hidden></div>
 
         <div class="import-step-actions">
           <div>

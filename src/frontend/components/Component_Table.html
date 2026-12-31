@@ -565,6 +565,8 @@
         onSave: typeof opts.onSave === 'function' ? opts.onSave : null,
         onExport: typeof opts.onExport === 'function' ? opts.onExport : null,
         onDetailClick: typeof opts.onDetailClick === 'function' ? opts.onDetailClick : null,
+        onEditClick: typeof opts.onEditClick === 'function' ? opts.onEditClick : null,
+        onDeleteClick: typeof opts.onDeleteClick === 'function' ? opts.onDeleteClick : null,
         onTeamAction: typeof opts.onTeamAction === 'function' ? opts.onTeamAction : null,
         onFinalizeClick: typeof opts.onFinalizeClick === 'function' ? opts.onFinalizeClick : null,
         onReopenClick: typeof opts.onReopenClick === 'function' ? opts.onReopenClick : null,
@@ -755,6 +757,14 @@
         return false;
       }
 
+      var searchDebounceTimer_ = null;
+      var LOCAL_SEARCH_FIELDS = [
+        'record_id', 'nip', 'nama', 'unit_kerja', 'unit_kerja_existing',
+        'instansi_asal', 'instansi_penerima', 'jabatan',
+        'jenis_pemberhentian', 'jenis_kp', 'golongan_lama', 'golongan_baru',
+        'no_sk_pensiun', 'no_sk_kp', 'lksdm'
+      ];
+
       function getFilteredRows_() {
         var list = state.rows.slice();
         var q = String(state.search || '').trim().toLowerCase();
@@ -762,14 +772,14 @@
         if (!state.serverSide) {
           if (q) {
             list = list.filter(function (row) {
-              var hay = [
-                row.record_id,
-                row.nip,
-                row.nama,
-                row.unit_kerja,
-                row.lksdm
-              ].join(' ').toLowerCase();
-              return hay.indexOf(q) !== -1;
+              if (!row) return false;
+              for (var fi = 0; fi < LOCAL_SEARCH_FIELDS.length; fi++) {
+                var val = row[LOCAL_SEARCH_FIELDS[fi]];
+                if (val !== undefined && val !== null && String(val).toLowerCase().indexOf(q) !== -1) {
+                  return true;
+                }
+              }
+              return false;
             });
           }
 
@@ -1535,8 +1545,19 @@
         searchInput.addEventListener('input', function () {
           state.search = searchInput.value;
           state.page = 1;
-          emitQueryChange_();
-          render_();
+          var runSearch_ = function () {
+            emitQueryChange_();
+            render_();
+          };
+          if (typeof global.setTimeout === 'function' && typeof global.clearTimeout === 'function') {
+            if (searchDebounceTimer_) global.clearTimeout(searchDebounceTimer_);
+            searchDebounceTimer_ = global.setTimeout(function () {
+              searchDebounceTimer_ = null;
+              runSearch_();
+            }, 135);
+          } else {
+            runSearch_();
+          }
         });
         searchWrap.appendChild(searchLbl);
         searchWrap.appendChild(searchInput);
@@ -1947,6 +1968,35 @@
 
                 var rowRole = String(state.roleCode || '').toUpperCase();
                 var rowStatus = String(row.record_status || '').toUpperCase();
+                var isAdminOnlyRole = rowRole === 'SUPER_ADMIN' || rowRole === 'ADMIN';
+                if (state.onEditClick && isAdminOnlyRole) {
+                  var editLocked = rowStatus === 'FINAL';
+                  var editTip = editLocked ? 'Buka kunci record FINAL terlebih dahulu untuk mengedit' : 'Edit Data Nominasi';
+                  var editBtn = d.createElement('button');
+                  editBtn.type = 'button';
+                  editBtn.className = 'ui-btn ui-btn--secondary ui-btn--sm';
+                  editBtn.textContent = 'Edit';
+                  editBtn.disabled = editLocked;
+                  editBtn.title = editTip;
+                  editBtn.addEventListener('click', function () {
+                    if (!editLocked) state.onEditClick(row, editBtn);
+                  });
+                  actWrap.appendChild(editBtn);
+                }
+                if (state.onDeleteClick && isAdminOnlyRole) {
+                  var delLocked = rowStatus === 'FINAL';
+                  var delTip = delLocked ? 'Buka kunci record FINAL terlebih dahulu untuk menghapus' : 'Hapus Permanen Nominasi';
+                  var delBtn = d.createElement('button');
+                  delBtn.type = 'button';
+                  delBtn.className = 'ui-btn ui-btn--danger ui-btn--sm';
+                  delBtn.textContent = 'Hapus';
+                  delBtn.disabled = delLocked;
+                  delBtn.title = delTip;
+                  delBtn.addEventListener('click', function () {
+                    if (!delLocked) state.onDeleteClick(row, delBtn);
+                  });
+                  actWrap.appendChild(delBtn);
+                }
                 var isReadyFinal = Boolean(row.verificationProgress && row.verificationProgress.readyForFinalization);
                 if (state.onFinalizeClick && rowStatus !== 'FINAL' && (rowRole === 'SUPER_ADMIN' || rowRole === 'TIM_MUKESRA')) {
                   var finTip = isReadyFinal ? 'Finalisasi & kunci record (FINAL)' : 'Semua 6 tim wajib Terverifikasi atau Tidak Berlaku';
@@ -2067,6 +2117,22 @@
             state.page = paginationMeta.page || state.page;
           }
           render_();
+        },
+        setClientDataset: function (allRows) {
+          state.serverSide = false;
+          state.rows = Array.isArray(allRows) ? allRows.slice() : [];
+          state.serverTotalItems = state.rows.length;
+          state.serverTotalPages = Math.max(1, Math.ceil(state.rows.length / state.pageSize));
+          captureOriginalRowSnapshots_(state.rows);
+          state.loading = false;
+          state.errorMessage = '';
+          render_();
+        },
+        setServerMode: function (isServerSide) {
+          state.serverSide = Boolean(isServerSide);
+        },
+        isClientDatasetMode: function () {
+          return !state.serverSide;
         },
         setLoading: function (isLoading) {
           state.loading = Boolean(isLoading);

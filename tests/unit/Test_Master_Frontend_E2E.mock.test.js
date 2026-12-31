@@ -273,7 +273,7 @@ test('5.1-5.6-E2E: NIP auto-fill in Input Mutasi, submit, 360° Detail Pegawai, 
   await flush();
 
   // Seed 1 employee via backend API
-  await win.MukesraAuth.login('mukesra.koord', PW);
+  await win.MukesraAuth.login('admin.data1', PW);
   await flush();
   await win.MukesraAPI.request('createMasterPegawai', {
     nip: '197501012000031001',

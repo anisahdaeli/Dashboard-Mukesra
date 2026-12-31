@@ -98,7 +98,7 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **5.6** | Detail pegawai & pengelolaan data **`[COMPLETED]`** | `Page_Pegawai.html`, `Script_MasterData.html`, `Master_Pegawai.gs` | Detail 360° identitas + riwayat Pensiun/Mutasi/KP sesuai RBAC (`TC-MST-5.6-01`–`03` `PASS`) |
 
 ### Fase 6 — Import & Reconciliation (5 Modul)
-**Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status**: **`COMPLETED` (`5/5`, 29 Des 2026, `249/249` mock `PASS`, flatten `59` file)**; izin Import Pensiun bagi `TIM_MUKESRA` menunggu `OPEN-06-IMPORT` (default aman: `ADMIN`/`SUPER_ADMIN`).
+**Tujuan**: Integrasi multi-sumber Excel berbasis NIP sesuai prioritas `OPEN-04` tanpa menghapus verifikasi. **Agent Utama**: `07`. **Status**: **`COMPLETED` (`5/5`, 29 Des 2026; diperkuat & disederhanakan 31 Des 2026)** — `OPEN-06-IMPORT` resmi diputuskan **`ACCEPTED`**: seluruh Import & tulis/hapus Master Data eksklusif **`SUPER_ADMIN`/`ADMIN`** (`TIM_MUKESRA` *read-only* Master & tanpa akses Import); alur tunggal **Upsert Non-Destructive (`USE_INCOMING`)** + 1 checkbox `Hanya perbarui data NIP yang sudah ada`.
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **10.3** | Pengingat, monitoring aktivitas, & UI/UX **`[IMPLEMENTED]`** | `Notification_Trigger.gs`, `Page_Monitoring.html`, `Script_Monitoring.html`, `Component_Form.html`, `Styles_Layout.html`, `Styles_Table.html` | Pengingat faktual (*Single Source of Truth* KPI), `OPEN-05-SLA` nonaktif, `Pusat Monitoring Kinerja` khusus Verifikator (3 Kartu Ringkasan + `Riwayat Log Kinerja Tim`, tanpa tabel kerja redundan), ikon aksi + tooltip anti-clip, pensil sel 6 tim, fullscreen fokus Dashboard tunggal, fix *sticky columns*, digest opsional idempotent tanpa email/auto-trigger (`PASS` mock) |
 
 ### Fase 11 — Testing & Deployment (8 Modul)
-**Tujuan**: Memvalidasi kualitas menyeluruh dan menyiapkan rilis ke produksi. **Agent Utama**: `15`, `16`, `17`. **Status**: **Pengujian otomatis & audit lokal `11.1`–`11.5 PASS` (`17/17`, regresi penuh `306/306 PASS`), paket UAT (`11.6`) & runbook PROD/backup/rollback (`11.7`) & sinkronisasi dokumen final (`11.8`) selesai (31 Des 2026); pelaksanaan UAT manual `NOT RUN` dan *deployment* PROD `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`.**
+**Tujuan**: Memvalidasi kualitas menyeluruh dan menyiapkan rilis ke produksi. **Agent Utama**: `15`, `16`, `17`. **Status**: **Pengujian otomatis & audit lokal `11.1`–`11.5 PASS` (ditambah penguatan RouteLeak/Cache/Perf & Import Upsert/RBAC/Hard-Delete 31 Des 2026; regresi penuh `324/324 PASS`, `101` file `dist/`), paket UAT (`11.6`) & runbook PROD/backup/rollback (`11.7`) & sinkronisasi dokumen final (`11.8`) selesai; pelaksanaan UAT manual `NOT RUN` dan *deployment* PROD `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`.**
 
 | Modul | Pekerjaan | File Utama | Kriteria Penerimaan |
 | --- | --- | --- | --- |
@@ -162,4 +162,4 @@ Setiap modul hanya boleh berstatus `COMPLETED` bila seluruh kriteria berikut ter
 | **11.5** | Performance & concurrency testing **`[PASS — Otomatis]`** | `tests/integration/Test_Fase11_Perf_Concurrency_UI.mock.test.js`, `Notification_Trigger.gs` | 12k pegawai + 1k transaksi, cache/`data_version`, `LockService`, audit layout `1280px`/`1440px` (`3/3 PASS`) |
 | **11.6** | User Acceptance Testing (UAT) **`[READY / NOT RUN]`** | `docs/UAT_CHECKLIST.md` | Checklist 4 grup peran + defect log + sign-off siap dipakai |
 | **11.7** | Deployment production & backup **`[READY / BLOCKED]`** | `docs/DEPLOYMENT_PRODUCTION.md` | Matriks DEV/PROD, runbook, backup/restore, rollback siap (belum dieksekusi ke PROD) |
-| **11.8** | Dokumentasi final & serah terima **`[PASS]`** | `docs/*.md`, `docs/BUKU_SAKU_PERIODE.md`, `docs/CHANGELOG.md` | Seluruh dokumentasi selaras 100% dengan kode & hasil pengujian final |
+| **11.8** | Dokumentasi final & serah terima **`[PASS]`** | `docs/*.md`, `docs/BUKU_SAKU_PERIODE.md`, `docs/PANDUAN_IMPORT_DATA.md`, `docs/CHANGELOG.md` | Seluruh dokumentasi selaras 100% dengan kode & hasil pengujian final |

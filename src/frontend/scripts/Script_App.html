@@ -107,6 +107,9 @@
       syncStatusTimerId: null,
       visibilityBound: false,
       lastDashboardSummary: null,
+      prefetchTimerId: null,
+      bootstrapAttemptedEpoch: -1,
+      smartDatasetActive: {},
       kpi: { totalAll: 0, totalPensiun: 0, totalMutasi: 0, totalKp: 0, dalamProses: 0, terverifikasi: 0, tidakBerlaku: 0, perluPerbaikan: 0, belumDiverifikasi: 0, uniqueNipCount: 0, completionPercent: 0, lockStatus: { aktif: 0, siapFinal: 0, final: 0, reopened: 0, activeTotal: 0 } }
     };
     var SYNC_INTERVAL_MS = 45000;
@@ -474,6 +477,10 @@
 
     function clearAllDashDrillDownFilters_(triggerReload) {
       state.activeDrillDown = null;
+      var allClient = DASH_TABS.every(function (t) {
+        var tb = state.dashTables[t.key];
+        return Boolean(state.smartDatasetActive[t.key] && tb && typeof tb.isClientDatasetMode === 'function' && tb.isClientDatasetMode());
+      });
       DASH_TABS.forEach(function (t) {
         var tbl = state.dashTables[t.key];
         if (tbl && typeof tbl.clearFilters === 'function') {
@@ -481,11 +488,17 @@
         }
       });
       state.tabCounts = {};
+      DASH_TABS.forEach(function (t) { setTabCountBadge_(t.key, null); });
+      updateDrillDownBar_();
+      if (allClient) {
+        setTabCountBadge_('pensiun', state.kpi.totalPensiun || 0);
+        setTabCountBadge_('mutasi', state.kpi.totalMutasi || 0);
+        setTabCountBadge_('kp', state.kpi.totalKp || 0);
+        return Promise.resolve({ fromClientDataset: true });
+      }
       state.tabLoaded = {};
       state.defaultTabCache = {};
       state.kpiLoaded = false;
-      DASH_TABS.forEach(function (t) { setTabCountBadge_(t.key, null); });
-      updateDrillDownBar_();
       if (triggerReload !== false) {
         return loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: false });
       }
@@ -526,7 +539,10 @@
       }
 
       state.activeDrillDown = Object.assign({}, spec);
-      state.tabLoaded = {};
+      var allClientDrill = DASH_TABS.every(function (t) {
+        var tb = state.dashTables[t.key];
+        return Boolean(state.smartDatasetActive[t.key] && tb && typeof tb.isClientDatasetMode === 'function' && tb.isClientDatasetMode());
+      });
       DASH_TABS.forEach(function (t) {
         var tbl = state.dashTables[t.key];
         if (tbl && typeof tbl.applyFilters === 'function') {
@@ -534,6 +550,32 @@
         }
       });
       updateDrillDownBar_();
+
+      if (allClientDrill) {
+        var localResults = DASH_TABS.map(function (t) {
+          var tbl = state.dashTables[t.key];
+          var total = (tbl && typeof tbl.getState === 'function') ? (Number(tbl.getState().filteredCount) || 0) : 0;
+          state.tabCounts[t.key] = total;
+          setTabCountBadge_(t.key, total);
+          return { key: t.key, total: total };
+        });
+        var curLocalCount = state.tabCounts[state.activeDashTab] || 0;
+        if (curLocalCount === 0) {
+          for (var li = 0; li < localResults.length; li++) {
+            if (localResults[li].total > 0) {
+              switchDashboardTab(localResults[li].key, false);
+              break;
+            }
+          }
+        }
+        var tabsElLocal = byId('dashboard-process-tabs');
+        if (tabsElLocal && typeof tabsElLocal.scrollIntoView === 'function') {
+          try { tabsElLocal.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+        }
+        return Promise.resolve(localResults);
+      }
+
+      state.tabLoaded = {};
 
       var reqPromises = DASH_TABS.map(function (t) {
         var tbl = state.dashTables[t.key];
@@ -611,6 +653,210 @@
       return true;
     }
 
+    function dashDatasetStoreKey_(isAuth, periodId, tabKey) {
+      return (isAuth ? 'AUTH' : 'PUB') + ':' + String(periodId || 'ALL') + ':' + String(tabKey || 'pensiun');
+    }
+
+    function applySmartDatasetOrRows_(tabKey, table, data, pag, isAuth, activePid, isDefaultQuery) {
+      var sd = data && data.smartDataset;
+      var itemsArr = Array.isArray(data && data.items) ? data.items : [];
+      var storeKey = dashDatasetStoreKey_(isAuth, activePid, tabKey);
+      if (sd && sd.enabled === true && Array.isArray(sd.items)) {
+        state.smartDatasetActive[tabKey] = true;
+        if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+          global.MukesraStore.set('dashDataset', storeKey, {
+            smartDataset: sd,
+            items: itemsArr.slice(),
+            pagination: Object.assign({}, pag || {})
+          });
+        }
+        if (table && typeof table.setClientDataset === 'function') {
+          table.setClientDataset(sd.items);
+          return;
+        }
+      }
+      state.smartDatasetActive[tabKey] = false;
+      if (table && typeof table.setServerMode === 'function') {
+        table.setServerMode(true);
+      }
+      if (isDefaultQuery) {
+        state.defaultTabCache[tabKey] = {
+          items: itemsArr.slice(),
+          pagination: Object.assign({}, pag || {})
+        };
+      }
+      if (table && typeof table.setData === 'function') {
+        table.setData(itemsArr, pag);
+      }
+    }
+
+    function scheduleRoleAwarePrefetch_(periodId, isAuth) {
+      if (state.prefetchTimerId && typeof clearTimeout === 'function') {
+        clearTimeout(state.prefetchTimerId);
+        state.prefetchTimerId = null;
+      }
+      var api = global.MukesraAPI;
+      if (!api || typeof setTimeout !== 'function') return;
+      var reqEpoch = (typeof api.getSessionEpoch === 'function') ? api.getSessionEpoch() : 0;
+      var pid = String(periodId || '');
+      state.prefetchTimerId = setTimeout(function () {
+        state.prefetchTimerId = null;
+        if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+        var store = global.MukesraStore;
+        var router = global.MukesraRouter;
+        var isStillAuth = Boolean(global.MukesraAuth && global.MukesraAuth.isAuthenticated && global.MukesraAuth.isAuthenticated());
+        if (isStillAuth !== Boolean(isAuth)) return;
+
+        ['mutasi', 'kp'].forEach(function (tk) {
+          var dsKey = dashDatasetStoreKey_(isAuth, pid, tk);
+          if (store && store.get('dashDataset', dsKey) !== undefined) return;
+          var meta = getTabMeta_(tk);
+          var p = isAuth
+            ? api.request(meta.action, { periodId: pid, page: 1, pageSize: 25, includeSmartDataset: true })
+            : api.request('getPublicMonitoringDashboard', { processType: meta.processType, periodId: pid, page: 1, pageSize: 25, includeSmartDataset: true }, { sessionToken: null });
+          p.then(function (res) {
+            if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+            var d = (res && res.data) || {};
+            var pg = (res && res.meta && res.meta.pagination) || {};
+            if (d.smartDataset && d.smartDataset.enabled && store) {
+              store.set('dashDataset', dsKey, { smartDataset: d.smartDataset, items: Array.isArray(d.items) ? d.items.slice() : [], pagination: pg });
+            }
+          }).catch(function () {});
+        });
+
+        if (!isAuth || !router || typeof router.canAccessPage !== 'function') return;
+
+        if (router.canAccessPage('verification')) {
+          var vKey = 'q:' + (pid || 'ALL') + '::::1:25';
+          if (!store || store.get('verification', vKey) === undefined) {
+            api.request('getVerificationQueue', { periodId: pid, search: '', processType: '', teamCode: '', derivedStatus: '', page: 1, pageSize: 25 })
+              .then(function (res) {
+                if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+                if (store) store.set('verification', vKey, res);
+              }).catch(function () {});
+          }
+        }
+
+        if (router.canAccessPage('team-monitoring')) {
+          var mSumKey = 'sum:' + (pid || 'ALL');
+          if (!store || store.get('monitoring', mSumKey) === undefined) {
+            api.request('getActivityMonitoring', { periodId: pid })
+              .then(function (res) {
+                if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+                if (store) store.set('monitoring', mSumKey, (res && res.data) || {});
+              }).catch(function () {});
+          }
+          var mLogKey = 'log:' + (pid || 'ALL') + ':ALL:ALL:::1:20';
+          if (!store || store.get('monitoring', mLogKey) === undefined) {
+            api.request('getTeamPerformanceLogs', { periodId: pid, search: '', processType: 'ALL', actionType: 'ALL', dateFrom: '', dateTo: '', page: 1, pageSize: 20 })
+              .then(function (res) {
+                if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+                if (store) store.set('monitoring', mLogKey, (res && res.data) || {});
+              }).catch(function () {});
+          }
+        }
+
+        if (router.canAccessPage('reports')) {
+          var rKey = 'rep:' + (pid || 'ALL') + ':ALL::1:25';
+          if (!store || store.get('reports', rKey) === undefined) {
+            api.request('generateReport', { periodId: pid, processType: 'ALL', search: '', filters: {}, page: 1, pageSize: 25 })
+              .then(function (res) {
+                if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) return;
+                if (store) store.set('reports', rKey, res);
+              }).catch(function () {});
+          }
+        }
+      }, 350);
+      if (state.prefetchTimerId && typeof state.prefetchTimerId.unref === 'function') {
+        state.prefetchTimerId.unref();
+      }
+    }
+
+    function runWorkspaceBootstrap_(isAuth, opts) {
+      var api = global.MukesraAPI;
+      var table = state.dashTables.pensiun;
+      if (!api || !table) {
+        return switchDashboardTab(state.activeDashTab, true);
+      }
+      var reqEpoch = (typeof api.getSessionEpoch === 'function') ? api.getSessionEpoch() : 0;
+      state.bootstrapAttemptedEpoch = reqEpoch;
+      var forceRef = Boolean(opts && opts.forceRefresh);
+      state.tabLoading.pensiun = true;
+      setTabLoadingLabel_('pensiun', true);
+      if (!state.tabLoaded.pensiun) table.setLoading(true);
+
+      return api.request('getWorkspaceBootstrap', {
+        periodId: state.selectedPeriodId || '',
+        forceRefresh: forceRef
+      }, isAuth ? undefined : { sessionToken: null }).then(function (res) {
+        if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) {
+          return res;
+        }
+        state.tabLoading.pensiun = false;
+        setTabLoadingLabel_('pensiun', false);
+        var d = (res && res.data) || {};
+        if (!d || !d.initialTab) {
+          return switchDashboardTab(state.activeDashTab, true);
+        }
+        if (d.dataVersion) {
+          state.displayedDataVersion = String(d.dataVersion);
+          if (global.MukesraStore && typeof global.MukesraStore.syncDataVersion === 'function') {
+            global.MukesraStore.syncDataVersion(String(d.dataVersion));
+          }
+        }
+        if (Array.isArray(d.availablePeriods)) {
+          state.periodOptions = d.availablePeriods.slice();
+        }
+        if (!state.periodFilterUserExplicit && d.selectedPeriodId) {
+          state.selectedPeriodId = String(d.selectedPeriodId);
+        } else if (!state.periodFilterUserExplicit && d.activePeriod && d.activePeriod.periodId) {
+          state.selectedPeriodId = String(d.activePeriod.periodId);
+        }
+        if (global.MukesraAPI && typeof global.MukesraAPI.setActivePeriodId === 'function') {
+          global.MukesraAPI.setActivePeriodId(state.selectedPeriodId || null);
+        }
+        if (global.MukesraPeriod && typeof global.MukesraPeriod.setSelectedPeriodId === 'function') {
+          global.MukesraPeriod.setSelectedPeriodId(state.selectedPeriodId || '');
+        }
+        if (global.MukesraNavbar) {
+          if (typeof global.MukesraNavbar.setPeriodOptions === 'function' && state.periodOptions.length) {
+            global.MukesraNavbar.setPeriodOptions(state.periodOptions, state.selectedPeriodId || '');
+          }
+          var selObj = findPeriodOption_(state.selectedPeriodId) || d.activePeriod || null;
+          if (typeof global.MukesraNavbar.setActivePeriod === 'function') {
+            global.MukesraNavbar.setActivePeriod(selObj);
+          }
+          if (isAuth && typeof global.MukesraNavbar.setUnreadNotifications === 'function' && typeof d.unreadCount === 'number') {
+            global.MukesraNavbar.setUnreadNotifications(d.unreadCount);
+          }
+        }
+        if (d.kpi) {
+          state.kpiLoaded = true;
+          updateKpiDisplay_(d.kpi, d.dashboardSummary || null);
+        }
+        state.tabLoaded.pensiun = true;
+        var pag = (res && res.meta && res.meta.pagination) || {};
+        applySmartDatasetOrRows_('pensiun', table, d.initialTab, pag, isAuth, state.selectedPeriodId, true);
+        scheduleRoleAwarePrefetch_(state.selectedPeriodId, isAuth);
+        return res;
+      }).catch(function () {
+        if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) {
+          return null;
+        }
+        state.tabLoading.pensiun = false;
+        setTabLoadingLabel_('pensiun', false);
+        if (isAuth) {
+          if (global.MukesraPeriod && typeof global.MukesraPeriod.loadPeriods === 'function') {
+            global.MukesraPeriod.loadPeriods({ silent: true });
+          }
+          if (global.MukesraNotifications && typeof global.MukesraNotifications.refreshUnreadBadge === 'function') {
+            global.MukesraNotifications.refreshUnreadBadge();
+          }
+        }
+        return switchDashboardTab(state.activeDashTab, true);
+      });
+    }
+
     function loadDashboardTab_(tabKey, query, forceReload, loadOptions) {
       var meta = getTabMeta_(tabKey);
       var opts = loadOptions || {};
@@ -631,7 +877,25 @@
         page: tblState.page || 1,
         pageSize: tblState.pageSize || 25
       };
+      var activePid = state.selectedPeriodId || '';
       var isDefaultQuery = isDefaultDashQuery_(q);
+      var storeKey = dashDatasetStoreKey_(isAuth, activePid, meta.key);
+      if (isDefaultQuery && !opts.forceRefresh && global.MukesraStore) {
+        var ramCached = global.MukesraStore.get('dashDataset', storeKey);
+        if (ramCached && ramCached.smartDataset && ramCached.smartDataset.enabled) {
+          state.tabLoadSeq[meta.key] = (state.tabLoadSeq[meta.key] || 0) + 1;
+          state.tabLoading[meta.key] = false;
+          state.tabLoaded[meta.key] = true;
+          state.smartDatasetActive[meta.key] = true;
+          setTabLoadingLabel_(meta.key, false);
+          if (typeof table.setClientDataset === 'function') {
+            table.setClientDataset(ramCached.smartDataset.items);
+          } else {
+            table.setData(ramCached.items, ramCached.pagination);
+          }
+          return Promise.resolve({ success: true, fromRamStore: true, data: { items: ramCached.items } });
+        }
+      }
       if (isDefaultQuery && !opts.forceRefresh && state.defaultTabCache && state.defaultTabCache[meta.key]) {
         var cached = state.defaultTabCache[meta.key];
         state.tabLoadSeq[meta.key] = (state.tabLoadSeq[meta.key] || 0) + 1;
@@ -642,6 +906,7 @@
         return Promise.resolve({ success: true, fromLocalCache: true, data: { items: cached.items } });
       }
       var reqSeq = (state.tabLoadSeq[meta.key] || 0) + 1;
+      var reqEpoch = (typeof api.getSessionEpoch === 'function') ? api.getSessionEpoch() : 0;
       state.tabLoadSeq[meta.key] = reqSeq;
       state.tabLoading[meta.key] = true;
       if (!opts.silent) {
@@ -651,7 +916,6 @@
         }
       }
 
-      var activePid = state.selectedPeriodId || '';
       var reqPromise = isAuth
         ? api.request(meta.action, {
           periodId: activePid,
@@ -662,6 +926,7 @@
           page: q.page || 1,
           pageSize: q.pageSize || 25,
           includeKpi: !state.kpiLoaded || opts.forceRefresh === true,
+          includeSmartDataset: isDefaultQuery,
           forceRefresh: opts.forceRefresh === true
         })
         : api.request('getPublicMonitoringDashboard', {
@@ -673,11 +938,15 @@
           sortDir: q.sortDir || 'asc',
           page: q.page || 1,
           pageSize: q.pageSize || 25,
+          includeSmartDataset: isDefaultQuery,
           forceRefresh: opts.forceRefresh === true
         }, { sessionToken: null });
 
       return reqPromise.then(function (res) {
-        // Abaikan response usang bila sudah ada permintaan/patch yang lebih baru untuk tab ini.
+        // Abaikan response usang bila sesi sudah berganti atau ada permintaan yang lebih baru.
+        if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) {
+          return res;
+        }
         if (state.tabLoadSeq[meta.key] !== reqSeq) {
           return res;
         }
@@ -733,16 +1002,12 @@
             global.MukesraNavbar.setActivePeriod(data.activePeriod);
           }
         }
-        var itemsArr = Array.isArray(data.items) ? data.items : [];
-        if (isDefaultQuery) {
-          state.defaultTabCache[meta.key] = {
-            items: itemsArr.slice(),
-            pagination: Object.assign({}, pag)
-          };
-        }
-        table.setData(itemsArr, pag);
+        applySmartDatasetOrRows_(meta.key, table, data, pag, isAuth, activePid, isDefaultQuery);
         return res;
       }).catch(function (err) {
+        if (typeof api.getSessionEpoch === 'function' && api.getSessionEpoch() !== reqEpoch) {
+          return null;
+        }
         state.tabLoading[meta.key] = false;
         setTabLoadingLabel_(meta.key, false);
         if (!opts.silent) {
@@ -1405,7 +1670,16 @@
 
     function clearAllSessionUiState_() {
       stopRealtimeSync();
+      if (state.prefetchTimerId && typeof clearTimeout === 'function') {
+        clearTimeout(state.prefetchTimerId);
+        state.prefetchTimerId = null;
+      }
       restorePensiunFormHome_();
+      if (state.bootstrap && typeof state.bootstrap === 'object') {
+        state.bootstrap.initialPage = 'dashboard';
+      }
+      state.smartDatasetActive = {};
+      state.bootstrapAttemptedEpoch = -1;
       state.tabLoaded = {};
       state.tabLoading = {};
       state.tabLoadSeq = {};
@@ -1466,6 +1740,12 @@
       if (global.MukesraAudit && typeof global.MukesraAudit.resetSessionState === 'function') {
         global.MukesraAudit.resetSessionState();
       }
+      if (global.MukesraStore && typeof global.MukesraStore.clearAll === 'function') {
+        global.MukesraStore.clearAll();
+      }
+      if (global.MukesraRouter && typeof global.MukesraRouter.resetToDefault === 'function') {
+        global.MukesraRouter.resetToDefault();
+      }
       toggleWorkspaceFullscreen(false);
       if (global.MukesraNavbar && typeof global.MukesraNavbar.setUnreadNotifications === 'function') {
         global.MukesraNavbar.setUnreadNotifications(0);
@@ -1524,6 +1804,7 @@
       });
       state.tabLoaded = {};
       state.defaultTabCache = {};
+      state.smartDatasetActive = {};
       state.kpiLoaded = false;
       loadDashboardTab_(state.activeDashTab, null, true, { forceRefresh: false });
     }
@@ -1628,6 +1909,13 @@
         state.lastUserId = currentUserId;
         state.lastAuthMode = isAuth;
       }
+      var rCodeCtx = isAuth ? String((role && role.roleCode) || (user && user.roleCode) || '').toUpperCase() : '';
+      if (global.MukesraStore && typeof global.MukesraStore.syncContext === 'function') {
+        var curEpoch = (global.MukesraAPI && typeof global.MukesraAPI.getSessionEpoch === 'function')
+          ? global.MukesraAPI.getSessionEpoch()
+          : 0;
+        global.MukesraStore.syncContext({ epoch: curEpoch, userId: currentUserId, roleCode: rCodeCtx });
+      }
 
       setShellAttrs_(isAuth, !isAuth);
       var workspace = ensureDashboardWorkspace_();
@@ -1677,7 +1965,7 @@
         if (sessionChanged || !state.dashTables.pensiun) {
           rebuildAllDashTables_(false, null, null, null);
         }
-        switchDashboardTab('pensiun', sessionChanged);
+        runWorkspaceBootstrap_(false);
         startRealtimeSync_();
         return;
       }
@@ -1717,7 +2005,16 @@
         global.MukesraNotifications.refreshUnreadBadge();
       }
 
-      var targetPage = state.bootstrap.initialPage || 'dashboard';
+      var candidatePage = state.bootstrap.initialPage || 'dashboard';
+      if (state.bootstrap && typeof state.bootstrap === 'object') {
+        state.bootstrap.initialPage = 'dashboard';
+      }
+      var targetPage = candidatePage;
+      if (targetPage !== 'dashboard' && global.MukesraRouter && typeof global.MukesraRouter.canAccessPage === 'function') {
+        if (!global.MukesraRouter.canAccessPage(targetPage)) {
+          targetPage = 'dashboard';
+        }
+      }
       if (global.MukesraRouter && typeof global.MukesraRouter.navigate === 'function') {
         global.MukesraRouter.navigate(targetPage, {}, { replace: true, silent: true });
       }
@@ -1725,7 +2022,11 @@
       if (workspace && targetPage === 'dashboard') {
         workspace.hidden = false;
       }
-      switchDashboardTab(state.activeDashTab, sessionChanged);
+      if (sessionChanged && targetPage === 'dashboard') {
+        runWorkspaceBootstrap_(true);
+      } else {
+        switchDashboardTab(state.activeDashTab, sessionChanged);
+      }
       startRealtimeSync_();
     }
 

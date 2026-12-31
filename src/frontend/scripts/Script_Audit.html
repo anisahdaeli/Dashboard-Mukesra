@@ -323,13 +323,34 @@
         });
     }
 
-    function loadAuditLogs(page) {
+    function loadAuditLogs(page, opts) {
       if (!canViewAudit_() || !global.MukesraAPI) return Promise.resolve(null);
+      var o = opts || {};
       state.page = Math.max(1, Number(page) || 1);
       updateClearBtnState_();
 
       var statusHost = byId('audit-status-host');
       var tbody = byId('audit-table-tbody');
+      var auditKey = 'aud:' + String(state.filters.search || '')
+        + ':' + String(state.filters.dateFrom || '')
+        + ':' + String(state.filters.dateTo || '')
+        + ':' + String(state.filters.actionType || 'ALL')
+        + ':' + String(state.filters.actorUsername || '')
+        + ':' + String(state.filters.processType || 'ALL')
+        + ':' + String(state.page)
+        + ':' + String(state.pageSize);
+      if (!o.forceRefresh && global.MukesraStore) {
+        var cachedAud = global.MukesraStore.get('audit', auditKey);
+        if (cachedAud !== undefined) {
+          if (statusHost) clearEl_(statusHost);
+          state.canExportCsv = cachedAud.canExportCsv === true;
+          var expBtnC = byId('audit-btn-export-csv');
+          if (expBtnC) expBtnC.hidden = !state.canExportCsv;
+          populateFilterOptions_(cachedAud.filtersMeta || null);
+          renderAuditTable_(cachedAud.items || [], cachedAud.pagination || { page: 1, totalPages: 1, totalItems: 0 });
+          return Promise.resolve(cachedAud);
+        }
+      }
       if (statusHost) {
         clearEl_(statusHost);
         if (global.MukesraLoading) global.MukesraLoading.renderSkeleton(statusHost, { rows: 3 });
@@ -348,6 +369,9 @@
       }).then(function (res) {
         if (statusHost) clearEl_(statusHost);
         var data = (res && res.data) || {};
+        if (global.MukesraStore && typeof global.MukesraStore.set === 'function') {
+          global.MukesraStore.set('audit', auditKey, data);
+        }
         state.canExportCsv = data.canExportCsv === true;
         var expBtn = byId('audit-btn-export-csv');
         if (expBtn) expBtn.hidden = !state.canExportCsv;
@@ -359,7 +383,7 @@
           global.MukesraLoading.renderErrorState(statusHost, {
             title: 'Akses Ditolak / Gagal Memuat Audit Log',
             message: (err && err.message) ? err.message : 'Terjadi kesalahan saat membaca Audit Log.',
-            onRetry: function () { loadAuditLogs(state.page); }
+            onRetry: function () { loadAuditLogs(state.page, { forceRefresh: true }); }
           });
         }
         return null;

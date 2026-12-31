@@ -5,7 +5,7 @@
 | **Versi Dokumen** | `0.2.0-docs` (Fase 0 — Diperbarui sesuai Konfirmasi `OPEN-01`, `OPEN-03`, `OPEN-04`, `OPEN-05`, `OPEN-06`, `OPEN-07`) |
 | **Tanggal Penyusunan** | 22 Desember 2026 |
 | **Pemilik Dokumen** | Agent 15 — Quality Assurance & Testing |
-| **Status Pengujian Aplikasi** | **Fase 1–9 (`COMPLETED`)**; **Fase 10 (`IMPLEMENTED`, commit `942903e`, browser live `NOT RUN`)**; **Fase 11 (`11.1`–`11.5` uji otomatis & audit `PASS` [`17/17`], regresi penuh lokal `306/306 PASS` [`0 fail, 0 skipped`, `5.52 s`], flatten `100` file `dist/`; `11.6` UAT `NOT RUN`, `11.7` PROD `BLOCKED`)** |
+| **Status Pengujian Aplikasi** | **Fase 1–9 (`COMPLETED`)**; **Fase 10 (`IMPLEMENTED`, commit `942903e`, browser live `NOT RUN`)**; **Fase 11 (`11.1`–`11.5` uji otomatis & audit `PASS`, ditambah penguatan RouteLeak/Cache/Perf & Import Upsert/RBAC/Hard-Delete; regresi penuh lokal `324/324 PASS` [`0 fail, 0 skipped`, `77` suite], flatten `101` file `dist/`; `11.6` UAT `NOT RUN`, `11.7` PROD `BLOCKED`)** |
 
 ---
 
@@ -483,3 +483,23 @@ Dijalankan menggunakan Node.js **`v26.15.1`** dan `tests/integration/_Fase11_Har
 | `TC-FIX-04` | Regresi: `bmnp.verif1` tetap diarahkan ke `Pusat Monitoring Kinerja` (ditolak `getVerificationQueue` `RBAC_FORBIDDEN`), `DOCUMENTS:UPLOAD` tetap *least-privilege* (`Test_RBAC_Guard` utuh), & mode publik `AUTH_UNAUTHENTICATED` zero-PII | `Test_Fase11_Fixes_Verif_Sidebar.mock.test.js` (`FIX-4`), `Test_RBAC_Guard.mock.test.js` | **`PASS`** |
 | `TC-FIX-REG` | Regresi penuh lokal seluruh suite unit + integrasi + flatten `dist/` | **`310/310 PASS`** (`0 fail, 0 skipped`), flatten **`100` file** (`1 manifest, 49 .gs, 50 .html`) | **`PASS`** |
 | `TC-FIX-LIVE` | Uji manual browser DEV pasca-push (`admin.data1`, `mukesra.koord`, `bmnp.verif1`, Incognito) | Menunggu persetujuan `clasp push` ke DEV | `NOT RUN` |
+
+---
+
+## Log Pengujian — Penutupan Kebocoran Route/Sesi, RAM Store, & Akselerasi Database (`2026-12-31`)
+
+| ID Uji | Skenario | Hasil / Bukti | Status |
+| --- | --- | --- | :---: |
+| `TC-RL-01..03` | Penguncian eksklusif `team-monitoring`/`getActivityMonitoring`/`getTeamPerformanceLogs` untuk `VERIFIKATOR_*` (`RBAC_FORBIDDEN` bagi non-verifikator), guard `AND` `customRoutes.canAccess`, reset state/DOM/URL saat logout/ganti akun, & penolakan respons async usang via `sessionEpoch` (`SESSION_SUPERSEDED`) | `tests/integration/Test_Fase11_RouteLeak_Cache_Perf.mock.test.js` (`RL-1`–`RL-3`) | **`PASS`** |
+| `TC-PF-01..02` | RAM Store `window.MukesraStore` (Smart Dataset `<= 2.500` baris, drill-down lokal `0` RPC), 1-RPC `getWorkspaceBootstrap`, Sheets API v4 `batchGet` fallback, & serialisasi cache 2D gzip/Base64 terikat `data_version` | `tests/integration/Test_Fase11_RouteLeak_Cache_Perf.mock.test.js` (`PF-1`–`PF-2`) | **`PASS`** |
+| `TC-RL-REG` | Regresi penuh lokal seluruh suite unit + integrasi + flatten `dist/` | **`319/319 PASS`** (`0 fail, 0 skipped`), flatten **`101` file** (`1 manifest, 49 .gs, 51 .html`) | **`PASS`** |
+
+---
+
+## Log Pengujian — Import Upsert Terpadu, RBAC Eksklusif Admin, Hard-Delete Nominasi, & Panduan Operasional (`2026-12-31`)
+
+| ID Uji | Skenario | Hasil / Bukti | Status |
+| --- | --- | --- | :---: |
+| `TC-IH-01..05` | RBAC eksklusif `SUPER_ADMIN`/`ADMIN` (`369` aturan kanonik, `TIM_MUKESRA` read-only Master & tolak Import), hard-delete terisolasi `deletePensiun`/`deleteMutasi`/`deleteKP` (tolak `FINAL`/periode terkunci, alasan wajib ≥ 5 karakter, pindah Drive ke Trash, `AUDIT_LOG`), alur tunggal Upsert Non-Destructive (`USE_INCOMING`) + checkbox `Hanya perbarui data NIP yang sudah ada` (`NOT_FOUND_IN_DB`/`SKIP` & partial update), Revisi TMT Pensiun (+ rollback) vs Transaksi Baru Mutasi/KP, badge `Input/Edit Manual`, Radio Button error (`VALID_ONLY`/`BYPASS_ERROR`), & diff per-record `AUDIT_LOG` | `tests/unit/Test_Import_Hardening_And_Delete_Nominasi.mock.test.js` (`IH-1`–`IH-5`, `5/5 PASS`) + pembaruan 8 suite unit RBAC/Import/Master/UI | **`PASS`** |
+| `TC-IH-REG` | Regresi penuh lokal seluruh suite unit + integrasi + flatten `dist/` | **`324/324 PASS`** (`0 fail, 0 skipped`, `77` suite), flatten **`101` file** (`1 manifest, 49 .gs, 51 .html`) | **`PASS`** |
+| `TC-IH-LIVE` | Uji manual browser DEV pasca-push & pelaksanaan dataset uji lokal di `Contoh dokumen Pensiun/testing_import/` | Menunggu persetujuan `clasp push` ke DEV | `NOT RUN` |

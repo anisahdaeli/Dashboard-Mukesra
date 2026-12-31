@@ -38,14 +38,24 @@ var MONITOR_DIGEST_CONFIG_KEY_ = 'LAST_DAILY_REMINDER_DIGEST_DATE';
  * Mendaftarkan route API monitoring aktivitas & pengingat faktual ke App_Router.gs.
  */
 function registerActivityMonitoringRoutes() {
+  var verifierOnlyRoles = [
+    'VERIFIKATOR_BMNP',
+    'VERIFIKATOR_INSPEKTORAT',
+    'VERIFIKATOR_BPK',
+    'VERIFIKATOR_PUSDATIN',
+    'VERIFIKATOR_BKPUK',
+    'VERIFIKATOR_GAJI'
+  ];
+
   registerApiRoute('getActivityMonitoring', {
     requiresAuth: true,
     resource: 'NOTIFICATIONS',
     permissionAction: 'VIEW',
+    allowedRoles: verifierOnlyRoles,
     skipPeriodCheck: true,
     skipRecordLockCheck: true,
     override: true,
-    description: 'Mengambil ringkasan pengingat faktual & monitoring aktivitas 7 hari (Single Source of Truth).',
+    description: 'Mengambil ringkasan pengingat faktual & monitoring aktivitas 7 hari (eksklusif 6 Tim Verifikator).',
     handler: handleGetActivityMonitoring_
   });
 
@@ -53,10 +63,11 @@ function registerActivityMonitoringRoutes() {
     requiresAuth: true,
     resource: 'NOTIFICATIONS',
     permissionAction: 'VIEW',
+    allowedRoles: verifierOnlyRoles,
     skipPeriodCheck: true,
     skipRecordLockCheck: true,
     override: true,
-    description: 'Mengambil riwayat log kinerja tim terfilter & terpaginasi (RBAC tim ketat untuk Verifikator).',
+    description: 'Mengambil riwayat log kinerja tim terfilter & terpaginasi (eksklusif 6 Tim Verifikator).',
     handler: handleGetTeamPerformanceLogs_
   });
 }
@@ -387,10 +398,24 @@ function computeFactualRemindersAndActivityMonitoring_(payload, session) {
   };
 }
 
+function assertVerifierOnlyMonitoring_(session) {
+  var roleCode = String((session && session.roleCode) || '').trim().toUpperCase();
+  var ok = (typeof isVerifierRole === 'function')
+    ? isVerifierRole(roleCode)
+    : (roleCode.indexOf('VERIFIKATOR_') === 0);
+  if (!ok) {
+    throw createApiException(
+      API_ERROR_CODES.RBAC_FORBIDDEN,
+      'Pusat Monitoring Kinerja hanya dapat diakses oleh Tim Verifikator.'
+    );
+  }
+}
+
 /**
  * Handler: getActivityMonitoring
  */
 function handleGetActivityMonitoring_(context) {
+  assertVerifierOnlyMonitoring_(context && context.session);
   var data = computeFactualRemindersAndActivityMonitoring_(context.payload, context.session);
   return createApiSuccessResponse(
     data,
@@ -421,6 +446,7 @@ var MONITOR_TEAM_PERF_ACTIONS_ = Object.freeze([
 function handleGetTeamPerformanceLogs_(context) {
   var p = (context && context.payload) || {};
   var session = context.session || {};
+  assertVerifierOnlyMonitoring_(session);
   var roleCode = String(session.roleCode || '').trim().toUpperCase();
   var actorTeam = String(session.teamCode || (typeof getTeamCodeForRole === 'function' ? getTeamCodeForRole(roleCode) : '') || '').trim().toUpperCase();
   var isVerifier = (typeof isVerifierRole === 'function') ? isVerifierRole(roleCode) : (roleCode.indexOf('VERIFIKATOR_') === 0);

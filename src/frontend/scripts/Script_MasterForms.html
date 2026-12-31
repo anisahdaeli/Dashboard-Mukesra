@@ -455,11 +455,141 @@
       bindEvents_();
     }
 
+    // --- Modal Edit Terpadu untuk Master Pensiun / Mutasi / KP (khusus ADMIN & SUPER_ADMIN) ---
+    function openEditProcessModal_(processKey, row, onSaved) {
+      var d = doc_();
+      if (!d || !row || !global.MukesraModal || !global.MukesraAPI) return Promise.resolve(null);
+      var key = String(processKey || '').toLowerCase();
+      var configs = {
+        pensiun: {
+          title: 'Edit Nominasi Master Pensiun (' + (row.record_id || '') + ')',
+          action: 'updatePensiun',
+          fields: [
+            { name: 'nama', label: 'Nama Pegawai', type: 'text', required: true, val: row.nama || '' },
+            { name: 'jenisPemberhentian', label: 'Jenis Pemberhentian', type: 'text', required: true, val: row.jenis_pemberhentian || '' },
+            { name: 'tmtPensiun', label: 'TMT Pensiun (YYYY-MM-DD)', type: 'date', required: true, val: row.tmt_pensiun || '' },
+            { name: 'noHp', label: 'No. HP', type: 'text', val: row.no_hp || '' },
+            { name: 'unitKerja', label: 'Unit Kerja', type: 'text', val: row.unit_kerja || '' },
+            { name: 'instansiAsal', label: 'Instansi Asal', type: 'text', val: row.instansi_asal || '' },
+            { name: 'lksdm', label: 'Kode LKSDM (1–8)', type: 'text', val: row.lksdm || '' },
+            { name: 'noSkPensiun', label: 'No. SK Pensiun', type: 'text', val: row.no_sk_pensiun || '' },
+            { name: 'keterangan', label: 'Keterangan', type: 'text', val: row.keterangan || '' }
+          ]
+        },
+        mutasi: {
+          title: 'Edit Nominasi Master Mutasi (' + (row.record_id || '') + ')',
+          action: 'updateMutasi',
+          fields: [
+            { name: 'instansiPenerima', label: 'Instansi Penerima', type: 'text', required: true, val: row.instansi_penerima || '' },
+            { name: 'tmtMutasi', label: 'TMT Mutasi (YYYY-MM-DD)', type: 'date', required: true, val: row.tmt_mutasi || '' },
+            { name: 'jabatan', label: 'Jabatan', type: 'text', val: row.jabatan || '' },
+            { name: 'noHp', label: 'No. HP', type: 'text', val: row.no_hp || '' },
+            { name: 'unitKerjaExisting', label: 'Unit Kerja Existing', type: 'text', val: row.unit_kerja_existing || '' },
+            { name: 'instansiAsal', label: 'Instansi Asal', type: 'text', val: row.instansi_asal || '' },
+            { name: 'lksdm', label: 'Kode LKSDM (1–8)', type: 'text', val: row.lksdm || '' },
+            { name: 'skMutasiUrl', label: 'URL Dokumen SK Mutasi', type: 'text', val: row.sk_mutasi_url || '' },
+            { name: 'keterangan', label: 'Keterangan', type: 'text', val: row.keterangan || '' }
+          ]
+        },
+        kp: {
+          title: 'Edit Nominasi Master KP (' + (row.record_id || '') + ')',
+          action: 'updateKP',
+          fields: [
+            { name: 'jenisKp', label: 'Jenis KP', type: 'text', val: row.jenis_kp || '' },
+            { name: 'tmtKp', label: 'TMT KP (YYYY-MM-DD)', type: 'date', required: true, val: row.tmt_kp || '' },
+            { name: 'golonganLama', label: 'Golongan Lama', type: 'text', val: row.golongan_lama || '' },
+            { name: 'golonganBaru', label: 'Golongan Baru', type: 'text', val: row.golongan_baru || '' },
+            { name: 'noHp', label: 'No. HP', type: 'text', val: row.no_hp || '' },
+            { name: 'jabatan', label: 'Jabatan', type: 'text', val: row.jabatan || '' },
+            { name: 'unitKerja', label: 'Unit Kerja', type: 'text', val: row.unit_kerja || '' },
+            { name: 'lksdm', label: 'Kode LKSDM (1–8)', type: 'text', val: row.lksdm || '' },
+            { name: 'noSkKp', label: 'No. SK KP', type: 'text', val: row.no_sk_kp || '' },
+            { name: 'skKpUrl', label: 'URL Dokumen SK KP', type: 'text', val: row.sk_kp_url || '' },
+            { name: 'keterangan', label: 'Keterangan', type: 'text', val: row.keterangan || '' }
+          ]
+        }
+      };
+      var cfg = configs[key];
+      if (!cfg) return Promise.resolve(null);
+
+      var body = d.createElement('div');
+      var info = d.createElement('p');
+      info.className = 'text-muted';
+      info.textContent = 'NIP: ' + (row.nip || '-') + ' (tidak dapat diubah) · Perubahan TMT akan menyinkronkan Periode secara otomatis. Record yang diedit ditandai "Edit Manual".';
+      body.appendChild(info);
+
+      var errBox = d.createElement('div');
+      errBox.className = 'ui-banner ui-banner--danger';
+      errBox.hidden = true;
+      body.appendChild(errBox);
+
+      var grid = d.createElement('div');
+      grid.className = 'ui-form-grid';
+      var inputs = {};
+      cfg.fields.forEach(function (f) {
+        var wrap = d.createElement('div');
+        wrap.className = 'ui-field';
+        var lbl = d.createElement('label');
+        lbl.className = 'ui-label';
+        lbl.textContent = f.label + (f.required ? ' *' : '');
+        var inp = d.createElement('input');
+        inp.type = f.type || 'text';
+        inp.className = 'ui-input';
+        inp.value = String(f.val || '');
+        inp.setAttribute('data-field', f.name);
+        wrap.appendChild(lbl);
+        wrap.appendChild(inp);
+        grid.appendChild(wrap);
+        inputs[f.name] = inp;
+      });
+      body.appendChild(grid);
+
+      return global.MukesraModal.open({
+        title: cfg.title,
+        size: 'lg',
+        bodyNode: body,
+        confirmLabel: 'Simpan Perubahan',
+        onConfirm: function () {
+          var payload = {
+            recordId: row.record_id,
+            expectedVersion: Number(row.version) || 1
+          };
+          for (var i = 0; i < cfg.fields.length; i++) {
+            var fn = cfg.fields[i].name;
+            var val = String((inputs[fn] && inputs[fn].value) || '').trim();
+            if (cfg.fields[i].required && !val) {
+              errBox.textContent = cfg.fields[i].label + ' wajib diisi.';
+              errBox.hidden = false;
+              return false;
+            }
+            payload[fn] = val;
+          }
+          errBox.hidden = true;
+          global.MukesraAPI.request(cfg.action, payload).then(function (res) {
+            if (global.MukesraToast) global.MukesraToast.success(res.message || 'Perubahan disimpan.');
+            if (global.MukesraMasterData) global.MukesraMasterData.refreshProcessList(key);
+            if (global.MukesraApp && typeof global.MukesraApp.refreshTab === 'function') global.MukesraApp.refreshTab(key, { forceRefresh: true });
+            if (typeof onSaved === 'function') onSaved(res.data);
+          }).catch(function (err) {
+            if (global.MukesraToast) global.MukesraToast.error((err && err.message) || 'Gagal memperbarui data.');
+          });
+          return true;
+        }
+      });
+    }
+
+    function openEditPensiun(row, onSaved) { return openEditProcessModal_('pensiun', row, onSaved); }
+    function openEditMutasi(row, onSaved) { return openEditProcessModal_('mutasi', row, onSaved); }
+    function openEditKp(row, onSaved) { return openEditProcessModal_('kp', row, onSaved); }
+
     global.MukesraMasterForms = Object.freeze({
       init: init,
       lookupNipForForm: lookupNipForForm,
       openCreatePegawai: openCreatePegawai,
       openEditPegawai: openEditPegawai,
+      openEditPensiun: openEditPensiun,
+      openEditMutasi: openEditMutasi,
+      openEditKp: openEditKp,
       submitPegawaiForm: submitPegawaiForm,
       submitPensiunForm: submitPensiunForm,
       prefillMutasiNip: prefillMutasiNip,

@@ -1212,23 +1212,44 @@ function handleGetRolePermissions_(context) {
  * @return {Object}
  */
 function applyDynamicImportPolicy_(item) {
-  var isMukesraImportPensiun = item.roleCode === APP_ROLES.TIM_MUKESRA
-    && item.resource === RBAC_RESOURCES.IMPORT_PENSIUN
-    && item.action === RBAC_ACTIONS.IMPORT;
+  // Kebijakan RBAC final: Import & Rekonsiliasi (termasuk Mutasi) serta tulis/hapus Master Data
+  // dibatasi eksklusif untuk ADMIN dan SUPER_ADMIN. TIM_MUKESRA hanya read-only pada Master Data.
+  var isRestrictedForMukesra = item.roleCode === APP_ROLES.TIM_MUKESRA && (
+    ((item.resource === RBAC_RESOURCES.IMPORT_PENSIUN || item.resource === RBAC_RESOURCES.IMPORT_MUTASI) && item.action === RBAC_ACTIONS.IMPORT)
+    || ((item.resource === RBAC_RESOURCES.MASTER_PEGAWAI
+      || item.resource === RBAC_RESOURCES.MASTER_PENSIUN
+      || item.resource === RBAC_RESOURCES.MASTER_MUTASI
+      || item.resource === RBAC_RESOURCES.MASTER_KP)
+      && (item.action === RBAC_ACTIONS.CREATE || item.action === RBAC_ACTIONS.UPDATE || item.action === RBAC_ACTIONS.DELETE))
+  );
+  if (isRestrictedForMukesra) {
+    return {
+      permissionId: item.permissionId,
+      roleCode: item.roleCode,
+      resource: item.resource,
+      action: item.action,
+      scope: RBAC_SCOPES.NONE,
+      allowedFields: [],
+      isAllowed: false
+    };
+  }
 
-  if (isMukesraImportPensiun && typeof getAppConfig === 'function') {
-    var config = getAppConfig();
-    if (config && config.allowMukesraImportPensiun === true) {
-      return {
-        permissionId: item.permissionId,
-        roleCode: item.roleCode,
-        resource: item.resource,
-        action: item.action,
-        scope: RBAC_SCOPES.ALL,
-        allowedFields: ['*'],
-        isAllowed: true
-      };
-    }
+  // Izinkan ADMIN & SUPER_ADMIN untuk aksi DELETE pada Master Pensiun/Mutasi/KP (termasuk DB lama yang belum di-reseed).
+  var isAdminMasterDelete = (item.roleCode === APP_ROLES.ADMIN || item.roleCode === APP_ROLES.SUPER_ADMIN)
+    && (item.resource === RBAC_RESOURCES.MASTER_PENSIUN
+      || item.resource === RBAC_RESOURCES.MASTER_MUTASI
+      || item.resource === RBAC_RESOURCES.MASTER_KP)
+    && item.action === RBAC_ACTIONS.DELETE;
+  if (isAdminMasterDelete) {
+    return {
+      permissionId: item.permissionId,
+      roleCode: item.roleCode,
+      resource: item.resource,
+      action: item.action,
+      scope: RBAC_SCOPES.ALL,
+      allowedFields: ['*'],
+      isAllowed: true
+    };
   }
 
   // Kompatibilitas mundur sheet ROLE_PERMISSIONS yang sudah ter-seed:

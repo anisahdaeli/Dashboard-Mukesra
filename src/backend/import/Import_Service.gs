@@ -54,7 +54,7 @@ function registerImportRoutes() {
 
   registerApiRoute('listImportMappingPresets', {
     requiresAuth: true,
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Daftar preset mapping bawaan & kustom.',
     handler: handleListImportMappingPresets_
@@ -69,7 +69,7 @@ function registerImportRoutes() {
 
   registerApiRoute('deleteImportMappingPreset', {
     requiresAuth: true,
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Hapus lunak preset mapping kustom.',
     handler: handleDeleteImportMappingPreset_
@@ -133,7 +133,7 @@ function registerImportRoutes() {
 
   registerApiRoute('getImportHistory', {
     requiresAuth: true,
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Riwayat Import Log terpaginasi dan terfilter.',
     handler: handleGetImportHistory_
@@ -141,7 +141,7 @@ function registerImportRoutes() {
 
   registerApiRoute('getImportBatchDetail', {
     requiresAuth: true,
-    allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'TIM_MUKESRA'],
+    allowedRoles: ['SUPER_ADMIN', 'ADMIN'],
     override: true,
     description: 'Detail satu entri IMPORT_LOG beserta metadata rollback/mapping.',
     handler: handleGetImportBatchDetail_
@@ -175,6 +175,13 @@ function assertCanImportProcessType_(session, processType) {
   var roleCode = session && (session.roleCode || session.role)
     ? String(session.roleCode || session.role).trim().toUpperCase()
     : '';
+  if (roleCode !== APP_ROLES.SUPER_ADMIN && roleCode !== APP_ROLES.ADMIN) {
+    throw createApiException(
+      API_ERROR_CODES.RBAC_FORBIDDEN,
+      'Fitur Import & Rekonsiliasi hanya dapat diakses oleh role ADMIN dan SUPER_ADMIN.',
+      'processType'
+    );
+  }
   var access = evaluateRoleAccess(roleCode, resource, RBAC_ACTIONS.IMPORT, {
     teamCode: session && session.teamCode ? session.teamCode : undefined
   });
@@ -366,7 +373,7 @@ function buildPaginatedPreviewResponse_(reconciled, page, pageSize, search, stat
     processType: reconciled.processType,
     targetSheet: reconciled.targetSheet,
     openDecision: reconciled.openDecision,
-    importMode: reconciled.importMode || 'INITIAL',
+    importMode: reconciled.importMode || 'UPSERT',
     syncExistingOnly: reconciled.syncExistingOnly === true,
     selectedFields: Array.isArray(reconciled.selectedFields) ? reconciled.selectedFields : null,
     useMasterPegawaiLookup: reconciled.useMasterPegawaiLookup === true,
@@ -411,8 +418,8 @@ function handleImportInitBatch_(context) {
     );
   }
 
-  var importMode = String(payload.importMode || 'INITIAL').trim().toUpperCase() === 'UPDATE' ? 'UPDATE' : 'INITIAL';
-  var syncExistingOnly = importMode === 'UPDATE' && payload.syncExistingOnly === true;
+  var importMode = 'UPSERT';
+  var syncExistingOnly = payload.syncExistingOnly === true;
   var selectedFields = Array.isArray(payload.selectedFields) && payload.selectedFields.length > 0
     ? payload.selectedFields.map(function (f) { return String(f || '').trim(); }).filter(Boolean)
     : null;
@@ -732,7 +739,7 @@ function handleImportFinalizePreview_(context) {
   }
 
   var reconciled = reconcileImportSources(batchMeta.processType, normalizedSources, batchMeta.mappings, {
-    importMode: batchMeta.importMode || 'INITIAL',
+    importMode: batchMeta.importMode || 'UPSERT',
     syncExistingOnly: batchMeta.syncExistingOnly === true,
     selectedFields: batchMeta.selectedFields || null,
     fieldSourcePrefs: batchMeta.fieldSourcePrefs || null,
@@ -843,7 +850,7 @@ function handleListImportMappingPresets_(context) {
       presets: presets,
       targetEntities: targetEntities,
       sourceRoles: IMPORT_SOURCE_ROLES,
-      importModes: (typeof IMPORT_MODES !== 'undefined') ? IMPORT_MODES : { INITIAL: 'INITIAL', UPDATE: 'UPDATE' },
+      importModes: (typeof IMPORT_MODES !== 'undefined') ? IMPORT_MODES : { UPSERT: 'UPSERT' },
       sourceModes: [
         { value: 'PRIMARY', label: 'PRIMARY (File Dasar)' },
         { value: 'ENRICHMENT', label: 'PENDUKUNG (Lookup / Enrichment)' }
@@ -928,8 +935,8 @@ function handleImportPreview_(context) {
   }
 
   // Mapping eksplisit atau auto-suggest fallback bila flag autoSuggest: true.
-  var importMode = String(payload.importMode || 'INITIAL').trim().toUpperCase() === 'UPDATE' ? 'UPDATE' : 'INITIAL';
-  var syncExistingOnly = importMode === 'UPDATE' && payload.syncExistingOnly === true;
+  var importMode = 'UPSERT';
+  var syncExistingOnly = payload.syncExistingOnly === true;
   var selectedFields = Array.isArray(payload.selectedFields) && payload.selectedFields.length > 0
     ? payload.selectedFields.map(function (f) { return String(f || '').trim(); }).filter(Boolean)
     : null;
@@ -1187,8 +1194,8 @@ function handleImportCommit_(context) {
       staged = applyConflictResolutions(staged, [], 'IGNORE_ERRORS_IMPORT_ALL');
     }
     var ignoreErrorsActive = staged.ignoreErrorsMode === true || payload.ignoreErrors === true;
-    var importMode = String(staged.importMode || 'INITIAL').toUpperCase() === 'UPDATE' ? 'UPDATE' : 'INITIAL';
-    var syncExistingOnly = importMode === 'UPDATE' && staged.syncExistingOnly === true;
+    var importMode = 'UPSERT';
+    var syncExistingOnly = staged.syncExistingOnly === true;
     var selectedFields = Array.isArray(staged.selectedFields) && staged.selectedFields.length > 0
       ? staged.selectedFields
       : null;
@@ -1226,9 +1233,23 @@ function handleImportCommit_(context) {
     var toInsert = [];
     var toUpdate = [];
     var updateSnapshots = [];
+    var periodSyncTasks = [];
+    var perRecordAuditRows = [];
     var missingPegawaiMap = {};
     var skippedCount = 0;
     var ignoredErrorsCommittedCount = 0;
+    var tmtFieldForProc = typeof getImportPrimaryTmtField_ === 'function' ? getImportPrimaryTmtField_(entity.processType) : null;
+    var targetById = {};
+    if (entity.processType !== 'PEGAWAI' && liveDbCtx.targetByNip) {
+      Object.keys(liveDbCtx.targetByNip).forEach(function (nKey) {
+        var arr = liveDbCtx.targetByNip[nKey] || [];
+        for (var ai = 0; ai < arr.length; ai++) {
+          if (arr[ai] && arr[ai].record_id) {
+            targetById[String(arr[ai].record_id)] = arr[ai];
+          }
+        }
+      });
+    }
     var seenInsertNips = {};
 
     // Langkah 4: Re-validasi menyeluruh seluruh item yang disetujui terhadap live DB.
@@ -1332,7 +1353,11 @@ function handleImportCommit_(context) {
         if (entity.processType === 'PEGAWAI') {
           liveRec = liveDbCtx.pegawaiByNip[item.nip] || null;
         } else {
-          liveRec = liveDbCtx.targetByKey[effectivePeriodId + '|' + item.nip] || null;
+          if (item.existingRecordId && targetById[String(item.existingRecordId)]) {
+            liveRec = targetById[String(item.existingRecordId)];
+          } else {
+            liveRec = liveDbCtx.targetByKey[effectivePeriodId + '|' + item.nip] || null;
+          }
         }
         if (!liveRec) {
           throw createApiException(
@@ -1358,6 +1383,28 @@ function handleImportCommit_(context) {
         }
 
         var patch = buildUpdatePatchForImport_(entity, fv, liveRec, item.fieldDecisions, actor, ts, selectedFields);
+        var oldPeriodForRec = String(liveRec.period_id || '').trim();
+        var nextPeriodForRec = oldPeriodForRec;
+        var isTmtPeriodMove = false;
+        if (entity.processType !== 'PEGAWAI' && tmtFieldForProc && patch[tmtFieldForProc]) {
+          var tmtCheckPatch = validateIsoDate(patch[tmtFieldForProc], false, tmtFieldForProc);
+          if (tmtCheckPatch.valid && tmtCheckPatch.value) {
+            var derivedNextPid = derivePeriodIdFromTmt(tmtCheckPatch.value);
+            if (derivedNextPid && derivedNextPid !== oldPeriodForRec) {
+              var collisionRec = liveDbCtx.targetByKey[derivedNextPid + '|' + String(liveRec.nip || item.nip)];
+              if (collisionRec && String(collisionRec.record_id || '') !== String(liveRec.record_id || '')) {
+                throw createApiException(
+                  API_ERROR_CODES.DUPLICATE_NIP_PROCESS,
+                  'Pemindahan TMT gagal: NIP ' + item.nip + ' sudah terdaftar pada periode ' + derivedNextPid + ' (' + collisionRec.record_id + ').',
+                  'tmt'
+                );
+              }
+              patch.period_id = derivedNextPid;
+              nextPeriodForRec = derivedNextPid;
+              isTmtPeriodMove = true;
+            }
+          }
+        }
         // Hanya tulis jika memang ada perubahan field bisnis selain updated_at/updated_by.
         var businessKeys = Object.keys(patch).filter(function (k) { return k !== 'updated_at' && k !== 'updated_by'; });
         if (businessKeys.length === 0) {
@@ -1365,6 +1412,38 @@ function handleImportCommit_(context) {
           continue;
         }
         var recPk = entity.processType === 'PEGAWAI' ? liveRec.pegawai_id : liveRec.record_id;
+        if (isTmtPeriodMove) {
+          periodSyncTasks.push({
+            recordId: recPk,
+            nip: String(liveRec.nip || item.nip),
+            oldPeriodId: oldPeriodForRec,
+            newPeriodId: nextPeriodForRec
+          });
+        }
+        var oldDiffObj = {};
+        var newDiffObj = {};
+        for (var bk = 0; bk < businessKeys.length; bk++) {
+          var bKey = businessKeys[bk];
+          oldDiffObj[bKey] = liveRec[bKey] !== undefined && liveRec[bKey] !== null ? String(liveRec[bKey]) : '';
+          newDiffObj[bKey] = patch[bKey] !== undefined && patch[bKey] !== null ? String(patch[bKey]) : '';
+        }
+        perRecordAuditRows.push({
+          timestamp: ts,
+          actor_username: actor,
+          actor_role: actorRole,
+          action_type: 'IMPORT',
+          entity_type: entity.targetSheet,
+          entity_id: recPk,
+          nip: String(liveRec.nip || item.nip || ''),
+          field_name: businessKeys.join(','),
+          old_value: JSON.stringify(oldDiffObj),
+          new_value: JSON.stringify(newDiffObj),
+          reason: ('Import ' + importId
+            + (isTmtPeriodMove ? (' [Revisi TMT ' + oldPeriodForRec + ' -> ' + nextPeriodForRec + ']') : '')
+            + (item.isManualOrigin ? ' [Origin: Input/Edit Manual]' : '')
+            + (confirmNotes ? (' | ' + confirmNotes) : '')).substring(0, 500),
+          request_id: context.requestId || ''
+        });
         updateSnapshots.push({ id: recPk, prevRecord: cloneImportShallow_(liveRec) });
         toUpdate.push({
           id: recPk,
@@ -1385,6 +1464,10 @@ function handleImportCommit_(context) {
         var updPid = String((updateSnapshots[cp2] && updateSnapshots[cp2].prevRecord && updateSnapshots[cp2].prevRecord.period_id) || '').trim();
         if (updPid) lockedPeriodCheckSet[updPid] = true;
       }
+      for (var cpSync = 0; cpSync < periodSyncTasks.length; cpSync++) {
+        if (periodSyncTasks[cpSync].oldPeriodId) lockedPeriodCheckSet[periodSyncTasks[cpSync].oldPeriodId] = true;
+        if (periodSyncTasks[cpSync].newPeriodId) lockedPeriodCheckSet[periodSyncTasks[cpSync].newPeriodId] = true;
+      }
       var checkPids = Object.keys(lockedPeriodCheckSet);
       for (var cp3 = 0; cp3 < checkPids.length; cp3++) {
         assertMutablePeriodAndRecord(context.session, { periodId: checkPids[cp3], allowFinalizedRecord: true, allowOutsideActiveIfUnregistered: true });
@@ -1396,8 +1479,11 @@ function handleImportCommit_(context) {
     var updatedCount = 0;
     var createdPegawaiCount = 0;
     var createdVerificationsCount = 0;
+    var syncedPeriodRecordsCount = 0;
+    var periodSyncSnapshots = [];
     var insertedIds = [];
     var autoPegawaiIds = [];
+    var errorHandlingMode = ignoreErrorsActive ? 'BYPASS_ERROR' : 'VALID_ONLY';
     var stage = 'INIT';
 
     try {
@@ -1485,6 +1571,37 @@ function handleImportCommit_(context) {
         updatedCount = updRes.updatedCount;
       }
 
+      // 5d-2. Sinkronkan period_id pada VERIFICATION_RECORDS & DOCUMENT_RECORDS bila ada revisi TMT Pensiun.
+      if (periodSyncTasks.length > 0 && typeof syncProcessRecordPeriodId_ === 'function') {
+        stage = 'SYNC_PERIOD_REFS';
+        for (var psIdx = 0; psIdx < periodSyncTasks.length; psIdx++) {
+          var syncTask = periodSyncTasks[psIdx];
+          var syncOut = syncProcessRecordPeriodId_(syncTask.recordId, syncTask.newPeriodId, actor, ts);
+          syncedPeriodRecordsCount += 1;
+          if (syncOut && (syncOut.verificationCount > 0 || syncOut.documentCount > 0)) {
+            periodSyncSnapshots.push({
+              recordId: syncTask.recordId,
+              oldPeriodId: syncTask.oldPeriodId,
+              newPeriodId: syncTask.newPeriodId,
+              verificationUpdates: syncOut.verificationUpdates || [],
+              documentUpdates: syncOut.documentUpdates || []
+            });
+          }
+        }
+      }
+
+      // 5d-3. Catat audit detail per record yang diperbarui (oldValue -> newValue) secara batch.
+      if (perRecordAuditRows.length > 0) {
+        try {
+          for (var audIdx = 0; audIdx < perRecordAuditRows.length; audIdx += 500) {
+            var audSlice = perRecordAuditRows.slice(audIdx, audIdx + 500);
+            dbInsertRowsLocked(APP_SHEET_NAMES.AUDIT_LOG, audSlice, { entityType: DB_ENTITY_TYPES.AUDIT_LOG });
+          }
+        } catch (perAudErr) {
+          // Best-effort agar tidak membatalkan data master yang sudah tersimpan.
+        }
+      }
+
       // 5e. Simpan jejak rollback penuh ke _IMPORT_ROLLBACK_LOG agar aksi Hapus di Import Log bisa rollback.
       stage = 'SAVE_ROLLBACK_LOG';
       saveImportRollbackBundle_(importId, {
@@ -1499,16 +1616,22 @@ function handleImportCommit_(context) {
         sourceDefaults: staged.sourceDefaults || {},
         mappings: staged.mappings || {},
         sourceMeta: staged.sourceMeta || [],
+        errorHandlingMode: errorHandlingMode,
         ignoreErrorsMode: ignoreErrorsActive,
         ignoredErrorsCount: ignoredErrorsCommittedCount,
+        invalidRows: (staged.summary && Number(staged.summary.invalidCount)) || 0,
+        duplicateInFileRows: (staged.summary && Number(staged.summary.duplicateInFileCount)) || 0,
+        syncedPeriodRecordsCount: syncedPeriodRecordsCount,
         committedAt: ts,
         committedBy: actor
-      }, insertedIds, autoPegawaiIds, updateSnapshots);
+      }, insertedIds, autoPegawaiIds, updateSnapshots, periodSyncSnapshots);
 
       // 5f. Perbarui IMPORT_LOG menjadi COMMITTED.
       stage = 'FINALIZE_LOG';
       var dbPegawaiEnrichedSummary = (staged.summary && Number(staged.summary.dbPegawaiEnrichedCount)) || 0;
       var staticDefSummary = (staged.summary && Number(staged.summary.staticDefaultCount)) || 0;
+      var invalidCountSummary = (staged.summary && Number(staged.summary.invalidCount)) || 0;
+      var dupInFileSummary = (staged.summary && Number(staged.summary.duplicateInFileCount)) || 0;
       var defPairs = [];
       if (staged.sourceDefaults && typeof staged.sourceDefaults === 'object') {
         Object.keys(staged.sourceDefaults).forEach(function (sdSrcId) {
@@ -1518,9 +1641,12 @@ function handleImportCommit_(context) {
           });
         });
       }
-      var notes = 'Commit selesai [' + importMode + (syncExistingOnly ? '/PARSIAL' : '') + ']. Inserted=' + insertedCount
+      var notes = 'Commit selesai [UPSERT' + (syncExistingOnly ? '/HANYA_UPDATE_EKSISTING' : '') + ' | ModeError=' + errorHandlingMode + ']. Inserted=' + insertedCount
         + ', Updated=' + updatedCount
         + ', Skipped=' + skippedCount
+        + (syncedPeriodRecordsCount > 0 ? (', RevisiTMT=' + syncedPeriodRecordsCount) : '')
+        + (invalidCountSummary > 0 ? (', Invalid=' + invalidCountSummary) : '')
+        + (dupInFileSummary > 0 ? (', DupInFile=' + dupInFileSummary) : '')
         + (dbPegawaiEnrichedSummary > 0 ? (', DbPegawaiEnriched=' + dbPegawaiEnrichedSummary) : '')
         + (staticDefSummary > 0 ? (', DefaultFileRows=' + staticDefSummary) : '')
         + (defPairs.length > 0 ? (', DefaultFile=[' + defPairs.join('; ') + ']') : '')
@@ -1543,6 +1669,7 @@ function handleImportCommit_(context) {
       if (typeof invalidateDbSheetCache === 'function') {
         invalidateDbSheetCache(entity.targetSheet);
         invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+        invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
         invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PEGAWAI);
       }
 
@@ -1553,8 +1680,12 @@ function handleImportCommit_(context) {
         targetSheet: entity.targetSheet,
         importMode: importMode,
         syncExistingOnly: syncExistingOnly,
+        errorHandlingMode: errorHandlingMode,
         ignoreErrorsMode: ignoreErrorsActive,
         ignoredErrorsCount: ignoredErrorsCommittedCount,
+        invalidRows: invalidCountSummary,
+        duplicateInFileRows: dupInFileSummary,
+        syncedPeriodRecords: syncedPeriodRecordsCount,
         status: IMPORT_LOG_STATUSES.COMMITTED,
         inserted: insertedCount,
         updated: updatedCount,
@@ -1627,6 +1758,12 @@ function handleImportCommit_(context) {
       newValue: {
         importId: importId,
         status: commitResult.status,
+        importMode: commitResult.importMode,
+        errorHandlingMode: commitResult.errorHandlingMode,
+        invalidRows: commitResult.invalidRows || 0,
+        duplicateInFileRows: commitResult.duplicateInFileRows || 0,
+        ignoredErrorsCount: commitResult.ignoredErrorsCount || 0,
+        syncedPeriodRecords: commitResult.syncedPeriodRecords || 0,
         inserted: commitResult.inserted,
         updated: commitResult.updated,
         skipped: commitResult.skipped
@@ -1758,7 +1895,7 @@ function handleGetImportBatchDetail_(context) {
 /**
  * Menyimpan bundle rollback per batch ke _IMPORT_ROLLBACK_LOG dalam chunk ~40 KB.
  */
-function saveImportRollbackBundle_(importId, metaObj, insertedIds, autoPegawaiIds, updateSnapshots) {
+function saveImportRollbackBundle_(importId, metaObj, insertedIds, autoPegawaiIds, updateSnapshots, periodSyncSnapshots) {
   if (typeof dbSaveImportRollbackRecords !== 'function') return;
   var records = [
     { recordKind: 'META', chunkIndex: 0, payloadJson: JSON.stringify(metaObj) }
@@ -1788,6 +1925,7 @@ function saveImportRollbackBundle_(importId, metaObj, insertedIds, autoPegawaiId
   pushChunkedArray_('INSERTED_IDS', insertedIds);
   pushChunkedArray_('AUTO_PEGAWAI_IDS', autoPegawaiIds);
   pushChunkedArray_('UPDATED_SNAPSHOTS', updateSnapshots);
+  pushChunkedArray_('PERIOD_SYNC_SNAPSHOTS', periodSyncSnapshots);
   dbSaveImportRollbackRecords(importId, records);
 }
 
@@ -1928,7 +2066,7 @@ function handleDeleteImportBatchAndRollback_(context) {
         }
         var rbPeriodKeys = Object.keys(rbPeriodSet);
         for (var rbk = 0; rbk < rbPeriodKeys.length; rbk++) {
-          assertMutablePeriodAndRecord(context.session, { periodId: rbPeriodKeys[rbk], allowFinalizedRecord: true });
+          assertMutablePeriodAndRecord(context.session, { periodId: rbPeriodKeys[rbk], allowFinalizedRecord: true, allowOutsideActiveIfUnregistered: true });
         }
       }
 
@@ -1963,6 +2101,12 @@ function handleDeleteImportBatchAndRollback_(context) {
       if (updateSnapshots.length > 0) {
         var restoreRes = dbRestoreRowsFromSnapshots(entity.targetSheet, updateSnapshots);
         restoredUpdated = restoreRes.restoredCount;
+      }
+
+      // 1b. Kembalikan period_id pada VERIFICATION_RECORDS & DOCUMENT_RECORDS bila batch sempat memindahkan TMT (delegasi ke Master_Pensiun.gs).
+      var periodSyncSnapshots = loadImportRollbackArray_(importId, 'PERIOD_SYNC_SNAPSHOTS');
+      if (periodSyncSnapshots.length > 0 && typeof restoreProcessRecordPeriodIdSnapshots_ === 'function') {
+        restoreProcessRecordPeriodIdSnapshots_(periodSyncSnapshots);
       }
 
       // 2. Hapus baris VERIFICATION_RECORDS awal yang masih kosong untuk record proses yang di-INSERT.
@@ -2003,6 +2147,7 @@ function handleDeleteImportBatchAndRollback_(context) {
     if (typeof invalidateDbSheetCache === 'function') {
       invalidateDbSheetCache(entity.targetSheet);
       invalidateDbSheetCache(APP_SHEET_NAMES.VERIFICATION_RECORDS);
+      invalidateDbSheetCache(APP_SHEET_NAMES.DOCUMENT_RECORDS);
       invalidateDbSheetCache(APP_SHEET_NAMES.MASTER_PEGAWAI);
     }
 

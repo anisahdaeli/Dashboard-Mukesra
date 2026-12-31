@@ -5,9 +5,9 @@
 - **Project Name**: Dashboard Mukesra BRIN
 - **Development Method**: Modular Development + Project Documentation + Checkpoint + Agent-Based Development
 - **Documentation Version**: `0.2.0-docs`
-- **Current Phase**: Fase 11 — Testing & Deployment **`READY FOR UAT & APPROVAL`** (`5/8` modul uji otomatis & audit `11.1`–`11.5 PASS`, `11.6` UAT checklist & `11.7` runbook deployment/backup/rollback & `11.8` dokumentasi final selesai disusun; **`306/306 PASS`** lokal, flatten **`100` file** di `dist/`; uji visual live browser DEV `10.1`–`10.3`, pelaksanaan UAT manual, dan *deployment* **PRODUCTION** berstatus `NOT RUN` / `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`)
-- **Current Module**: **Fase 11 (`11.1`–`11.8`) selesai secara lokal — menunggu uji manual browser DEV, pelaksanaan UAT (`docs/UAT_CHECKLIST.md`), & persetujuan rilis PROD (`docs/DEPLOYMENT_PRODUCTION.md`)**
-- **Project Status**: `READY_FOR_UAT` (**`49/60` modul `COMPLETED`, `3/60` `IMPLEMENTED` [Fase 10], `8/60` Fase 11: `5/8` teruji otomatis lokal `PASS` + `3/8` paket UAT/PROD/Dokumentasi selesai disusun; regresi penuh **`306/306 PASS`**, **`100` file** di `dist/`**)
+- **Current Phase**: Fase 11 — Testing & Deployment **`READY FOR UAT & APPROVAL`** (`5/8` modul uji otomatis & audit `11.1`–`11.5 PASS`, `11.6` UAT checklist & `11.7` runbook deployment/backup/rollback & `11.8` dokumentasi final selesai disusun; **`324/324 PASS`** lokal, flatten **`101` file** di `dist/`; uji visual live browser DEV `10.1`–`10.3`, pelaksanaan UAT manual, dan *deployment* **PRODUCTION** berstatus `NOT RUN` / `BLOCKED` menunggu persetujuan eksplisit & `OPEN-03-PROD`)
+- **Current Module**: **Fase 11 (`11.1`–`11.8`) & penguatan pasca-Fase 11 selesai secara lokal — menunggu uji manual browser DEV, pelaksanaan UAT (`docs/UAT_CHECKLIST.md`), & persetujuan rilis PROD (`docs/DEPLOYMENT_PRODUCTION.md`)**
+- **Project Status**: `READY_FOR_UAT` (**`49/60` modul `COMPLETED`, `3/60` `IMPLEMENTED` [Fase 10], `8/60` Fase 11: `5/8` teruji otomatis lokal `PASS` + `3/8` paket UAT/PROD/Dokumentasi selesai disusun; regresi penuh **`324/324 PASS`**, **`101` file** di `dist/`**)
 - **Last Update**: 31 Desember 2026
 
 ---
@@ -46,6 +46,12 @@
   - **`Verifikasi Dokumen` (`Admin` & `Tim Mukesra`)**: terhubung 100% ke data real Spreadsheet (`getVerificationQueue` dengan `forceRefresh`, filter `periodId` & `PERLU_PERBAIKAN`, agregasi `aggregateStatus`/`verificationProgress`, Opsi 1, *empty state* tanpa dummy); `ADMIN` & `TIM_MUKESRA` dapat memeriksa pratinjau, menyetujui/memverifikasi (`VERIFY`), dan meminta revisi (`REQUEST_REVISION` + `AUDIT_LOG` + notifikasi ke tim terkait), sementara `DOCUMENTS:UPLOAD` tetap *least-privilege* untuk `SUPER_ADMIN` & tim pemilik (`#verif-input-file` disabled bagi non-pemilik).
   - **Sidebar & Router**: item **`Riwayat Import Log`** (grup `DATA & IMPORT`) dan **`Referensi Status`** (grup `PENGATURAN`) dihapus dari sidebar/katalog menu (`RBAC_MENU_CATALOG_` kini `15` item); route lama `import-log` diarahkan otomatis ke `import` (`tab: 'history'`); deep-link notifikasi import diperbarui; **`IMPORT_LOG`, `AUDIT_LOG`, `STATUS_REFERENCE`, & seluruh enum status backend tetap utuh**.
   - **Regresi & Build**: lihat `docs/TESTING.md` (`310/310 PASS`, flatten `100` file `dist/`). **Belum `clasp push` / `git push` (menunggu persetujuan eksplisit).**
+
+- **Pembaruan Pasca-Fase 11 — Penutupan Kebocoran Route/Sesi, RAM Store, & Akselerasi Database (31 Des 2026)**:
+  - `Script_Store.html` (RAM-only Smart Dataset `<= 2.500` baris per layanan + debounce `135 ms`), **1-RPC `getWorkspaceBootstrap`**, Google Sheets API v4 `batchGet` + cache matriks 2D terkompresi gzip/Base64 terikat `data_version`, trigger ringan `onEdit(e)`, penguncian eksklusif `team-monitoring` untuk `VERIFIKATOR_*`, serta `sessionEpoch` anti respons async usang (**`319/319 PASS`**, flatten **`101` file** `dist/`).
+
+- **Pembaruan Pasca-Fase 11 — Import Upsert Terpadu, RBAC Eksklusif Admin, Hard-Delete Nominasi, & Panduan Import (31 Des 2026)**:
+  - RBAC **`369` aturan** (`SUPER_ADMIN`/`ADMIN` eksklusif Import & `CREATE`/`UPDATE`/`DELETE` Master; `TIM_MUKESRA` *read-only* Master & tanpa akses Import; **`OPEN-06-IMPORT` selesai**), endpoint `deletePensiun`/`deleteMutasi`/`deleteKP` + pemindahan file Drive ke Trash (`trashPrivateDriveFilesByIds_`), 1 alur **Upsert Non-Destructive (`USE_INCOMING`)** + 1 checkbox **`Hanya perbarui data NIP yang sudah ada`**, Revisi TMT Pensiun vs Transaksi Baru Mutasi/KP, badge `Input/Edit Manual`, Radio Button penanganan error + banner kuning/oranye, diff per-record `AUDIT_LOG`, serta [PANDUAN_IMPORT_DATA.md](PANDUAN_IMPORT_DATA.md) (**`324/324 PASS`**, flatten **`101` file** `dist/`, **belum `clasp push` / `git push`**).
 
 ## Completed Modules
 
