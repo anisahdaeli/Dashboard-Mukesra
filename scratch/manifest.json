@@ -1,0 +1,148 @@
+{
+ "01": {
+  "rows": 30,
+  "A": 18,
+  "O": 12
+ },
+ "02": {
+  "rows": 30,
+  "modified": [
+   [
+    6,
+    0,
+    [
+     "NAMA SATKER"
+    ]
+   ],
+   [
+    7,
+    1,
+    [
+     "NAMA SATKER",
+     "NOMOR HP"
+    ]
+   ],
+   [
+    8,
+    2,
+    [
+     "NAMA SATKER"
+    ]
+   ],
+   [
+    9,
+    3,
+    [
+     "NOMOR HP"
+    ]
+   ],
+   [
+    10,
+    4,
+    [
+     "JABATAN"
+    ]
+   ]
+  ]
+ },
+ "03": {
+  "rows": 10
+ },
+ "04": {
+  "rows": 10,
+  "X": [
+   4,
+   7
+  ],
+  "Y": [
+   5,
+   9
+  ],
+  "Z": [
+   8,
+   11,
+   12
+  ]
+ },
+ "05": {
+  "rows": 12,
+  "months": [
+   "1 Februari 2027",
+   "1 Februari 2027",
+   "1 April 2027",
+   "1 April 2027",
+   "1 Mei 2027",
+   "1 Juli 2027",
+   "1 September 2027",
+   "1 September 2027",
+   "1 November 2027",
+   "1 November 2027",
+   "1 November 2027",
+   "1 Januari 2028"
+  ]
+ },
+ "05b": {
+  "rows": 6,
+  "from": [
+   "1 Februari 2027",
+   "1 Februari 2027",
+   "1 April 2027",
+   "1 April 2027",
+   "1 Mei 2027",
+   "1 Juli 2027"
+  ],
+  "to": [
+   "1 April 2027",
+   "1 April 2027",
+   "1 Juni 2027",
+   "1 Juni 2027",
+   "1 Juli 2027",
+   "1 September 2027"
+  ]
+ },
+ "05c": {
+  "rows": 4,
+  "tmt": [
+   "1 Februari 2027",
+   "1 Februari 2027",
+   "1 April 2027",
+   "1 April 2027"
+  ]
+ },
+ "06": {
+  "rows": 8,
+  "cols": 55,
+  "ren": {
+   "NIP": "NIP Baru",
+   "NOMOR HP": "Kontak Seluler Pegawai",
+   "EMAIL": "Surel Dinas",
+   "NAMA SATKER": "Penempatan Terkini",
+   "JABATAN": "Jabatan Saat Ini",
+   "KAWASAN SDM": "Wilayah Layanan SDM",
+   "PANGKAT, GOLONGAN": "Pangkat/Gol. Ruang"
+  }
+ },
+ "07": {
+  "rows": 12,
+  "err_excel_rows": [
+   11,
+   12,
+   13,
+   14
+  ]
+ },
+ "08": {
+  "rows": 6,
+  "tmt": [
+   "1 Februari 2027",
+   "1 April 2027",
+   "1 Juli 2027",
+   "1 September 2027",
+   "1 November 2027",
+   "1 November 2027"
+  ]
+ },
+ "09": {
+  "rows": 5
+ }
+}
